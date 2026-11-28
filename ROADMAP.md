@@ -5,9 +5,9 @@
 
 | Phase | Содержание | Статус |
 |---|---|---|
-| 0 | Аудит, архитектура, схема БД, дорожная карта | IN PROGRESS |
-| 1 | Foundation | NEXT |
-| 2 | Visual Learning Core | PLANNED |
+| 0 | Аудит, архитектура, схема БД, дорожная карта | DONE |
+| 1 | Foundation | DONE (ждёт проверки в CI) |
+| 2 | Visual Learning Core | NEXT |
 | 3 | Visualization Engine | PLANNED |
 | 4 | Adaptive Learning | PLANNED |
 | 5 | Exam Preparation | PLANNED |
@@ -24,16 +24,17 @@
 - [x] `.env.example`, `DEVELOPMENT_LOG.md`
 
 ## Phase 1 — Foundation
-- Docker Compose: gateway, web, api, worker, db, tunnel (профиль); лимиты памяти; healthchecks
-- FastAPI-каркас: конфигурация, БД, Alembic, ошибки, лимиты запросов, очередь `jobs`
-- Identity: регистрация (16+, согласие), вход, выход, сессии, профиль, язык интерфейса
-- Next.js-каркас: дизайн-система, навигация (Home, Learn, Exams, Explore, Knowledge, Lab, Goals, Analytics), i18n en/de/ru
-- Command Center: приветствие, быстрый старт (тема, вопрос, документ), «продолжить», честные пустые состояния; разделы будущих фаз помечены `PLANNED`
-- AI Service Layer: адаптеры Claude и Gemini, конфигурация, журнал расходов, лимиты, статус `NOT CONFIGURED`
-- Резервное копирование БД
-- CI: lint, typecheck, тесты backend и frontend
+- [x] Docker Compose: gateway (Caddy), web, api, worker, db, backup, tunnel (профиль); лимиты памяти; healthchecks
+- [x] FastAPI: конфигурация, БД, Alembic (миграция `0001`), единый формат ошибок, лимиты запросов в PostgreSQL, очередь `jobs` + worker
+- [x] Identity: регистрация (16+, три согласия), вход, выход, сессии и их отзыв, смена пароля, профиль, экспорт данных, удаление аккаунта
+- [x] Next.js 16: дизайн-система, навигация (8 разделов, мобильное меню), i18n en/de/ru
+- [x] Command Center: приветствие, цель из профиля, статус AI, разделы будущих фаз честно помечены `PLANNED`
+- [x] AI Service Layer: адаптеры Claude (SDK 1.17) и Gemini, роли, проверка JSON-схемы с одним исправлением, запасной провайдер, кэш, журнал расходов, бюджет месяца и дневной лимит, `NOT CONFIGURED`
+- [x] Резервное копирование БД (ежедневно, 14 копий)
+- [x] CI: GitHub Actions — ruff, pytest на PostgreSQL, eslint, vitest, сборка, typecheck
+- [ ] Проверка e-mail и сброс пароля по почте — нужен SMTP (перенесено)
 
-**Критерий:** регистрация → вход → Command Center → выход работают в браузере; тесты изоляции данных зелёные.
+**Проверено:** 27 тестов backend, 5 тестов frontend, сквозная проверка через gateway (19 шагов: вход, страницы, CSRF, экспорт, удаление), стек в покое ~250 МБ RAM.
 
 ## Phase 2 — Visual Learning Core (ядро MVP)
 - Ввод темы, вопроса, текста; загрузка PDF, DOCX, PPTX, TXT, MD (drag and drop, несколько файлов, прогресс)

@@ -1,0 +1,67 @@
+@import "tailwindcss";
+
+@theme {
+  --color-bg: #070b14;
+  --color-bg-2: #0b1220;
+  --color-surface: #121b2a;
+  --color-panel: #172235;
+  --color-line: rgb(154 170 192 / 0.14);
+  --color-line-strong: rgb(154 170 192 / 0.28);
+  --color-primary: #54c8ff;
+  --color-blue: #398bff;
+  --color-teal: #42e6d0;
+  --color-violet: #9b8cff;
+  --color-text: #f3f7fc;
+  --color-text-2: #9aaac0;
+  --color-warn: #ffc56b;
+  --color-danger: #ff6b81;
+
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+}
+
+html {
+  color-scheme: dark;
+  background: var(--color-bg);
+}
+
+body {
+  background:
+    radial-gradient(1200px 600px at 85% -10%, rgb(84 200 255 / 0.07), transparent 60%),
+    radial-gradient(900px 500px at -10% 110%, rgb(155 140 255 / 0.06), transparent 60%),
+    var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  min-height: 100dvh;
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Fine grid of a lab instrument behind the main work area. */
+.lab-grid {
+  background-image:
+    linear-gradient(rgb(154 170 192 / 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(154 170 192 / 0.05) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

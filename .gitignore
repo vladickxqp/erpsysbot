@@ -12,3 +12,6 @@ coverage/
 uploads/
 backups/
 *.log
+*.tsbuildinfo
+next-env.d.ts
+legal/

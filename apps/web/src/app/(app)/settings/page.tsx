@@ -1,0 +1,33 @@
+import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
+import { Panel } from "@/components/ui/panel";
+import { apiGet } from "@/lib/api-server";
+import type { Me, SessionInfo } from "@/lib/api-types";
+import { DataControls, PasswordForm, ProfileForm, SessionList } from "./settings-forms";
+
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getTranslations("settings"))("title") };
+}
+
+export default async function SettingsPage() {
+  const [me, sessions] = await Promise.all([apiGet<Me>("/api/me"), apiGet<SessionInfo[]>("/api/me/sessions")]);
+  const t = await getTranslations("settings");
+  if (!me.ok) throw new Error(me.code);
+  return (
+    <div className="max-w-3xl space-y-5">
+      <h1 className="text-2xl font-semibold">{t("title")}</h1>
+      <Panel title={t("profile")}>
+        <ProfileForm profile={me.data.profile} />
+      </Panel>
+      <Panel title={t("password")}>
+        <PasswordForm />
+      </Panel>
+      <Panel title={t("sessions")}>
+        <SessionList sessions={sessions.ok ? sessions.data : []} />
+      </Panel>
+      <Panel title={t("data")}>
+        <DataControls />
+      </Panel>
+    </div>
+  );
+}

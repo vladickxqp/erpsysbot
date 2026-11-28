@@ -1,0 +1,168 @@
+import uuid
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, Request, Response
+from fastapi.responses import JSONResponse
+from sqlalchemy.orm import Session
+
+from atlas.core import ratelimit, security
+from atlas.core.config import get_settings
+from atlas.core.db import get_db
+from atlas.core.errors import AppError, not_found
+from atlas.modules.identity import service
+from atlas.modules.identity.deps import current
+from atlas.modules.identity.schemas import (
+    DeleteAccountIn,
+    LoginIn,
+    MeOut,
+    PasswordIn,
+    ProfileIn,
+    ProfileOut,
+    RegisterIn,
+    SessionOut,
+)
+from atlas.modules.identity.service import Authenticated
+
+router = APIRouter()
+
+
+def _set_cookie(response: Response, token: str) -> None:
+    settings = get_settings()
+    response.set_cookie(
+        security.SESSION_COOKIE,
+        token,
+        max_age=settings.session_days * 86400,
+        httponly=True,
+        secure=settings.secure_cookies,
+        samesite="lax",
+        path="/",
+    )
+
+
+def _clear_cookie(response: Response) -> None:
+    response.delete_cookie(security.SESSION_COOKIE, path="/")
+
+
+def _me(auth_user) -> MeOut:
+    return MeOut(
+        id=auth_user.id,
+        email=auth_user.email,
+        created_at=auth_user.created_at,
+        profile=ProfileOut.model_validate(auth_user.profile),
+    )
+
+
+@router.post("/auth/register", status_code=201, response_model=MeOut)
+def register(data: RegisterIn, request: Request, response: Response, db: Session = Depends(get_db)):
+    ip = security.client_ip(request)
+    ratelimit.hit(db, f"register:{security.hash_ip(ip)}", limit=5, window_seconds=3600)
+    db.commit()
+    user = service.register(db, data)
+    token = service.open_session(db, user, request.headers.get("user-agent"))
+    service.audit(db, user.id, "register", ip)
+    _set_cookie(response, token)
+    return _me(user)
+
+
+@router.post("/auth/login", response_model=MeOut)
+def login(data: LoginIn, request: Request, response: Response, db: Session = Depends(get_db)):
+    ip = security.client_ip(request)
+    ratelimit.hit(db, f"login-ip:{security.hash_ip(ip)}", limit=30, window_seconds=900)
+    ratelimit.hit(db, f"login-email:{data.email.lower()}", limit=10, window_seconds=900)
+    db.commit()
+    user = service.authenticate(db, data.email, data.password)
+    token = service.open_session(db, user, request.headers.get("user-agent"))
+    service.audit(db, user.id, "login", ip)
+    _set_cookie(response, token)
+    return _me(user)
+
+
+@router.post("/auth/logout", status_code=204)
+def logout(response: Response, auth: Authenticated = Depends(current), db: Session = Depends(get_db)):
+    service.close_session(db, auth.session)
+    _clear_cookie(response)
+    response.status_code = 204
+    return response
+
+
+@router.get("/me", response_model=MeOut)
+def me(auth: Authenticated = Depends(current)):
+    return _me(auth.user)
+
+
+@router.patch("/me/profile", response_model=ProfileOut)
+def update_profile(data: ProfileIn, auth: Authenticated = Depends(current), db: Session = Depends(get_db)):
+    return ProfileOut.model_validate(service.update_profile(db, auth.user, data))
+
+
+@router.post("/me/password", status_code=204)
+def change_password(
+    data: PasswordIn, request: Request, auth: Authenticated = Depends(current), db: Session = Depends(get_db)
+):
+    ratelimit.hit(db, f"password:{auth.user.id}", limit=10, window_seconds=900)
+    db.commit()
+    service.change_password(db, auth, data.current_password, data.new_password)
+    service.audit(db, auth.user.id, "password_changed", security.client_ip(request))
+    return Response(status_code=204)
+
+
+@router.get("/me/sessions", response_model=list[SessionOut])
+def sessions(auth: Authenticated = Depends(current), db: Session = Depends(get_db)):
+    return [
+        SessionOut(
+            id=s.id,
+            created_at=s.created_at,
+            last_seen_at=s.last_seen_at,
+            user_agent=s.user_agent,
+            current=s.id == auth.session.id,
+        )
+        for s in service.list_sessions(db, auth.user.id)
+    ]
+
+
+@router.delete("/me/sessions/{session_id}", status_code=204)
+def revoke_session(
+    session_id: uuid.UUID, auth: Authenticated = Depends(current), db: Session = Depends(get_db)
+):
+    service.revoke_session(db, auth.user.id, session_id)
+    return Response(status_code=204)
+
+
+@router.get("/me/export")
+def export(request: Request, auth: Authenticated = Depends(current), db: Session = Depends(get_db)):
+    service.audit(db, auth.user.id, "export", security.client_ip(request))
+    return JSONResponse(
+        service.export(db, auth.user),
+        headers={"Content-Disposition": 'attachment; filename="atlas-export.json"'},
+    )
+
+
+@router.post("/me/delete", status_code=204)
+def delete_account(
+    data: DeleteAccountIn,
+    request: Request,
+    auth: Authenticated = Depends(current),
+    db: Session = Depends(get_db),
+):
+    ratelimit.hit(db, f"delete:{auth.user.id}", limit=5, window_seconds=900)
+    db.commit()
+    service.delete_account(db, auth.user, data.password)
+    response = Response(status_code=204)
+    _clear_cookie(response)
+    return response
+
+
+LEGAL_KINDS = {"terms", "privacy", "imprint"}
+
+
+@router.get("/legal/{kind}")
+def legal(kind: str, locale: str = "en"):
+    """Legal texts are written by the operator and mounted as files; without them the page says so."""
+    if kind not in LEGAL_KINDS or locale not in {"en", "de", "ru"}:
+        raise not_found()
+    base = Path(get_settings().legal_dir)
+    for name in (f"{kind}.{locale}.md", f"{kind}.en.md", f"{kind}.de.md"):
+        path = base / name
+        if path.is_file():
+            return {"kind": kind, "locale": name.split(".")[1], "markdown": path.read_text(encoding="utf-8")}
+    raise AppError("not_configured", 404)
