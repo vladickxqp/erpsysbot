@@ -1,0 +1,102 @@
+"""Scanner: runs every strategy on the latest closed candles and records candidates; resolves old signals.
+
+Idempotent: one signal per (exchange, symbol, strategy, candle). Uses only stored closed candles.
+"""
+
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+
+import pandas as pd
+from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
+
+from vektor.core.config import get_settings
+from vektor.jobs import queue
+from vektor.jobs.models import Job
+from vektor.modules.analysis.indicators import add_all
+from vektor.modules.analysis.regime import classify
+from vektor.modules.marketdata import service as market
+from vektor.modules.signals.models import TradingSignal
+from vektor.modules.strategy import registry
+
+H1 = pd.Timedelta(hours=1)
+SIGNAL_TTL = timedelta(hours=72)
+
+
+def scan_symbol(db: Session, exchange: str, symbol: str, now: datetime | None = None) -> list[TradingSignal]:
+    now = now or datetime.now(UTC)
+    h1 = market.candles_frame(db, exchange, symbol, "1h", limit=400)
+    h4 = market.candles_frame(db, exchange, symbol, "4h", limit=400)
+    m15 = market.candles_frame(db, exchange, symbol, "15m", limit=400)
+    if len(h1) < 210 or len(h4) < 210:
+        return []
+    f1, f4 = add_all(h1), add_all(h4)
+    f15 = add_all(m15) if len(m15) else None
+    candle_close = f1.index[-1] + H1
+    if now - candle_close > timedelta(hours=2):
+        return []  # data is stale: never signal on old candles
+    reg = classify(f4, higher_trend=None)
+    created = []
+    for sid, module in registry.STRATEGIES.items():
+        d = module.evaluate(f4, f1, f15, module.Params())
+        if d.action != "enter_long":
+            continue
+        row = {
+            "exchange": exchange,
+            "symbol": symbol,
+            "strategy_id": sid,
+            "strategy_version": module.SPEC.version,
+            "timeframe": "1h",
+            "candle_time": candle_close.to_pydatetime(),
+            "entry": Decimal(str(d.entry)),
+            "stop": Decimal(str(d.stop)),
+            "take": Decimal(str(d.take)),
+            "rr_after_costs": float(d.rr_after_costs or 0),
+            "regime": reg.label,
+            "regime_confidence": reg.confidence,
+            "checks": [c.__dict__ for c in d.checks],
+        }
+        result = db.execute(
+            insert(TradingSignal).values(row).on_conflict_do_nothing().returning(TradingSignal.id)
+        ).first()
+        if result:
+            created.append(db.get(TradingSignal, result[0]))
+    return created
+
+
+def resolve_open(db: Session, exchange: str, now: datetime | None = None) -> int:
+    """Mark open signals as hit_take / hit_stop / expired using the 15m candles after the signal (stop first)."""
+    now = now or datetime.now(UTC)
+    n = 0
+    for sig in db.scalars(
+        select(TradingSignal).where(TradingSignal.exchange == exchange, TradingSignal.status == "open")
+    ):
+        bars = market.candles_frame(db, exchange, sig.symbol, "15m", start=sig.candle_time)
+        stop, take, entry = float(sig.stop), float(sig.take), float(sig.entry)
+        for ts, bar in bars.iterrows():
+            if bar["low"] <= stop:
+                sig.status, sig.result_r = "hit_stop", -1.0
+            elif bar["high"] >= take:
+                sig.status, sig.result_r = "hit_take", (take - entry) / (entry - stop)
+            if sig.status != "open":
+                sig.resolved_at = (ts + pd.Timedelta(minutes=15)).to_pydatetime()
+                n += 1
+                break
+        if sig.status == "open" and now - sig.candle_time > SIGNAL_TTL:
+            sig.status, sig.resolved_at = "expired", now
+            n += 1
+    return n
+
+
+@queue.handler("signals.scan")
+def scan_job(db: Session, job: Job) -> None:
+    settings = get_settings()
+    for symbol in settings.symbols:
+        scan_symbol(db, settings.exchange, symbol)
+        db.commit()
+    resolve_open(db, settings.exchange)
+    db.commit()
+    # fresh candidates -> let running paper bots decide
+    queue.enqueue(db, "bot.tick", {}, max_attempts=1)
+    db.commit()

@@ -119,7 +119,8 @@ def test_sync_pages_skips_junk_and_resumes_without_duplicates():
         assert meta.last_error is None and meta.source == "bybit REST (public)"
 
 
-def test_exchange_failure_is_recorded_not_raised():
+def test_exchange_failure_is_recorded_not_raised(monkeypatch):
+    monkeypatch.setattr(service.time, "sleep", lambda s: None)
     ex = FakeExchange(fail_after=1)
     with new_session() as db:
         service.sync_candles(db, ex, "BTC/USDT", "15m", since=T0, now=T0 + timedelta(days=30))
@@ -137,3 +138,40 @@ def test_ticker_is_cached():
     assert a["last"] == 101.5 and a["change_pct"] == 1.2
     ex.fetch_ticker = lambda s: (_ for _ in ()).throw(AssertionError("should be cached"))
     service.ticker(ex, "BTC/USDT")
+
+
+def test_backfill_fetches_missing_past_without_duplicates():
+    ex = FakeExchange(count=3000)
+    now = T0 + timedelta(minutes=15 * 3000)
+    with new_session() as db:
+        # first sync only covers the recent part
+        recent = service.sync_candles(db, ex, "BTC/USDT", "15m", since=T0 + timedelta(minutes=15 * 2000), now=now)
+        db.commit()
+        assert recent == 1000
+        older = service.sync_candles(db, ex, "BTC/USDT", "15m", since=T0, now=now)
+        db.commit()
+        assert older == 2000
+        df = service.candles_frame(db, "bybit", "BTC/USDT", "15m")
+        assert len(df) == 3000 and not df.index.has_duplicates
+        assert df.index[0] == T0
+        assert service.sync_candles(db, ex, "BTC/USDT", "15m", since=T0, now=now) == 0
+
+
+def test_transient_errors_are_retried(monkeypatch):
+    monkeypatch.setattr(service.time, "sleep", lambda s: None)
+    ex = FakeExchange(count=200)
+    real = ex.fetch_ohlcv
+    calls = {"n": 0}
+
+    def flaky(*a, **kw):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise ConnectionError("internal error")
+        return real(*a, **kw)
+
+    ex.fetch_ohlcv = flaky
+    with new_session() as db:
+        added = service.sync_candles(db, ex, "BTC/USDT", "15m", since=T0, now=T0 + timedelta(days=3))
+        db.commit()
+        assert added == 200
+        assert db.get(MarketDataMeta, ("bybit", "BTC/USDT", "15m")).last_error is None

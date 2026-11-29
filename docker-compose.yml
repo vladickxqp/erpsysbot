@@ -105,6 +105,15 @@ services:
     mem_limit: 64m
     restart: unless-stopped
 
+  cli:
+    # One-off heavy jobs (history download, backtests) with more memory than the API, e.g.
+    # docker compose --profile tools run --rm cli python -m vektor.cli compare
+    <<: *api
+    restart: "no"
+    command: ["python", "-m", "vektor.cli", "--help"]
+    mem_limit: 2g
+    profiles: [tools]
+
   api-test:
     build:
       context: ./apps/api

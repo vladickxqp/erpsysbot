@@ -30,3 +30,6 @@ def sync_job(db: Session, job: Job) -> None:
             added = service.sync_candles(db, ex, symbol, tf, since=now - timedelta(days=HISTORY_DAYS[tf]), now=now)
             db.commit()
             log.info("synced %s %s: +%s", symbol, tf, added)
+    # new closed candles -> look for strategy candidates
+    queue.enqueue(db, "signals.scan", {}, max_attempts=1)
+    db.commit()

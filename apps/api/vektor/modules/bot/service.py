@@ -1,0 +1,436 @@
+"""Bot control and the paper trading engine.
+
+Every entry goes signal -> Risk Manager -> simulated fill. Paper trading uses live prices but never sends orders.
+The simulator buys at the ask plus slippage and pays the taker fee, sells at the bid minus slippage, and checks
+stops before targets inside each 15m candle.
+"""
+
+import hashlib
+import uuid
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from vektor.core.config import get_settings
+from vektor.core.errors import AppError
+from vektor.jobs import queue
+from vektor.jobs.models import Job
+from vektor.modules.analysis.indicators import add_all
+from vektor.modules.bot.models import Bot, BotEvent, PaperAccount, Position
+from vektor.modules.marketdata import service as market
+from vektor.modules.marketdata.models import Instrument as InstrumentRow
+from vektor.modules.risk.manager import (
+    AccountState,
+    Instrument,
+    Market,
+    Proposal,
+    RiskSettings,
+    approve,
+    lock_state,
+)
+from vektor.modules.signals.models import TradingSignal
+from vektor.modules.strategy import registry
+
+D = Decimal
+M15 = timedelta(minutes=15)
+FEE = D("0.001")
+SLIP = D("0.0005")
+RISK_LIMITS = {  # name: (min, max) — what the interface lets a user choose
+    "risk_per_trade": (D("0.001"), D("0.02")),
+    "max_open_positions": (1, 3),
+    "daily_loss_limit": (D("0.005"), D("0.05")),
+    "max_drawdown": (D("0.02"), D("0.30")),
+    "reserve": (D("0.10"), D("0.90")),
+    "max_consecutive_losses": (1, 10),
+}
+DEFAULT_RISK = {
+    "risk_per_trade": "0.005",
+    "max_open_positions": 1,
+    "daily_loss_limit": "0.015",
+    "max_drawdown": "0.10",
+    "reserve": "0.30",
+    "max_consecutive_losses": 3,
+}
+
+Quote = Callable[[str], dict]  # symbol -> {"bid", "ask", "last", "quote_volume"}
+
+
+def live_quote(symbol: str) -> dict:
+    return market.ticker(market.client(), symbol)
+
+
+def event(db: Session, owner_id: uuid.UUID, kind: str, message: str, **data) -> None:
+    db.add(BotEvent(owner_id=owner_id, kind=kind, message=message, data=data))
+
+
+def get_or_create(db: Session, owner_id: uuid.UUID) -> tuple[Bot, PaperAccount]:
+    bot = db.scalar(select(Bot).where(Bot.owner_id == owner_id))
+    account = db.scalar(select(PaperAccount).where(PaperAccount.owner_id == owner_id))
+    if bot is None:
+        bot = Bot(
+            owner_id=owner_id,
+            mode="paper",
+            status="STOPPED",
+            strategies=list(registry.STRATEGIES),
+            symbols=list(get_settings().symbols),
+            risk=dict(DEFAULT_RISK),
+        )
+        db.add(bot)
+    if account is None:
+        start = D("100")
+        account = PaperAccount(
+            owner_id=owner_id, initial_balance=start, cash=start, peak_equity=start, day_start_equity=start
+        )
+        db.add(account)
+    db.flush()
+    return bot, account
+
+
+def risk_settings(bot: Bot) -> RiskSettings:
+    r = bot.risk
+    return RiskSettings(
+        risk_per_trade=D(str(r["risk_per_trade"])),
+        max_open_positions=int(r["max_open_positions"]),
+        daily_loss_limit=D(str(r["daily_loss_limit"])),
+        max_drawdown=D(str(r["max_drawdown"])),
+        reserve=D(str(r["reserve"])),
+        max_consecutive_losses=int(r["max_consecutive_losses"]),
+        fee_rate=FEE,
+        slippage_rate=SLIP,
+    )
+
+
+def update_settings(
+    db: Session, bot: Bot, strategies: list[str] | None, symbols: list[str] | None, risk: dict | None
+) -> Bot:
+    if strategies is not None:
+        unknown = set(strategies) - set(registry.STRATEGIES)
+        if unknown or not strategies:
+            raise AppError("invalid_strategies", 422, extra={"unknown": sorted(unknown)})
+        bot.strategies = list(dict.fromkeys(strategies))
+    if symbols is not None:
+        unknown = set(symbols) - set(get_settings().symbols)
+        if unknown or not symbols:
+            raise AppError("invalid_symbols", 422, extra={"unknown": sorted(unknown)})
+        bot.symbols = list(dict.fromkeys(symbols))
+    if risk is not None:
+        merged = dict(bot.risk)
+        for key, value in risk.items():
+            if key not in RISK_LIMITS:
+                raise AppError("invalid_risk", 422, extra={"field": key})
+            lo, hi = RISK_LIMITS[key]
+            v = type(lo)(str(value)) if isinstance(lo, Decimal) else int(value)
+            if not lo <= v <= hi:
+                raise AppError("risk_out_of_range", 422, extra={"field": key, "min": str(lo), "max": str(hi)})
+            merged[key] = str(v) if isinstance(v, Decimal) else v
+        bot.risk = merged
+    event(
+        db, bot.owner_id, "settings", "settings changed", strategies=bot.strategies, symbols=bot.symbols, risk=bot.risk
+    )
+    return bot
+
+
+def set_status(db: Session, bot: Bot, action: str) -> Bot:
+    """start | pause | stop | emergency_stop. Live mode cannot be started in this release."""
+    if action == "start":
+        if bot.mode != "paper":
+            raise AppError("live_not_available", 403)
+        bot.status, bot.status_reason = "RUNNING", None
+    elif action == "pause":
+        bot.status, bot.status_reason = "PAUSED", "paused by user"
+    elif action == "stop":
+        bot.status, bot.status_reason = "STOPPED", "stopped by user"
+    elif action == "emergency_stop":
+        bot.status, bot.status_reason = "STOPPED", "emergency stop"
+        now = datetime.now(UTC)
+        for pos in db.scalars(select(Position).where(Position.owner_id == bot.owner_id, Position.status == "open")):
+            try:
+                q = live_quote(pos.symbol)
+                close_position(db, pos, D(str(q["bid"])) * (1 - SLIP), "emergency_exit", now)
+            except Exception:  # noqa: BLE001 - without a price the position stays open and is reported
+                event(
+                    db, bot.owner_id, "error", f"emergency exit of {pos.symbol} failed: no price", position=str(pos.id)
+                )
+    else:
+        raise AppError("invalid_action", 422)
+    event(db, bot.owner_id, "status", f"{action} -> {bot.status}", status=bot.status)
+    return bot
+
+
+def reset_risk_lock(db: Session, bot: Bot, account: PaperAccount, equity: Decimal) -> None:
+    """Drawdown locks need a human decision: the user accepts the loss and starts measuring from here."""
+    account.peak_equity = equity
+    account.consecutive_losses = 0
+    if bot.status == "RISK_LOCKED":
+        bot.status, bot.status_reason = "STOPPED", "risk lock reset by user"
+    event(db, bot.owner_id, "risk", "risk lock reset by user", equity=str(equity))
+
+
+def open_positions(db: Session, owner_id: uuid.UUID) -> list[Position]:
+    return list(db.scalars(select(Position).where(Position.owner_id == owner_id, Position.status == "open")))
+
+
+def equity(db: Session, account: PaperAccount, prices: dict[str, Decimal]) -> Decimal:
+    total = account.cash
+    for pos in open_positions(db, account.owner_id):
+        total += pos.qty * prices.get(pos.symbol, pos.entry_price)
+    return total
+
+
+def close_position(db: Session, pos: Position, price: Decimal, reason: str, when: datetime) -> None:
+    account = db.scalar(select(PaperAccount).where(PaperAccount.owner_id == pos.owner_id))
+    proceeds = pos.qty * price
+    fee = proceeds * FEE
+    account.cash += proceeds - fee
+    cost = pos.qty * pos.entry_price + pos.entry_fee
+    pos.exit_price, pos.exit_fee, pos.exit_reason, pos.closed_at = price, fee, reason, when
+    pos.pnl = proceeds - fee - cost
+    pos.status = "closed"
+    if pos.pnl <= 0:
+        account.consecutive_losses += 1
+        account.last_loss_at = when
+    else:
+        account.consecutive_losses = 0
+    event(
+        db,
+        pos.owner_id,
+        "exit",
+        f"{pos.symbol} closed: {reason}, PnL {pos.pnl:.4f}",
+        position=str(pos.id),
+        reason=reason,
+        pnl=str(pos.pnl),
+    )
+
+
+def manage(db: Session, pos: Position, now: datetime) -> None:
+    """Walk the 15m candles since the last check: stop first, then target; then strategy and time exits."""
+    bars = market.candles_frame(db, pos.exchange, pos.symbol, "15m", start=pos.checked_until)
+    for ts, bar in bars.iterrows():
+        end = (ts + M15).to_pydatetime()
+        if end > now:
+            break
+        low, high, opn = D(str(bar["low"])), D(str(bar["high"])), D(str(bar["open"]))
+        pos.mfe = max(pos.mfe or high, high)
+        pos.mae = min(pos.mae or low, low)
+        if low <= pos.stop:
+            close_position(db, pos, min(pos.stop, opn) * (1 - SLIP), "stop_loss", end)
+            return
+        if high >= pos.take:
+            close_position(db, pos, max(pos.take, opn), "take_profit", end)
+            return
+        pos.checked_until = end
+    module = registry.STRATEGIES.get(pos.strategy_id)
+    if module is None:
+        return
+    params = module.Params()
+    max_hold = getattr(params, "max_hold_hours", 0) or 0
+    reason = None
+    h4 = market.candles_frame(db, pos.exchange, pos.symbol, "4h", limit=300)
+    h1 = market.candles_frame(db, pos.exchange, pos.symbol, "1h", limit=300)
+    if len(h4) >= 30 and len(h1) >= 30:
+        reason = module.exit_signal(add_all(h4), add_all(h1), params)
+    if reason is None and max_hold and now - pos.opened_at >= timedelta(hours=max_hold):
+        reason = "time_exit"
+    if reason:
+        last = market.candles_frame(db, pos.exchange, pos.symbol, "15m", limit=1)
+        if len(last):
+            close_position(db, pos, D(str(last["close"].iloc[-1])) * (1 - SLIP), reason, now)
+
+
+def client_order_id(owner_id: uuid.UUID, signal_id: uuid.UUID) -> str:
+    """Same signal for the same account -> same id: a repeated tick can never open a second position."""
+    return hashlib.sha256(f"{owner_id}:{signal_id}".encode()).hexdigest()[:32]
+
+
+def tick(db: Session, bot: Bot, quote: Quote = live_quote, now: datetime | None = None) -> None:
+    now = now or datetime.now(UTC)
+    _, account = get_or_create(db, bot.owner_id)
+    settings = risk_settings(bot)
+    for pos in open_positions(db, bot.owner_id):
+        manage(db, pos, now)
+    db.flush()
+
+    prices: dict[str, Decimal] = {}
+    quotes: dict[str, dict] = {}
+    for symbol in set(bot.symbols) | {p.symbol for p in open_positions(db, bot.owner_id)}:
+        try:
+            quotes[symbol] = quote(symbol)
+            prices[symbol] = D(str(quotes[symbol]["last"]))
+        except Exception:  # noqa: BLE001 - no fresh price: no new entries for this symbol
+            event(db, bot.owner_id, "error", f"no live price for {symbol}", symbol=symbol)
+    eq = equity(db, account, prices)
+    today = now.date().isoformat()
+    if account.day != today:
+        account.day, account.day_start_equity = today, eq
+    account.peak_equity = max(account.peak_equity, eq)
+
+    state = AccountState(
+        equity=eq,
+        available=account.cash,
+        peak_equity=account.peak_equity,
+        day_start_equity=account.day_start_equity,
+        open_positions=len(open_positions(db, bot.owner_id)),
+        consecutive_losses=account.consecutive_losses,
+        last_loss_at=account.last_loss_at,
+        open_symbols=frozenset(p.symbol for p in open_positions(db, bot.owner_id)),
+    )
+    lock = lock_state(settings, state, now)
+    if lock:
+        if bot.status != "RISK_LOCKED":
+            bot.status, bot.status_reason = "RISK_LOCKED", lock
+            event(db, bot.owner_id, "risk", f"risk lock: {lock}", lock=lock, equity=str(eq))
+        bot.last_tick_at = now
+        return
+    if bot.status == "RISK_LOCKED":
+        bot.status, bot.status_reason = "RUNNING", None
+        event(db, bot.owner_id, "risk", "risk lock lifted", equity=str(eq))
+
+    since = bot.last_tick_at or now - timedelta(hours=2)
+    signals = db.scalars(
+        select(TradingSignal)
+        .where(
+            TradingSignal.created_at > since,
+            TradingSignal.status == "open",
+            TradingSignal.strategy_id.in_(bot.strategies),
+            TradingSignal.symbol.in_(bot.symbols),
+        )
+        .order_by(TradingSignal.created_at)
+    ).all()
+    for sig in signals:
+        coid = client_order_id(bot.owner_id, sig.id)
+        if db.scalar(select(Position.id).where(Position.client_order_id == coid)):
+            continue
+        q = quotes.get(sig.symbol)
+        inst_row = db.get(InstrumentRow, (sig.exchange, sig.symbol))
+        if q is None or inst_row is None or not q.get("bid") or not q.get("ask"):
+            event(
+                db,
+                bot.owner_id,
+                "rejected",
+                f"{sig.symbol} {sig.strategy_id}: no market data",
+                signal=str(sig.id),
+                reasons=["no_market_data"],
+            )
+            continue
+        inst = Instrument(sig.symbol, inst_row.qty_step, inst_row.min_qty, inst_row.min_notional, inst_row.price_tick)
+        mkt = Market(
+            bid=D(str(q["bid"])),
+            ask=D(str(q["ask"])),
+            data_time=now,
+            quote_volume_24h=D(str(q.get("quote_volume") or 0)),
+        )
+        prop = Proposal(sig.symbol, sig.entry, sig.stop, sig.take, str(sig.id))
+        verdict = approve(prop, settings, state, inst, mkt, now)
+        if not verdict.approved:
+            event(
+                db,
+                bot.owner_id,
+                "rejected",
+                f"{sig.symbol} {sig.strategy_id}: {', '.join(verdict.reasons)}",
+                signal=str(sig.id),
+                reasons=verdict.reasons,
+            )
+            continue
+        cost = verdict.qty * verdict.entry
+        fee = cost * FEE
+        account.cash -= cost + fee
+        pos = Position(
+            owner_id=bot.owner_id,
+            mode="paper",
+            exchange=sig.exchange,
+            symbol=sig.symbol,
+            strategy_id=sig.strategy_id,
+            strategy_version=sig.strategy_version,
+            signal_id=sig.id,
+            client_order_id=coid,
+            qty=verdict.qty,
+            entry_price=verdict.entry,
+            entry_fee=fee,
+            stop=verdict.stop,
+            take=verdict.take,
+            initial_risk=verdict.risk_amount,
+            opened_at=now,
+            checked_until=now,
+            regime=sig.regime,
+        )
+        db.add(pos)
+        db.flush()
+        state.open_positions += 1
+        state.available = account.cash
+        state.open_symbols = state.open_symbols | {sig.symbol}
+        event(
+            db,
+            bot.owner_id,
+            "entry",
+            f"{sig.symbol} bought {verdict.qty} at {verdict.entry:.6f} ({sig.strategy_id})",
+            position=str(pos.id),
+            signal=str(sig.id),
+            risk=str(verdict.risk_amount),
+        )
+    bot.last_tick_at = now
+
+
+def stats(db: Session, owner_id: uuid.UUID, quote: Quote | None = None) -> dict:
+    """Dashboard numbers, all from stored positions and live prices — nothing invented."""
+    bot, account = get_or_create(db, owner_id)
+    closed = list(db.scalars(select(Position).where(Position.owner_id == owner_id, Position.status == "closed")))
+    opened = open_positions(db, owner_id)
+    prices = {}
+    for p in opened:
+        try:
+            prices[p.symbol] = D(str((quote or live_quote)(p.symbol)["last"]))
+        except Exception:  # noqa: BLE001
+            prices[p.symbol] = p.entry_price
+    eq = equity(db, account, prices)
+    now = datetime.now(UTC)
+    pnls = [p.pnl for p in closed]
+    wins, losses = [x for x in pnls if x > 0], [x for x in pnls if x <= 0]
+
+    def realized_since(delta):
+        return sum((p.pnl for p in closed if p.closed_at >= now - delta), D(0))
+
+    unrealized = sum(((prices[p.symbol] - p.entry_price) * p.qty - p.entry_fee for p in opened), D(0))
+    gross_loss = -sum(losses, D(0))
+    return {
+        "mode": bot.mode,
+        "status": bot.status,
+        "status_reason": bot.status_reason,
+        "currency": account.currency,
+        "initial_balance": str(account.initial_balance),
+        "equity": str(eq),
+        "cash": str(account.cash),
+        "in_positions": str(eq - account.cash),
+        "realized_pnl": str(sum(pnls, D(0))),
+        "unrealized_pnl": str(unrealized),
+        "return_pct": float((eq / account.initial_balance - 1) * 100),
+        "pnl_today": str(realized_since(timedelta(days=1))),
+        "pnl_week": str(realized_since(timedelta(days=7))),
+        "pnl_month": str(realized_since(timedelta(days=30))),
+        "drawdown_pct": float((account.peak_equity - eq) / account.peak_equity * 100) if account.peak_equity else 0.0,
+        "trades": len(closed),
+        "win_rate": len(wins) / len(closed) * 100 if closed else None,
+        "profit_factor": float(sum(wins, D(0)) / gross_loss) if gross_loss > 0 else None,
+        "avg_win": str(sum(wins, D(0)) / len(wins)) if wins else None,
+        "avg_loss": str(sum(losses, D(0)) / len(losses)) if losses else None,
+        "gross_profit": str(sum(wins, D(0))),
+        "gross_loss": str(gross_loss),
+        "last_tick_at": bot.last_tick_at.isoformat() if bot.last_tick_at else None,
+        "risk": bot.risk,
+    }
+
+
+@queue.handler("bot.tick")
+def tick_job(db: Session, job: Job) -> None:
+    for bot in db.scalars(select(Bot).where(Bot.status.in_(("RUNNING", "RISK_LOCKED")), Bot.mode == "paper")):
+        try:
+            tick(db, bot)
+            db.commit()
+        except Exception as exc:  # noqa: BLE001 - one broken bot must not stop the others
+            db.rollback()
+            bot = db.get(Bot, bot.id)
+            bot.status, bot.status_reason = "ERROR", f"{type(exc).__name__}: {exc}"[:200]
+            event(db, bot.owner_id, "error", f"bot error: {bot.status_reason}")
+            db.commit()

@@ -10,7 +10,7 @@ from decimal import Decimal
 from typing import Protocol
 
 import pandas as pd
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -91,6 +91,64 @@ def check_rows(rows: list) -> list:
     return good
 
 
+def _fetch_with_retry(
+    ex: ExchangeClient, symbol: str, timeframe: str, since: int, attempts: int = 3, pause: float = 3.0
+) -> list:
+    """Exchanges sometimes answer with a transient error; try again a few times before giving up."""
+    for attempt in range(attempts):
+        try:
+            return ex.fetch_ohlcv(symbol, timeframe, since=since, limit=PAGE)
+        except Exception:
+            if attempt == attempts - 1:
+                raise
+            time.sleep(pause * (attempt + 1))
+    return []
+
+
+def _store_range(
+    db: Session,
+    ex: ExchangeClient,
+    symbol: str,
+    timeframe: str,
+    cursor: int,
+    stop: int | None,
+    now: datetime,
+    max_pages: int,
+) -> tuple[int, datetime | None]:
+    """Fetch closed candles from `cursor` (ms) forward until `stop` (ms), the present, or an empty page."""
+    added, last_ts = 0, None
+    step = TIMEFRAMES[timeframe] * 60_000
+    for _ in range(max_pages):
+        if stop is not None and cursor >= stop:
+            break
+        rows = check_rows(closed_only(_fetch_with_retry(ex, symbol, timeframe, cursor), timeframe, now))
+        rows = [r for r in rows if r[0] >= cursor]
+        if not rows:
+            break
+        values = [
+            {
+                "exchange": ex.id,
+                "symbol": symbol,
+                "timeframe": timeframe,
+                "ts": datetime.fromtimestamp(r[0] / 1000, UTC),
+                "open": _dec(r[1]),
+                "high": _dec(r[2]),
+                "low": _dec(r[3]),
+                "close": _dec(r[4]),
+                "volume": _dec(r[5]),
+            }
+            for r in rows
+        ]
+        # RETURNING counts what was really inserted (rowcount is -1 for batched inserts)
+        inserted = db.execute(insert(Candle).values(values).on_conflict_do_nothing().returning(Candle.ts))
+        added += len(inserted.all())
+        last_ts = values[-1]["ts"]
+        cursor = rows[-1][0] + step
+        if len(rows) < PAGE // 2:
+            break
+    return added, last_ts
+
+
 def sync_candles(
     db: Session,
     ex: ExchangeClient,
@@ -98,48 +156,46 @@ def sync_candles(
     timeframe: str,
     since: datetime | None = None,
     now: datetime | None = None,
-    max_pages: int = 200,
+    max_pages: int = 400,
 ) -> int:
-    """Fetch closed candles after the last stored one (or from `since`) and store them. Returns rows added."""
+    """Store closed candles: first the missing past back to `since` (backfill), then everything after the last
+    stored candle. Re-running never duplicates. Returns the number of rows added."""
     now = now or datetime.now(UTC)
+    step = timedelta(minutes=TIMEFRAMES[timeframe])
     meta = db.get(MarketDataMeta, (ex.id, symbol, timeframe))
-    start = since
-    if meta and meta.last_candle_ts and (since is None or meta.last_candle_ts >= since):
-        start = meta.last_candle_ts + timedelta(minutes=TIMEFRAMES[timeframe])
-    if start is None:
-        start = now - timedelta(minutes=TIMEFRAMES[timeframe] * PAGE)
-    cursor = int(start.timestamp() * 1000)
-    added, last_ts, error = 0, meta.last_candle_ts if meta else None, None
+    first_ts = db.scalar(
+        select(func.min(Candle.ts)).where(
+            Candle.exchange == ex.id, Candle.symbol == symbol, Candle.timeframe == timeframe
+        )
+    )
+    last_ts = meta.last_candle_ts if meta else None
+    added, error = 0, None
     try:
-        for _ in range(max_pages):
-            rows = check_rows(closed_only(ex.fetch_ohlcv(symbol, timeframe, since=cursor, limit=PAGE), timeframe, now))
-            rows = [r for r in rows if r[0] >= cursor]
-            if not rows:
-                break
-            values = [
-                {
-                    "exchange": ex.id,
-                    "symbol": symbol,
-                    "timeframe": timeframe,
-                    "ts": datetime.fromtimestamp(r[0] / 1000, UTC),
-                    "open": _dec(r[1]),
-                    "high": _dec(r[2]),
-                    "low": _dec(r[3]),
-                    "close": _dec(r[4]),
-                    "volume": _dec(r[5]),
-                }
-                for r in rows
-            ]
-            # RETURNING counts what was really inserted (rowcount is -1 for batched inserts)
-            inserted = db.execute(insert(Candle).values(values).on_conflict_do_nothing().returning(Candle.ts))
-            added += len(inserted.all())
-            last_ts = values[-1]["ts"]
-            cursor = rows[-1][0] + TIMEFRAMES[timeframe] * 60_000
-            if len(rows) < PAGE // 2:
-                break
+        if since is not None and first_ts is not None and since < first_ts:
+            n, _ = _store_range(
+                db,
+                ex,
+                symbol,
+                timeframe,
+                int(since.timestamp() * 1000),
+                int(first_ts.timestamp() * 1000),
+                now,
+                max_pages,
+            )
+            added += n
+        start = last_ts + step if last_ts is not None else (since or now - step * PAGE)
+        n, newest = _store_range(db, ex, symbol, timeframe, int(start.timestamp() * 1000), None, now, max_pages)
+        added += n
+        if newest is not None and (last_ts is None or newest > last_ts):
+            last_ts = newest
     except Exception as exc:  # noqa: BLE001 - recorded and shown, the next sync tries again
         error = f"{type(exc).__name__}: {exc}"[:200]
         log.warning("candle sync %s %s %s failed: %s", ex.id, symbol, timeframe, error)
+        last_ts = db.scalar(
+            select(func.max(Candle.ts)).where(
+                Candle.exchange == ex.id, Candle.symbol == symbol, Candle.timeframe == timeframe
+            )
+        )
     row = {
         "exchange": ex.id,
         "symbol": symbol,

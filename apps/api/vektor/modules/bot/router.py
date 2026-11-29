@@ -1,0 +1,201 @@
+import csv
+import io
+from datetime import datetime
+from typing import Literal
+
+from fastapi import APIRouter, Depends, Query, Response
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from vektor.core.db import get_db
+from vektor.core.errors import AppError
+from vektor.modules.bot import service
+from vektor.modules.bot.models import BotEvent, Position
+from vektor.modules.identity.deps import current
+from vektor.modules.identity.service import Authenticated, audit
+
+router = APIRouter()
+
+
+def _bot(auth: Authenticated, db: Session) -> dict:
+    bot, _ = service.get_or_create(db, auth.user.id)
+    return {
+        "mode": bot.mode,
+        "status": bot.status,
+        "status_reason": bot.status_reason,
+        "strategies": bot.strategies,
+        "symbols": bot.symbols,
+        "risk": bot.risk,
+        "risk_limits": {k: [str(lo), str(hi)] for k, (lo, hi) in service.RISK_LIMITS.items()},
+        "last_tick_at": bot.last_tick_at.isoformat() if bot.last_tick_at else None,
+        "live_available": False,
+    }
+
+
+@router.get("/bot")
+def get_bot(auth: Authenticated = Depends(current), db: Session = Depends(get_db)):
+    return _bot(auth, db)
+
+
+class SettingsIn(BaseModel):
+    strategies: list[str] | None = Field(default=None, max_length=10)
+    symbols: list[str] | None = Field(default=None, max_length=20)
+    risk: dict[str, str | int | float] | None = None
+
+
+@router.put("/bot")
+def put_bot(data: SettingsIn, auth: Authenticated = Depends(current), db: Session = Depends(get_db)):
+    bot, _ = service.get_or_create(db, auth.user.id)
+    service.update_settings(db, bot, data.strategies, data.symbols, data.risk)
+    return _bot(auth, db)
+
+
+@router.post("/bot/{action}")
+def bot_action(
+    action: Literal["start", "pause", "stop", "emergency_stop", "reset_risk_lock", "go_live"],
+    auth: Authenticated = Depends(current),
+    db: Session = Depends(get_db),
+):
+    bot, account = service.get_or_create(db, auth.user.id)
+    if action == "go_live":
+        # Live trading needs exchange keys, a strategy that passed out-of-sample tests, paper results and
+        # explicit approval. None of that exists in this release, so the request is refused and recorded.
+        service.event(db, auth.user.id, "status", "live trading requested and refused: not available")
+        raise AppError("live_not_available", 403)
+    if action == "reset_risk_lock":
+        stats = service.stats(db, auth.user.id)
+        from decimal import Decimal
+
+        service.reset_risk_lock(db, bot, account, Decimal(stats["equity"]))
+    else:
+        service.set_status(db, bot, action)
+    audit(db, auth.user.id, f"bot_{action}", None)
+    return _bot(auth, db)
+
+
+@router.get("/dashboard")
+def dashboard(auth: Authenticated = Depends(current), db: Session = Depends(get_db)):
+    data = service.stats(db, auth.user.id)
+    data["open_positions"] = [_position(p) for p in service.open_positions(db, auth.user.id)]
+    data["events"] = [
+        {"time": e.created_at.isoformat(), "kind": e.kind, "message": e.message, "data": e.data}
+        for e in db.scalars(
+            select(BotEvent).where(BotEvent.owner_id == auth.user.id).order_by(BotEvent.created_at.desc()).limit(30)
+        )
+    ]
+    return data
+
+
+@router.get("/bot/events")
+def events(
+    kind: str | None = None,
+    limit: int = Query(100, ge=1, le=500),
+    auth: Authenticated = Depends(current),
+    db: Session = Depends(get_db),
+):
+    q = select(BotEvent).where(BotEvent.owner_id == auth.user.id)
+    if kind:
+        q = q.where(BotEvent.kind == kind)
+    return [
+        {"time": e.created_at.isoformat(), "kind": e.kind, "message": e.message, "data": e.data}
+        for e in db.scalars(q.order_by(BotEvent.created_at.desc()).limit(limit))
+    ]
+
+
+def _position(p: Position) -> dict:
+    pct = None
+    if p.pnl is not None:
+        pct = float(p.pnl / (p.qty * p.entry_price + p.entry_fee) * 100)
+    return {
+        "id": str(p.id),
+        "mode": p.mode,
+        "symbol": p.symbol,
+        "strategy": p.strategy_id,
+        "strategy_version": p.strategy_version,
+        "status": p.status,
+        "qty": str(p.qty),
+        "entry_price": str(p.entry_price),
+        "exit_price": str(p.exit_price) if p.exit_price is not None else None,
+        "stop": str(p.stop),
+        "take": str(p.take),
+        "fees": str(p.entry_fee + (p.exit_fee or 0)),
+        "initial_risk": str(p.initial_risk),
+        "pnl": str(p.pnl) if p.pnl is not None else None,
+        "pnl_pct": pct,
+        "regime": p.regime,
+        "opened_at": p.opened_at.isoformat(),
+        "closed_at": p.closed_at.isoformat() if p.closed_at else None,
+        "exit_reason": p.exit_reason,
+    }
+
+
+def _trades_query(auth, symbol, strategy, start, end):
+    q = select(Position).where(Position.owner_id == auth.user.id, Position.status == "closed")
+    if symbol:
+        q = q.where(Position.symbol == symbol)
+    if strategy:
+        q = q.where(Position.strategy_id == strategy)
+    if start:
+        q = q.where(Position.closed_at >= start)
+    if end:
+        q = q.where(Position.closed_at < end)
+    return q.order_by(Position.closed_at.desc())
+
+
+@router.get("/trades")
+def trades(
+    symbol: str | None = None,
+    strategy: str | None = None,
+    start: datetime | None = None,
+    end: datetime | None = None,
+    auth: Authenticated = Depends(current),
+    db: Session = Depends(get_db),
+):
+    return [_position(p) for p in db.scalars(_trades_query(auth, symbol, strategy, start, end).limit(1000))]
+
+
+@router.get("/trades.csv")
+def trades_csv(
+    symbol: str | None = None,
+    strategy: str | None = None,
+    start: datetime | None = None,
+    end: datetime | None = None,
+    auth: Authenticated = Depends(current),
+    db: Session = Depends(get_db),
+):
+    rows = [_position(p) for p in db.scalars(_trades_query(auth, symbol, strategy, start, end))]
+    buf = io.StringIO()
+    fields = [
+        "closed_at",
+        "opened_at",
+        "mode",
+        "symbol",
+        "strategy",
+        "strategy_version",
+        "qty",
+        "entry_price",
+        "exit_price",
+        "stop",
+        "take",
+        "fees",
+        "pnl",
+        "pnl_pct",
+        "exit_reason",
+        "regime",
+    ]
+    writer = csv.DictWriter(buf, fieldnames=fields, extrasaction="ignore")
+    writer.writeheader()
+    for r in rows:
+        # neutralise spreadsheet formulas in text cells
+        writer.writerow(
+            {
+                k: ("'" + v if isinstance(v, str) and v[:1] in "=+-@" and k not in ("pnl", "pnl_pct") else v)
+                for k, v in r.items()
+            }
+        )
+    return Response(
+        buf.getvalue(),
+        media_type="text/csv",
+        headers={"Content-Disposition": 'attachment; filename="vektor-trades.csv"'},
+    )

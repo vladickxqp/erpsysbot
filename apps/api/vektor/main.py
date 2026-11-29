@@ -13,8 +13,10 @@ def create_app() -> FastAPI:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     load_modules()
     from vektor.ai.router import router as ai_router
+    from vektor.modules.bot.router import router as bot_router
     from vektor.modules.identity.router import router as identity_router
     from vektor.modules.marketdata.router import router as market_router
+    from vektor.modules.signals.router import router as signals_router
 
     app = FastAPI(title="VEKTOR API", docs_url=None, redoc_url=None, openapi_url="/api/openapi.json")
     app.add_middleware(OriginCheck)
@@ -22,6 +24,8 @@ def create_app() -> FastAPI:
     app.include_router(identity_router, prefix="/api")
     app.include_router(ai_router, prefix="/api")
     app.include_router(market_router, prefix="/api")
+    app.include_router(signals_router, prefix="/api")
+    app.include_router(bot_router, prefix="/api")
 
     @app.get("/api/healthz")
     def healthz():
