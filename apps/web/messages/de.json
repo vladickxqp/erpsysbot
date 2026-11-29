@@ -287,5 +287,56 @@
     "getCode": "Verknüpfungscode holen",
     "sendCode": "Sende dem Bot:",
     "unlink": "Trennen"
+  },
+  "backtestPage": {
+    "title": "Backtest",
+    "new": "Neuer Backtest",
+    "strategy": "Strategie",
+    "symbol": "Paar",
+    "years": "Jahre Historie",
+    "fee": "Gebühr je Seite (%)",
+    "slippage": "Slippage je Seite (%)",
+    "train": "Anteil In-Sample (%)",
+    "run": "Backtest starten",
+    "running": "Läuft im Hintergrund – das Ergebnis öffnet sich automatisch.",
+    "runs": "Bisherige Läufe",
+    "empty": "Noch keine Läufe.",
+    "oosTrades": "OOS-Trades",
+    "oosNet": "OOS netto",
+    "open": "Öffnen",
+    "inSample": "In-Sample",
+    "outOfSample": "Out-of-Sample",
+    "period": "Daten {from} – {to}, Trennung {split}, {candles} Kerzen (15 min)",
+    "metrics": "Kennzahlen",
+    "verdictYes": "Besteht die Schwelle (PF > 1 in IS und OOS, ≥ 30 OOS-Trades)",
+    "verdictNo": "Besteht die Schwelle nicht (PF > 1 in IS und OOS, ≥ 30 OOS-Trades)",
+    "trades": "Letzte {n} Trades",
+    "entryTime": "Einstieg (UTC)",
+    "entry": "Einstieg",
+    "exit": "Ausstieg",
+    "reason": "Grund",
+    "statuses": {
+      "queued": "Wartet",
+      "running": "Läuft",
+      "done": "Fertig",
+      "failed": "Fehler"
+    },
+    "errors": {
+      "backtest_busy": "Es läuft bereits ein Backtest.",
+      "not_enough_data": "Zu wenig Kursdaten (mindestens 90 Tage).",
+      "rate_limited": "Zu viele Läufe in dieser Stunde."
+    },
+    "m": {
+      "trades": "Trades",
+      "net_profit": "Netto (USDT)",
+      "net_profit_pct": "Netto (%)",
+      "profit_factor": "Profit-Faktor",
+      "win_rate": "Trefferquote (%)",
+      "avg_trade": "Ø Trade (USDT)",
+      "max_drawdown_pct": "Max. Drawdown (%)",
+      "sharpe": "Sharpe",
+      "exposure_pct": "Zeit im Markt (%)",
+      "signals": "Signale"
+    }
   }
 }

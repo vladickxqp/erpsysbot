@@ -5,6 +5,8 @@ def load_modules() -> None:
     import vektor.ai.models  # noqa: F401
     import vektor.core.ratelimit  # noqa: F401
     import vektor.jobs.models  # noqa: F401
+    import vektor.modules.backtest.models  # noqa: F401
+    import vektor.modules.backtest.service  # noqa: F401 - job handler
     import vektor.modules.bot.models  # noqa: F401
     import vektor.modules.bot.service  # noqa: F401 - job handler
     import vektor.modules.identity.models  # noqa: F401

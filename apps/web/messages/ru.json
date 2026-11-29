@@ -287,5 +287,56 @@
     "getCode": "Получить код привязки",
     "sendCode": "Отправь боту:",
     "unlink": "Отвязать"
+  },
+  "backtestPage": {
+    "title": "Бэктест",
+    "new": "Новый бэктест",
+    "strategy": "Стратегия",
+    "symbol": "Пара",
+    "years": "Лет истории",
+    "fee": "Комиссия за сторону (%)",
+    "slippage": "Проскальзывание за сторону (%)",
+    "train": "Доля in-sample (%)",
+    "run": "Запустить бэктест",
+    "running": "Идёт в фоне – результат откроется сам.",
+    "runs": "Прошлые прогоны",
+    "empty": "Прогонов пока нет.",
+    "oosTrades": "Сделок OOS",
+    "oosNet": "OOS нетто",
+    "open": "Открыть",
+    "inSample": "In-sample",
+    "outOfSample": "Out-of-sample",
+    "period": "Данные {from} – {to}, разделение {split}, {candles} свечей (15 мин)",
+    "metrics": "Показатели",
+    "verdictYes": "Проходит порог (PF > 1 в IS и OOS, ≥ 30 сделок OOS)",
+    "verdictNo": "Не проходит порог (PF > 1 в IS и OOS, ≥ 30 сделок OOS)",
+    "trades": "Последние {n} сделок",
+    "entryTime": "Вход (UTC)",
+    "entry": "Вход",
+    "exit": "Выход",
+    "reason": "Причина",
+    "statuses": {
+      "queued": "В очереди",
+      "running": "Идёт",
+      "done": "Готово",
+      "failed": "Ошибка"
+    },
+    "errors": {
+      "backtest_busy": "Бэктест уже идёт.",
+      "not_enough_data": "Мало данных по ценам (нужно минимум 90 дней).",
+      "rate_limited": "Слишком много прогонов за час."
+    },
+    "m": {
+      "trades": "Сделки",
+      "net_profit": "Нетто (USDT)",
+      "net_profit_pct": "Нетто (%)",
+      "profit_factor": "Профит-фактор",
+      "win_rate": "Доля прибыльных (%)",
+      "avg_trade": "Средняя сделка (USDT)",
+      "max_drawdown_pct": "Макс. просадка (%)",
+      "sharpe": "Шарп",
+      "exposure_pct": "Время в рынке (%)",
+      "signals": "Сигналы"
+    }
   }
 }

@@ -122,3 +122,41 @@ export function tone(value: number | null): string {
   if (value === null || value === 0) return "text-text";
   return value > 0 ? "text-teal" : "text-danger";
 }
+
+export type BacktestMetrics = {
+  net_profit: number;
+  net_profit_pct: number;
+  trades: number;
+  win_rate: number | null;
+  profit_factor: number | null;
+  avg_trade: number | null;
+  max_drawdown_pct: number;
+  sharpe: number | null;
+  exposure_pct: number;
+  signals: number;
+  refused: Record<string, number>;
+};
+
+export type BacktestTrade = { entry_time: string; exit_time: string; entry: number; exit: number; pnl: number; pnl_pct: number; exit_reason: string };
+
+export type BacktestRun = {
+  id: string;
+  strategy: string;
+  strategy_version: string;
+  symbol: string;
+  years: number;
+  fee_rate: number;
+  slippage_rate: number;
+  train_share: number;
+  status: "queued" | "running" | "done" | "failed";
+  error: string | null;
+  created_at: string;
+  summary?: { is_trades: number; is_pf: number | null; is_net: number; oos_trades: number; oos_pf: number | null; oos_net: number };
+  result?: {
+    in_sample: BacktestMetrics;
+    out_of_sample: BacktestMetrics;
+    equity: [string, number][];
+    trades: BacktestTrade[];
+    data: { from: string; to: string; split: string; candles: number; problems: string[] };
+  } | null;
+};

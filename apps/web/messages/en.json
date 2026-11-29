@@ -287,5 +287,56 @@
     "getCode": "Get link code",
     "sendCode": "Send this to the bot:",
     "unlink": "Unlink"
+  },
+  "backtestPage": {
+    "title": "Backtest",
+    "new": "New backtest",
+    "strategy": "Strategy",
+    "symbol": "Pair",
+    "years": "Years of history",
+    "fee": "Fee per side (%)",
+    "slippage": "Slippage per side (%)",
+    "train": "In-sample share (%)",
+    "run": "Start backtest",
+    "running": "Running in the background – the result opens automatically.",
+    "runs": "Previous runs",
+    "empty": "No runs yet.",
+    "oosTrades": "OOS trades",
+    "oosNet": "OOS net",
+    "open": "Open",
+    "inSample": "In-sample",
+    "outOfSample": "Out-of-sample",
+    "period": "Data {from} – {to}, split {split}, {candles} candles (15 min)",
+    "metrics": "Metrics",
+    "verdictYes": "Passes the bar (PF > 1 in IS and OOS, ≥ 30 OOS trades)",
+    "verdictNo": "Does not pass the bar (PF > 1 in IS and OOS, ≥ 30 OOS trades)",
+    "trades": "Last {n} trades",
+    "entryTime": "Entry (UTC)",
+    "entry": "Entry",
+    "exit": "Exit",
+    "reason": "Reason",
+    "statuses": {
+      "queued": "Queued",
+      "running": "Running",
+      "done": "Done",
+      "failed": "Failed"
+    },
+    "errors": {
+      "backtest_busy": "A backtest is already running.",
+      "not_enough_data": "Not enough price data (at least 90 days).",
+      "rate_limited": "Too many runs this hour."
+    },
+    "m": {
+      "trades": "Trades",
+      "net_profit": "Net (USDT)",
+      "net_profit_pct": "Net (%)",
+      "profit_factor": "Profit factor",
+      "win_rate": "Win rate (%)",
+      "avg_trade": "Avg trade (USDT)",
+      "max_drawdown_pct": "Max drawdown (%)",
+      "sharpe": "Sharpe",
+      "exposure_pct": "Time in market (%)",
+      "signals": "Signals"
+    }
   }
 }
