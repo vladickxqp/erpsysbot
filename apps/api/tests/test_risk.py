@@ -1,0 +1,122 @@
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal as D
+
+import pytest
+
+from vektor.modules.risk.manager import (
+    AccountState,
+    Instrument,
+    Market,
+    Proposal,
+    RiskSettings,
+    approve,
+    ceil_step,
+    floor_step,
+    lock_state,
+)
+
+NOW = datetime(2026, 11, 29, 12, 0, tzinfo=UTC)
+S = RiskSettings()
+BTC = Instrument(
+    "BTC/EUR", qty_step=D("0.00001"), min_qty=D("0.00001"), min_notional=D("5"), price_tick=D("0.1")
+)
+
+
+def account(**kw):
+    base = dict(equity=D("100"), available=D("100"), peak_equity=D("100"), day_start_equity=D("100"))
+    return AccountState(**{**base, **kw})
+
+
+def market(**kw):
+    base = dict(
+        bid=D("60000"), ask=D("60010"), data_time=NOW - timedelta(minutes=5), quote_volume_24h=D("50000000")
+    )
+    return Market(**{**base, **kw})
+
+
+def proposal(**kw):
+    base = dict(symbol="BTC/EUR", entry=D("60010"), stop=D("58810"), take=D("62410"), signal_id="s1")
+    return Proposal(**{**base, **kw})
+
+
+def test_position_size_respects_risk_per_trade_including_costs():
+    d = approve(proposal(), S, account(), BTC, market(), NOW)
+    assert d.approved, d.reasons
+    assert d.risk_amount <= D("0.50")  # 0.5 % of 100 EUR
+    assert d.risk_amount > D("0.45")  # and uses almost all of it
+    assert d.qty == floor_step(d.qty, BTC.qty_step)
+    assert d.entry > D("60010")  # slippage on top of the ask
+
+
+def test_reserve_and_exposure_cap_the_position():
+    # Tight stop -> risk sizing would want a huge position; reserve (30 %) caps notional at ~70 EUR.
+    d = approve(proposal(stop=D("59990")), S, account(), BTC, market(), NOW)
+    assert d.approved
+    assert d.notional <= D("70")
+
+
+def test_not_enough_free_money():
+    d = approve(proposal(), S, account(available=D("25")), BTC, market(), NOW)
+    assert not d.approved and d.reasons == ["insufficient_balance"]
+
+
+def test_below_minimum_order_is_refused_not_rounded_up():
+    big_min = replace(BTC, min_notional=D("80"))
+    d = approve(proposal(), S, account(), big_min, market(), NOW)
+    assert not d.approved and d.reasons == ["below_min_order"]
+
+
+@pytest.mark.parametrize(
+    ("state", "lock"),
+    [
+        (dict(equity=D("98.5"), day_start_equity=D("100")), "daily_loss"),
+        (dict(equity=D("90"), peak_equity=D("100"), day_start_equity=D("90")), "drawdown"),
+        (dict(consecutive_losses=3, last_loss_at=NOW - timedelta(hours=2)), "cooldown"),
+        (dict(manual_lock=True), "manual"),
+    ],
+)
+def test_locks_stop_every_new_trade(state, lock):
+    d = approve(proposal(), S, account(**state), BTC, market(), NOW)
+    assert not d.approved and d.lock == lock
+
+
+def test_cooldown_ends():
+    a = account(consecutive_losses=3, last_loss_at=NOW - timedelta(hours=25))
+    assert lock_state(S, a, NOW) is None
+
+
+def test_daily_loss_just_below_limit_still_trades():
+    assert approve(proposal(), S, account(equity=D("98.6")), BTC, market(), NOW).approved
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "reason"),
+    [
+        (dict(acc=dict(open_positions=1)), "max_open_positions"),
+        (dict(acc=dict(open_symbols=frozenset({"BTC/EUR"}), open_positions=0)), "duplicate_position"),
+        (dict(acc=dict(exchange_ok=False)), "exchange_unavailable"),
+        (dict(mkt=dict(data_time=NOW - timedelta(hours=3))), "stale_data"),
+        (dict(mkt=dict(bid=D("59000"), ask=D("60010"))), "spread_too_wide"),
+        (dict(mkt=dict(bid=D("60020"), ask=D("60010"))), "invalid_quote"),
+        (dict(mkt=dict(quote_volume_24h=D("1000"))), "low_liquidity"),
+        (dict(mkt=dict(abnormal_volatility=True)), "abnormal_volatility"),
+        (dict(prop=dict(stop=D("61000"))), "invalid_levels"),
+    ],
+)
+def test_each_safety_check(kwargs, reason):
+    d = approve(
+        proposal(**kwargs.get("prop", {})),
+        S,
+        account(**kwargs.get("acc", {})),
+        BTC,
+        market(**kwargs.get("mkt", {})),
+        NOW,
+    )
+    assert not d.approved and reason in d.reasons
+
+
+def test_levels_are_on_the_price_grid_and_stop_rounds_toward_entry():
+    d = approve(proposal(stop=D("58810.07"), take=D("62410.09")), S, account(), BTC, market(), NOW)
+    assert d.stop == D("58810.1") and d.take == D("62410.0")
+    assert ceil_step(D("1.01"), D("0.1")) == D("1.1") and floor_step(D("1.09"), D("0.1")) == D("1.0")

@@ -1,0 +1,33 @@
+import logging
+
+from fastapi import FastAPI
+from sqlalchemy import text
+
+from vektor.core import errors
+from vektor.core.db import get_engine
+from vektor.core.security import OriginCheck
+from vektor.registry import load_modules
+
+
+def create_app() -> FastAPI:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    load_modules()
+    from vektor.ai.router import router as ai_router
+    from vektor.modules.identity.router import router as identity_router
+
+    app = FastAPI(title="VEKTOR API", docs_url=None, redoc_url=None, openapi_url="/api/openapi.json")
+    app.add_middleware(OriginCheck)
+    errors.install(app)
+    app.include_router(identity_router, prefix="/api")
+    app.include_router(ai_router, prefix="/api")
+
+    @app.get("/api/healthz")
+    def healthz():
+        with get_engine().connect() as conn:
+            conn.execute(text("select 1"))
+        return {"ok": True}
+
+    return app
+
+
+app = create_app()

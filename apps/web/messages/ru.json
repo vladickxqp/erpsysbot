@@ -1,0 +1,268 @@
+{
+  "common": {
+    "planned": "В плане",
+    "phase": "Этап {n}",
+    "notConfigured": "Не настроено",
+    "save": "Сохранить",
+    "saved": "Сохранено",
+    "loading": "Загрузка…",
+    "back": "Назад"
+  },
+  "locales": {
+    "en": "English",
+    "de": "Deutsch",
+    "ru": "Русский"
+  },
+  "nav": {
+    "home": "Главная",
+    "learn": "Учиться",
+    "exams": "Экзамены",
+    "explore": "Открытия",
+    "knowledge": "Знания",
+    "lab": "Лаборатория",
+    "goals": "Цели",
+    "analytics": "Аналитика",
+    "settings": "Настройки",
+    "logout": "Выйти",
+    "menu": "Меню"
+  },
+  "auth": {
+    "loginTitle": "Вход",
+    "registerTitle": "Регистрация",
+    "email": "E-mail",
+    "password": "Пароль",
+    "passwordRule": "Не меньше 10 символов",
+    "displayName": "Имя",
+    "language": "Язык",
+    "submitLogin": "Войти",
+    "submitRegister": "Создать аккаунт",
+    "toRegister": "Создать аккаунт",
+    "toLogin": "У меня уже есть аккаунт",
+    "acceptTerms": "Принимаю <link>условия использования</link>",
+    "acceptPrivacy": "Я прочитал(а) <link>политику конфиденциальности</link>",
+    "confirmAge": "Мне есть 16 лет",
+    "tagline": "Понять. Увидеть. Попробовать. Освоить."
+  },
+  "errors": {
+    "invalid_credentials": "Неверный e-mail или пароль.",
+    "email_taken": "Аккаунт с этим e-mail уже есть.",
+    "consent_required": "Подтверди все три пункта.",
+    "rate_limited": "Слишком много попыток. Попробуй через несколько минут.",
+    "registration_closed": "Регистрация закрыта.",
+    "invalid_input": "Проверь введённые данные.",
+    "password_too_short": "Пароль должен быть не короче 10 символов.",
+    "unauthenticated": "Войди снова.",
+    "account_disabled": "Этот аккаунт отключён.",
+    "network": "Нет связи с сервером.",
+    "unknown": "Что-то пошло не так. Попробуй ещё раз."
+  },
+  "home": {
+    "welcome": "Привет, {name}",
+    "intelligence": "VEKTOR Intelligence",
+    "askPlaceholder": "Что хочешь понять?",
+    "modeTopic": "Тема",
+    "modeQuestion": "Вопрос",
+    "modeDocument": "Документ",
+    "start": "Начать",
+    "goal": "Твоя цель",
+    "goalEmpty": "Поставить цель",
+    "editGoal": "Изменить",
+    "dailyMission": "Миссия дня",
+    "continue": "Продолжить",
+    "progress": "Прогресс знаний",
+    "reviews": "Повторения на сегодня",
+    "ai": "ИИ",
+    "aiReady": "Подключён",
+    "aiProvider": "Провайдер",
+    "aiModels": "Модели",
+    "aiToday": "Запросов сегодня",
+    "aiMonth": "Расход за месяц",
+    "aiSetup": "Настройка сервера"
+  },
+  "sections": {
+    "learn": {
+      "title": "Visual Learning Studio",
+      "summary": "Загружаешь материал — получаешь интерактивный урок: анализ, визуализации, AI-преподаватель, проверка."
+    },
+    "exams": {
+      "title": "Подготовка к экзаменам",
+      "summary": "Программа, план по дням, тренировка, экзамен на время, готовность."
+    },
+    "explore": {
+      "title": "Открытия",
+      "summary": "Каждый день — экспедиция в новую область."
+    },
+    "knowledge": {
+      "title": "Knowledge Universe",
+      "summary": "Твои понятия, заметки и документы на одной связанной карте."
+    },
+    "lab": {
+      "title": "Лаборатория",
+      "summary": "Симуляции с настоящими формулами: меняешь параметры — видишь результат."
+    },
+    "goals": {
+      "title": "Mission Control",
+      "summary": "Большие цели, цели на год и миссии на 90 дней."
+    },
+    "analytics": {
+      "title": "Аналитика обучения",
+      "summary": "Что помнишь со временем, ошибки, освоение — измерено, а не придумано."
+    }
+  },
+  "settings": {
+    "title": "Настройки",
+    "profile": "Профиль",
+    "displayName": "Имя",
+    "interfaceLanguage": "Язык интерфейса",
+    "educationLevel": "Уровень обучения",
+    "levels": {
+      "none": "—",
+      "school": "Школа",
+      "university": "Университет",
+      "vocational": "Профобучение",
+      "professional": "Работа",
+      "independent": "Самостоятельно"
+    },
+    "goal": "Цель",
+    "password": "Пароль",
+    "currentPassword": "Текущий пароль",
+    "newPassword": "Новый пароль",
+    "changePassword": "Сменить пароль",
+    "passwordChanged": "Пароль изменён. На других устройствах выполнен выход.",
+    "sessions": "Устройства",
+    "thisDevice": "Это устройство",
+    "lastSeen": "Был активен {time}",
+    "signOutDevice": "Выйти",
+    "unknownDevice": "Неизвестное устройство",
+    "data": "Твои данные",
+    "export": "Скачать все мои данные",
+    "deleteTitle": "Удаление аккаунта",
+    "deleteConfirm": "Пароль для подтверждения",
+    "deleteButton": "Удалить аккаунт навсегда"
+  },
+  "legal": {
+    "terms": "Условия использования",
+    "privacy": "Политика конфиденциальности",
+    "imprint": "Impressum"
+  },
+  "learn": {
+    "title": "Visual Learning Studio",
+    "newTopic": "Новая тема",
+    "kindTopic": "Тема",
+    "kindQuestion": "Вопрос",
+    "kindText": "Текст",
+    "kindDocument": "Документы",
+    "topicPlaceholder": "например, Электромагнитная индукция",
+    "questionPlaceholder": "например, Почему тяжёлый самолёт может летать?",
+    "textPlaceholder": "Вставь текст, который хочешь изучить",
+    "drop": "Перетащи сюда PDF, DOCX, PPTX, TXT или MD",
+    "chooseFiles": "Выбрать файлы",
+    "uploading": "Загрузка {name} — {pct} %",
+    "extracting": "Читаю текст",
+    "docReady": "Страниц: {pages}",
+    "create": "Составить план обучения",
+    "myTopics": "Мои темы",
+    "noTopics": "Пока нет тем.",
+    "status": {
+      "queued": "В очереди",
+      "analyzing": "Анализ",
+      "ready": "Готово",
+      "failed": "Ошибка",
+      "planned": "Не создан",
+      "generating": "Создаётся",
+      "extracting": "Читаю"
+    },
+    "summary": "Кратко",
+    "prerequisites": "Нужно знать заранее",
+    "lessons": "Уроки",
+    "concepts": "Понятия",
+    "map": "Карта понятий",
+    "sources": "Источники",
+    "open": "Открыть",
+    "generate": "Создать",
+    "retry": "Повторить",
+    "delete": "Удалить тему",
+    "page": "стр. {n}",
+    "origin": {
+      "source": "Из твоего материала",
+      "supplement": "Дополнительные знания",
+      "analogy": "Аналогия",
+      "uncertain": "Не уверен"
+    },
+    "noSource": "Без источника — общие знания",
+    "pickNode": "Выбери понятие, чтобы увидеть определение.",
+    "completed": "Пройден",
+    "errorCodes": {
+      "ai_not_configured": "ИИ на сервере не настроен.",
+      "ai_daily_limit": "Дневной лимит ИИ исчерпан. Попробуй завтра.",
+      "ai_budget_exhausted": "Месячный бюджет ИИ исчерпан.",
+      "ai_auth": "Ключ ИИ отклонён.",
+      "ai_failed": "ИИ не дал пригодного ответа.",
+      "no_text": "Текст не найден (сканы пока не распознаются).",
+      "unsupported_file": "Этот тип файла не поддерживается.",
+      "file_too_large": "Файл слишком большой.",
+      "unreadable_file": "Файл не удалось прочитать.",
+      "too_many_pages": "В документе слишком много страниц.",
+      "document_not_ready": "Один из документов не удалось прочитать.",
+      "internal": "Что-то пошло не так."
+    }
+  },
+  "lesson": {
+    "stages": {
+      "hook": "Вопрос",
+      "intuition": "Идея",
+      "visual": "Увидеть",
+      "deep": "Глубже",
+      "explore": "А если",
+      "practice": "Практика",
+      "recall": "Вспомнить",
+      "challenge": "Испытание",
+      "summary": "Итог",
+      "check": "Проверка"
+    },
+    "prev": "Назад",
+    "next": "Дальше",
+    "toCheck": "Проверить понимание",
+    "prediction": "Твоя догадка",
+    "predictionPlaceholder": "Как думаешь — и почему?",
+    "confidence": "Насколько уверен?",
+    "confidenceLevels": {
+      "1": "Наугад",
+      "2": "Не уверен",
+      "3": "Почти уверен",
+      "4": "Уверен"
+    },
+    "submit": "Проверить ответы",
+    "score": "Верно {score} из {total}",
+    "correct": "Верно",
+    "wrong": "Не совсем",
+    "solution": "Ответ",
+    "confidentWrong": "Ты был уверен — стоит повторить.",
+    "review": "Повторить",
+    "again": "Ещё раз",
+    "nextLesson": "Следующий урок",
+    "backToTopic": "К теме",
+    "noQuestions": "В этом уроке нет вопросов.",
+    "typeAnswer": "Твой ответ",
+    "number": "Число",
+    "moveUp": "Выше",
+    "moveDown": "Ниже",
+    "generating": "Урок создаётся. Это займёт около минуты.",
+    "lastScore": "Последний результат: {score}/{total}"
+  },
+  "visual": {
+    "step": "Шаг {n} из {total}",
+    "play": "Пуск",
+    "pause": "Пауза",
+    "prev": "Предыдущий шаг",
+    "next": "Следующий шаг",
+    "restart": "Сначала",
+    "speed": "Скорость",
+    "pickNode": "Выбери понятие."
+  },
+  "homeContinue": {
+    "resume": "Продолжить",
+    "none": "Начни первую тему выше.",
+    "recent": "Последние темы"
+  }
+}

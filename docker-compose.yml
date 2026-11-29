@@ -1,0 +1,125 @@
+name: vektor
+
+x-api: &api
+  build:
+    context: ./apps/api
+    target: runtime
+  image: vektor-api:local
+  env_file: .env
+  environment:
+    UPLOAD_DIR: /data/uploads
+    LEGAL_DIR: /app/legal
+  volumes:
+    - uploads:/data/uploads
+    - ./legal:/app/legal:ro
+  depends_on:
+    db:
+      condition: service_healthy
+  restart: unless-stopped
+
+services:
+  db:
+    image: pgvector/pgvector:0.8.6-pg17
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-vektor}
+      POSTGRES_USER: ${POSTGRES_USER:-vektor}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    command: ["postgres", "-c", "shared_buffers=96MB", "-c", "max_connections=40", "-c", "work_mem=8MB"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/db-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    mem_limit: 384m
+    restart: unless-stopped
+
+  api:
+    <<: *api
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/healthz', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    mem_limit: 384m
+
+  worker:
+    <<: *api
+    command: ["python", "-m", "vektor.jobs.worker"]
+    depends_on:
+      api:
+        condition: service_healthy
+    mem_limit: 512m
+
+  web:
+    build:
+      context: ./apps/web
+    image: vektor-web:local
+    environment:
+      API_INTERNAL_URL: http://api:8000
+    depends_on:
+      api:
+        condition: service_healthy
+    mem_limit: 384m
+    restart: unless-stopped
+
+  gateway:
+    image: caddy:2.11.7-alpine
+    volumes:
+      - ./infra/Caddyfile:/etc/caddy/Caddyfile:ro
+    ports:
+      - "127.0.0.1:${HTTP_PORT:-8080}:80"
+    networks:
+      default:
+        # The existing Cloudflare tunnel route points at http://frontend:80.
+        aliases: [frontend]
+    depends_on: [api, web]
+    mem_limit: 64m
+    restart: unless-stopped
+
+  backup:
+    image: pgvector/pgvector:0.8.6-pg17
+    environment:
+      PGHOST: db
+      PGDATABASE: ${POSTGRES_DB:-vektor}
+      PGUSER: ${POSTGRES_USER:-vektor}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      KEEP: ${BACKUP_KEEP:-14}
+    entrypoint: ["sh", "/backup.sh"]
+    volumes:
+      - ./infra/backup.sh:/backup.sh:ro
+      - ./backups:/backups
+    depends_on:
+      db:
+        condition: service_healthy
+    mem_limit: 128m
+    restart: unless-stopped
+
+  tunnel:
+    image: cloudflare/cloudflared:2026.10.7
+    command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN:-missing}
+    depends_on: [gateway]
+    profiles: [tunnel]
+    mem_limit: 64m
+    restart: unless-stopped
+
+  api-test:
+    build:
+      context: ./apps/api
+      target: dev
+    image: vektor-api:dev
+    environment:
+      SECRET_KEY: test-secret-key-test-secret-key-test-secret-key
+      TEST_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-vektor}:${POSTGRES_PASSWORD}@db:5432/vektor_test
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-vektor}:${POSTGRES_PASSWORD}@db:5432/vektor_test
+    command: ["sh", "-c", "ruff check vektor tests migrations && ruff format --check vektor tests migrations && pytest"]
+    depends_on:
+      db:
+        condition: service_healthy
+    profiles: [test]
+
+volumes:
+  pgdata:
+  uploads:

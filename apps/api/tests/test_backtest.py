@@ -1,0 +1,124 @@
+from dataclasses import replace
+from datetime import timedelta
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from vektor.modules.backtest import engine
+from vektor.modules.strategy.trend_momentum import Params
+
+# Looser entry filter so synthetic data produces enough trades to test the mechanics.
+LOOSE = Params(rsi_min=45, rsi_max=80, volume_min_ratio=0.8, min_rr_after_costs=1.5)
+
+
+def synthetic(days=120, drift=0.00012, vol=0.004, seed=7):
+    rng = np.random.default_rng(seed)
+    n = days * 96
+    idx = pd.date_range("2026-01-01", periods=n, freq="15min", tz="UTC")
+    rets = drift + vol * rng.standard_normal(n)
+    close = 30000 * np.exp(np.cumsum(rets))
+    open_ = np.concatenate([[close[0]], close[:-1]])
+    wiggle = np.abs(vol * rng.standard_normal(n)) * close
+    high = np.maximum(open_, close) + wiggle
+    low = np.minimum(open_, close) - wiggle
+    volume = rng.gamma(2.0, 50.0, n) * (1 + (rng.random(n) < 0.1) * 2)
+    return pd.DataFrame(
+        {"open": open_, "high": high, "low": low, "close": close, "volume": volume}, index=idx
+    )
+
+
+@pytest.fixture(scope="module")
+def uptrend():
+    return synthetic()
+
+
+@pytest.fixture(scope="module")
+def result(uptrend):
+    return engine.run(uptrend, LOOSE)
+
+
+def test_resample_keeps_only_complete_candles():
+    df = synthetic(days=2)
+    h4 = engine.resample(df.iloc[:-3], "4h")  # last 4h candle incomplete
+    assert len(h4) == 11
+    assert h4["high"].iloc[0] == df["high"].iloc[:16].max()
+    assert h4["open"].iloc[0] == df["open"].iloc[0] and h4["close"].iloc[0] == df["close"].iloc[15]
+
+
+def test_money_adds_up(result):
+    assert result.metrics["trades"] > 0, result.refused
+    assert result.final == pytest.approx(result.initial + sum(t.pnl for t in result.trades), abs=1e-6)
+    for t in result.trades:
+        assert t.fees > 0
+        assert pd.Timestamp(t.exit_time) > pd.Timestamp(t.entry_time)
+        assert t.stop < t.entry
+
+
+def test_every_trade_respects_the_risk_limit(result):
+    for t in result.trades:
+        if t.exit_reason == "stop_loss":
+            # gaps can cost a little more than planned, but never a multiple of the 0.5 % budget
+            assert -t.pnl <= max(result.final, result.initial) * 0.005 * 1.5
+    assert result.metrics["max_drawdown_pct"] < 10.5
+
+
+def test_no_look_ahead(uptrend, result):
+    """Trades finished before a cut-off are identical whether or not later data exists."""
+    cut = uptrend.index[len(uptrend) * 2 // 3]
+    short = engine.run(uptrend.loc[:cut], LOOSE)
+    done_before = [t for t in result.trades if pd.Timestamp(t.exit_time) < cut - pd.Timedelta(hours=2)]
+    assert done_before
+    assert [(t.entry_time, t.exit_time, t.entry) for t in short.trades[: len(done_before)]] == [
+        (t.entry_time, t.exit_time, t.entry) for t in done_before
+    ]
+
+
+def test_fees_and_slippage_cost_money(uptrend):
+    free = engine.run(uptrend, replace(LOOSE, fee_rate=0.0, slippage_rate=0.0))
+    costly = engine.run(uptrend, replace(LOOSE, fee_rate=0.002, slippage_rate=0.001))
+    assert free.metrics["trades"] > 0
+    assert costly.final < free.final
+
+
+def test_downtrend_does_not_buy():
+    down = synthetic(drift=-0.00015, seed=3)
+    r = engine.run(down, LOOSE)
+    assert r.metrics["trades"] <= 2
+    assert r.final == pytest.approx(r.initial + sum(t.pnl for t in r.trades), abs=1e-6)
+
+
+def test_broken_data_is_refused():
+    df = synthetic(days=3)
+    bad = df.copy()
+    bad.iloc[10, bad.columns.get_loc("high")] = bad["low"].iloc[10] - 1
+    with pytest.raises(ValueError, match="ohlc_inconsistent"):
+        engine.run(bad, LOOSE)
+    with pytest.raises(ValueError, match="duplicates"):
+        engine.run(pd.concat([df, df.iloc[-5:]]).sort_index(), LOOSE)
+
+
+def test_metrics_shape(result):
+    m = result.metrics
+    for key in (
+        "net_profit",
+        "gross_profit",
+        "gross_loss",
+        "win_rate",
+        "profit_factor",
+        "sharpe",
+        "sortino",
+        "max_drawdown_pct",
+        "avg_trade",
+        "exposure_pct",
+    ):
+        assert key in m
+    assert m["gross_profit"] - m["gross_loss"] == pytest.approx(m["net_profit"], abs=1e-6)
+
+
+def test_walk_forward_only_judges_unseen_data(uptrend):
+    grid = [LOOSE, replace(LOOSE, reward_risk=3.0)]
+    wf = engine.walk_forward(uptrend, grid, train=timedelta(days=20), test=timedelta(days=10), min_trades=1)
+    assert wf["windows"]
+    for w in wf["windows"]:
+        assert pd.Timestamp(w["test_start"]) >= pd.Timestamp(w["train_start"]) + pd.Timedelta(days=20)

@@ -1,0 +1,74 @@
+"""Server configuration, read once from the environment (.env)."""
+
+import json
+from functools import lru_cache
+from urllib.parse import urlsplit
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# USD per million tokens (input, output). Override with AI_PRICES; unknown models are logged without cost.
+DEFAULT_PRICES: dict[str, tuple[float, float]] = {
+    "claude-opus-5-5": (4.0, 20.0),
+    "claude-sonnet-5-5": (2.0, 10.0),
+    "claude-haiku-5-5": (0.10, 0.50),
+}
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    app_url: str = "http://localhost:8080"
+    allowed_origins: str = ""
+    database_url: str = "postgresql+psycopg://vektor:vektor@db:5432/vektor"
+    secret_key: str = ""
+    session_days: int = 30
+    min_age: int = 16
+    registration: str = "open"
+    legal_dir: str = "/app/legal"
+
+    ai_provider: str = "anthropic"
+    ai_fallback_provider: str = ""
+    anthropic_api_key: str = ""
+    anthropic_model_smart: str = "claude-sonnet-5-5"
+    anthropic_model_fast: str = "claude-haiku-5-5"
+    gemini_api_key: str = ""
+    gemini_model_smart: str = "gemini-flash-latest"
+    gemini_model_fast: str = "gemini-flash-lite-latest"
+    ai_currency: str = "USD"
+    ai_prices: str = ""
+    ai_monthly_budget: float = Field(default=20.0, ge=0)
+    ai_user_daily_requests: int = Field(default=60, ge=0)
+    ai_timeout_seconds: float = 90.0
+
+    upload_dir: str = "/data/uploads"
+    upload_max_mb: int = 25
+
+    @property
+    def secure_cookies(self) -> bool:
+        return self.app_url.startswith("https://")
+
+    @property
+    def origins(self) -> set[str]:
+        items = {self.app_url, *[o for o in self.allowed_origins.split(",") if o.strip()]}
+        result = set()
+        for item in items:
+            parts = urlsplit(item.strip())
+            if parts.scheme and parts.netloc:
+                result.add(f"{parts.scheme}://{parts.netloc}")
+        return result
+
+    def prices(self) -> dict[str, tuple[float, float]]:
+        prices = dict(DEFAULT_PRICES)
+        if self.ai_prices.strip():
+            for model, pair in json.loads(self.ai_prices).items():
+                prices[model] = (float(pair[0]), float(pair[1]))
+        return prices
+
+
+@lru_cache
+def get_settings() -> Settings:
+    settings = Settings()
+    if len(settings.secret_key) < 32:
+        raise RuntimeError("SECRET_KEY must be set (at least 32 characters)")
+    return settings
