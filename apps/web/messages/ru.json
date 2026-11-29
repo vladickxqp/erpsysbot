@@ -22,7 +22,8 @@
     "trades": "История",
     "settings": "Настройки",
     "logout": "Выйти",
-    "menu": "Меню"
+    "menu": "Меню",
+    "admin": "Система"
   },
   "auth": {
     "loginTitle": "Вход",
@@ -338,5 +339,35 @@
       "exposure_pct": "Время в рынке (%)",
       "signals": "Сигналы"
     }
+  },
+  "adminPage": {
+    "title": "Система",
+    "refresh": "Обновить",
+    "database": "База данных",
+    "worker": "Worker",
+    "alive": "работает",
+    "dead": "нет сигнала",
+    "lastBeat": "Последний сигнал {time}",
+    "jobsDone": "{n} задач с запуска",
+    "queue": "Очередь",
+    "due": "{n} к выполнению",
+    "oldest": "самая старая с {time}",
+    "jobs24": "Задачи (24 ч)",
+    "kind": "Тип",
+    "failures": "Ошибки (24 ч)",
+    "none": "Нет.",
+    "data": "Рыночные данные",
+    "series": "Ряд",
+    "lastCandle": "Последняя свеча",
+    "lastSync": "Последняя синхронизация",
+    "fresh": "актуально",
+    "stale": "устарело",
+    "users": "Аккаунты",
+    "botsRunning": "Ботов активно",
+    "telegram": "Telegram",
+    "configured": "настроен",
+    "notConfigured": "не настроен",
+    "audit": "Журнал",
+    "exchange": "Биржа"
   }
 }

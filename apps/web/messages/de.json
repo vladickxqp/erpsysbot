@@ -22,7 +22,8 @@
     "trades": "Verlauf",
     "settings": "Einstellungen",
     "logout": "Abmelden",
-    "menu": "Menü"
+    "menu": "Menü",
+    "admin": "System"
   },
   "auth": {
     "loginTitle": "Anmelden",
@@ -338,5 +339,35 @@
       "exposure_pct": "Zeit im Markt (%)",
       "signals": "Signale"
     }
+  },
+  "adminPage": {
+    "title": "System",
+    "refresh": "Aktualisieren",
+    "database": "Datenbank",
+    "worker": "Worker",
+    "alive": "läuft",
+    "dead": "keine Meldung",
+    "lastBeat": "Letzte Meldung {time}",
+    "jobsDone": "{n} Aufgaben seit Start",
+    "queue": "Warteschlange",
+    "due": "{n} fällig",
+    "oldest": "älteste seit {time}",
+    "jobs24": "Aufgaben (24 h)",
+    "kind": "Art",
+    "failures": "Fehler (24 h)",
+    "none": "Keine.",
+    "data": "Marktdaten",
+    "series": "Reihe",
+    "lastCandle": "Letzte Kerze",
+    "lastSync": "Letzter Abgleich",
+    "fresh": "aktuell",
+    "stale": "veraltet",
+    "users": "Konten",
+    "botsRunning": "Bots aktiv",
+    "telegram": "Telegram",
+    "configured": "eingerichtet",
+    "notConfigured": "nicht eingerichtet",
+    "audit": "Protokoll",
+    "exchange": "Börse"
   }
 }

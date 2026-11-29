@@ -1,7 +1,8 @@
 "use client";
 
 import {
-    Bot,
+  Activity,
+  Bot,
   CandlestickChart,
   FlaskConical,
   History,
@@ -29,12 +30,12 @@ const ITEMS = [
   { href: "/trades", key: "trades", icon: History },
 ] as const;
 
-function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
+function NavLinks({ onNavigate, isAdmin }: { onNavigate?: () => void; isAdmin?: boolean }) {
   const t = useTranslations("nav");
   const pathname = usePathname();
   return (
     <ul className="space-y-0.5">
-      {ITEMS.map(({ href, key, icon: Icon }) => {
+      {[...ITEMS, ...(isAdmin ? ([{ href: "/admin", key: "admin", icon: Activity }] as const) : [])].map(({ href, key, icon: Icon }) => {
         const active = isActive(pathname, href);
         return (
           <li key={href}>
@@ -95,7 +96,7 @@ function Account({ name, onNavigate }: { name: string; onNavigate?: () => void }
   );
 }
 
-export function AppShell({ name, children }: { name: string; children: React.ReactNode }) {
+export function AppShell({ name, isAdmin = false, children }: { name: string; isAdmin?: boolean; children: React.ReactNode }) {
   const t = useTranslations("nav");
   const [open, setOpen] = useState(false);
   return (
@@ -105,7 +106,7 @@ export function AppShell({ name, children }: { name: string; children: React.Rea
           <Logo />
         </Link>
         <nav aria-label={t("menu")} className="flex-1 overflow-y-auto">
-          <NavLinks />
+          <NavLinks isAdmin={isAdmin} />
         </nav>
         <Account name={name} />
       </aside>
@@ -136,7 +137,7 @@ export function AppShell({ name, children }: { name: string; children: React.Rea
               </button>
             </div>
             <nav className="flex-1 overflow-y-auto">
-              <NavLinks onNavigate={() => setOpen(false)} />
+              <NavLinks onNavigate={() => setOpen(false)} isAdmin={isAdmin} />
             </nav>
             <Account name={name} onNavigate={() => setOpen(false)} />
           </div>

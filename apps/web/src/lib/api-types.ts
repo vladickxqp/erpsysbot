@@ -10,7 +10,7 @@ export type Profile = {
   goal_text: string | null;
 };
 
-export type Me = { id: string; email: string; created_at: string; profile: Profile };
+export type Me = { id: string; email: string; created_at: string; profile: Profile; is_admin: boolean };
 
 export type SessionInfo = {
   id: string;

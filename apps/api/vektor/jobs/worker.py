@@ -45,6 +45,8 @@ def main() -> None:
     last_housekeeping = 0.0
     last_market_sync = 0.0
     last_poll = 0.0
+    last_beat = 0.0
+    done_jobs = 0
     report_day = None
     while not _stop:
         if time.monotonic() - last_poll > 5:
@@ -72,8 +74,19 @@ def main() -> None:
                 ratelimit.prune(db)
                 db.commit()
             last_housekeeping = time.monotonic()
+        if time.monotonic() - last_beat > 30:
+            last_beat = time.monotonic()
+            try:
+                from vektor.modules.admin.service import beat
+
+                with new_session() as db:
+                    beat(db, "worker", {"jobs_done": done_jobs})
+                    db.commit()
+            except Exception:  # noqa: BLE001 - the database may be restarting
+                log.warning("heartbeat failed", exc_info=True)
         try:
             busy = queue.run_one()
+            done_jobs += int(bool(busy))
         except Exception:  # noqa: BLE001 - the database may be restarting; keep the worker alive
             log.exception("worker loop error")
             busy = False

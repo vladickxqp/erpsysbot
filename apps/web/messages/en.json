@@ -22,7 +22,8 @@
     "trades": "History",
     "settings": "Settings",
     "logout": "Sign out",
-    "menu": "Menu"
+    "menu": "Menu",
+    "admin": "System"
   },
   "auth": {
     "loginTitle": "Sign in",
@@ -338,5 +339,35 @@
       "exposure_pct": "Time in market (%)",
       "signals": "Signals"
     }
+  },
+  "adminPage": {
+    "title": "System",
+    "refresh": "Refresh",
+    "database": "Database",
+    "worker": "Worker",
+    "alive": "running",
+    "dead": "no sign of life",
+    "lastBeat": "Last heartbeat {time}",
+    "jobsDone": "{n} jobs since start",
+    "queue": "Queue",
+    "due": "{n} due",
+    "oldest": "oldest since {time}",
+    "jobs24": "Jobs (24 h)",
+    "kind": "Kind",
+    "failures": "Failures (24 h)",
+    "none": "None.",
+    "data": "Market data",
+    "series": "Series",
+    "lastCandle": "Last candle",
+    "lastSync": "Last sync",
+    "fresh": "fresh",
+    "stale": "stale",
+    "users": "Accounts",
+    "botsRunning": "Bots running",
+    "telegram": "Telegram",
+    "configured": "configured",
+    "notConfigured": "not configured",
+    "audit": "Audit log",
+    "exchange": "Exchange"
   }
 }

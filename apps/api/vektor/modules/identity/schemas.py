@@ -55,6 +55,7 @@ class MeOut(BaseModel):
     email: str
     created_at: datetime
     profile: ProfileOut
+    is_admin: bool = False
 
 
 class ProfileIn(BaseModel):

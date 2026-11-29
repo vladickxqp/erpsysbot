@@ -3,7 +3,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import JSONResponse
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from vektor.core import ratelimit, security
 from vektor.core.config import get_settings
@@ -43,12 +43,20 @@ def _clear_cookie(response: Response) -> None:
     response.delete_cookie(security.SESSION_COOKIE, path="/")
 
 
+def _is_admin(user) -> bool:
+    from vektor.modules.admin.service import is_admin
+
+    db = object_session(user)
+    return bool(db is not None and is_admin(db, user.id))
+
+
 def _me(auth_user) -> MeOut:
     return MeOut(
         id=auth_user.id,
         email=auth_user.email,
         created_at=auth_user.created_at,
         profile=ProfileOut.model_validate(auth_user.profile),
+        is_admin=_is_admin(auth_user),
     )
 
 

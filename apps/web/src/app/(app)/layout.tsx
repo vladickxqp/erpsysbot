@@ -9,5 +9,5 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     if (me.status === 401) redirect("/login");
     throw new Error(`api unavailable (${me.code})`);
   }
-  return <AppShell name={me.data.profile.display_name}>{children}</AppShell>;
+  return <AppShell name={me.data.profile.display_name} isAdmin={me.data.is_admin}>{children}</AppShell>;
 }
