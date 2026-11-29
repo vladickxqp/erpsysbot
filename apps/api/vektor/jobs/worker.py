@@ -46,6 +46,7 @@ def main() -> None:
     last_market_sync = 0.0
     last_poll = 0.0
     last_beat = 0.0
+    last_sentiment = 0.0
     done_jobs = 0
     report_day = None
     while not _stop:
@@ -68,6 +69,11 @@ def main() -> None:
         if time.monotonic() - last_market_sync > get_settings().market_sync_minutes * 60:
             schedule_market_sync()
             last_market_sync = time.monotonic()
+        if time.monotonic() - last_sentiment > 3600:
+            last_sentiment = time.monotonic()
+            with new_session() as db:
+                queue.enqueue(db, "sentiment.fng", {}, max_attempts=2)
+                db.commit()
         if time.monotonic() - last_housekeeping > 600:
             with new_session() as db:
                 queue.recover_stale(db)

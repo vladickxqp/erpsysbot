@@ -4,6 +4,7 @@ import Link from "next/link";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { buttonClass } from "@/components/ui/button";
 import { Badge, Panel } from "@/components/ui/panel";
+import { FearGreed, type Sentiment } from "@/components/fear-greed";
 import { Stat } from "@/components/ui/stat";
 import { apiGet } from "@/lib/api-server";
 import type { Me } from "@/lib/api-types";
@@ -16,7 +17,11 @@ export async function generateMetadata(): Promise<Metadata> {
 const STATUS_TONE = { RUNNING: "teal", PAUSED: "warn", STOPPED: "neutral", STARTING: "primary", ERROR: "danger", RISK_LOCKED: "danger" } as const;
 
 export default async function DashboardPage() {
-  const [me, dash] = await Promise.all([apiGet<Me>("/api/me"), apiGet<Dashboard>("/api/dashboard")]);
+  const [me, dash, sentiment] = await Promise.all([
+    apiGet<Me>("/api/me"),
+    apiGet<Dashboard>("/api/dashboard"),
+    apiGet<Sentiment>("/api/market/sentiment"),
+  ]);
   const t = await getTranslations("home");
   const td = await getTranslations("dash");
   const tb = await getTranslations("botPage");
@@ -129,6 +134,9 @@ export default async function DashboardPage() {
                 {td("lastTick", { time: d.last_tick_at ? f.relativeTime(new Date(d.last_tick_at)) : td("never") })}
               </p>
             </Panel>
+          </div>
+          <div className="max-w-md">
+            <FearGreed data={sentiment.ok ? sentiment.data : null} />
           </div>
         </>
       )}

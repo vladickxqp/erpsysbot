@@ -81,7 +81,7 @@ def test_valid_answer_is_logged_with_cost(db, settings):
     gateway.set_provider_override("anthropic", fake)
     result = ask(db)
     assert result == Answer(title="Licht", points=["Chlorophyll"])
-    assert "untrusted learning material" in fake.calls[0]["system"]
+    assert "untrusted material" in fake.calls[0]["system"]
     assert fake.calls[0]["model"] == "claude-sonnet-5-5"
     [log] = logs()
     # 1000 x 2.00 + 200 x 10.00 = 4000 micro-dollars

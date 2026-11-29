@@ -399,5 +399,41 @@
       "exchange_check_failed": "The check at Bybit failed.",
       "credentials_not_configured": "Encrypted key storage is not set up on the server."
     }
+  },
+  "sentiment": {
+    "title": "Fear & Greed Index",
+    "noData": "No values loaded yet.",
+    "history": "Last 30 days",
+    "source": "Source:",
+    "labels": {
+      "Extreme Fear": "Extreme fear",
+      "Fear": "Fear",
+      "Neutral": "Neutral",
+      "Greed": "Greed",
+      "Extreme Greed": "Extreme greed"
+    }
+  },
+  "analyst": {
+    "title": "AI analysis",
+    "ask": "Create analysis",
+    "again": "Create again",
+    "intro": "A short reading of this pair's computed indicators by a language model.",
+    "condition": "Confirmed by",
+    "invalidation": "Invalid if",
+    "risks": "Risks",
+    "gaps": "Missing data",
+    "confidence": {
+      "low": "low confidence",
+      "medium": "medium confidence",
+      "high": "high confidence"
+    },
+    "disclaimer": "Not investment advice. The analysis only describes the data shown and never places trades.",
+    "errors": {
+      "ai_not_configured": "No AI provider is set up (API key missing on the server).",
+      "ai_daily_limit": "Daily AI request limit reached.",
+      "ai_budget_exhausted": "The monthly AI budget is used up.",
+      "ai_failed": "The AI answer was unusable. Please try again later.",
+      "ai_auth": "The provider rejects the AI key."
+    }
   }
 }

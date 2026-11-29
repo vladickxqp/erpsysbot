@@ -399,5 +399,41 @@
       "exchange_check_failed": "Die Prüfung bei Bybit ist fehlgeschlagen.",
       "credentials_not_configured": "Die verschlüsselte Ablage ist auf dem Server nicht eingerichtet."
     }
+  },
+  "sentiment": {
+    "title": "Fear & Greed Index",
+    "noData": "Noch keine Werte geladen.",
+    "history": "Verlauf 30 Tage",
+    "source": "Quelle:",
+    "labels": {
+      "Extreme Fear": "Extreme Angst",
+      "Fear": "Angst",
+      "Neutral": "Neutral",
+      "Greed": "Gier",
+      "Extreme Greed": "Extreme Gier"
+    }
+  },
+  "analyst": {
+    "title": "KI-Analyse",
+    "ask": "Analyse erstellen",
+    "again": "Neu erstellen",
+    "intro": "Eine kurze Einordnung der berechneten Kennzahlen dieses Paares durch ein Sprachmodell.",
+    "condition": "Bestätigung",
+    "invalidation": "Ungültig wenn",
+    "risks": "Risiken",
+    "gaps": "Fehlende Daten",
+    "confidence": {
+      "low": "geringe Sicherheit",
+      "medium": "mittlere Sicherheit",
+      "high": "hohe Sicherheit"
+    },
+    "disclaimer": "Keine Anlageberatung. Die Analyse beschreibt nur die angezeigten Daten und löst keine Trades aus.",
+    "errors": {
+      "ai_not_configured": "Kein KI-Anbieter eingerichtet (API-Schlüssel fehlt auf dem Server).",
+      "ai_daily_limit": "Tageslimit für KI-Anfragen erreicht.",
+      "ai_budget_exhausted": "Das KI-Monatsbudget ist aufgebraucht.",
+      "ai_failed": "Die KI-Antwort war unbrauchbar. Bitte später erneut.",
+      "ai_auth": "Der KI-Schlüssel wird vom Anbieter abgelehnt."
+    }
   }
 }

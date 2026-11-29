@@ -2,6 +2,7 @@
 
 import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
+import { AnalystReport } from "./analyst-report";
 import { Badge, Panel } from "@/components/ui/panel";
 import { api } from "@/lib/api-client";
 import type { FrameAnalysis, MarketRow } from "@/lib/trade-types";
@@ -159,6 +160,7 @@ export function MarketView({ initial }: { initial: MarketRow[] }) {
           )}
         </Panel>
       </div>
+      <AnalystReport symbol={symbol} />
     </div>
   );
 }
