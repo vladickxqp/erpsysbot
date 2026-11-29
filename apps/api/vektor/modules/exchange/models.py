@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, LargeBinary, String
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, LargeBinary, String
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -15,6 +15,8 @@ class ExchangeCredential(UpdatedMixin, Base):
     owner_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
     )
+    # demo = Bybit Demo Trading (play money), live = real account
+    environment: Mapped[str] = mapped_column(String(10), primary_key=True)
     exchange: Mapped[str] = mapped_column(String(20), nullable=False)
     # nonce (12 bytes) + ciphertext of {"key": ..., "secret": ...}; bound to owner and exchange
     sealed: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
@@ -24,3 +26,5 @@ class ExchangeCredential(UpdatedMixin, Base):
     balance: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_error: Mapped[str | None] = mapped_column(String(200))
+
+    __table_args__ = (CheckConstraint("environment in ('demo','live')", name="environment"),)

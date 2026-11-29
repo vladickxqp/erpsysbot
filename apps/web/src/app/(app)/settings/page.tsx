@@ -12,11 +12,12 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function SettingsPage() {
-  const [me, sessions, telegram, exchange] = await Promise.all([
+  const [me, sessions, telegram, demoKey, liveKey] = await Promise.all([
     apiGet<Me>("/api/me"),
     apiGet<SessionInfo[]>("/api/me/sessions"),
     apiGet<TelegramStatus>("/api/telegram"),
-    apiGet<ExchangeStatus>("/api/exchange/credentials"),
+    apiGet<ExchangeStatus>("/api/exchange/credentials/demo"),
+    apiGet<ExchangeStatus>("/api/exchange/credentials/live"),
   ]);
   const tt = await getTranslations("telegram");
   const tx = await getTranslations("exchangeKey");
@@ -34,8 +35,11 @@ export default async function SettingsPage() {
       <Panel title={tt("title")}>
         <TelegramLink initial={telegram.ok ? telegram.data : { configured: false, linked: false, username: null }} />
       </Panel>
+      <Panel title={tx("titleDemo")}>
+        <ExchangeKey environment="demo" initial={demoKey.ok ? demoKey.data : { configured: false, connected: false }} />
+      </Panel>
       <Panel title={tx("title")}>
-        <ExchangeKey initial={exchange.ok ? exchange.data : { configured: false, connected: false }} />
+        <ExchangeKey environment="live" initial={liveKey.ok ? liveKey.data : { configured: false, connected: false }} />
       </Panel>
       <Panel title={t("sessions")}>
         <SessionList sessions={sessions.ok ? sessions.data : []} />

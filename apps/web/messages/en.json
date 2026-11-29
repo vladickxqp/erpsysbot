@@ -398,7 +398,12 @@
       "exchange_unreachable": "Bybit cannot be reached right now.",
       "exchange_check_failed": "The check at Bybit failed.",
       "credentials_not_configured": "Encrypted key storage is not set up on the server."
-    }
+    },
+    "titleDemo": "Demo key (Bybit Demo Trading)",
+    "demoBadge": "Demo – play money",
+    "permsUnknown": "the demo server does not report permissions",
+    "demoNote": "Demo Trading: real exchange, real prices, play money. The demo bot will trade here.",
+    "ruleDemo": "On bybit.com switch to “Demo Trading” (top right) and create a key there under API with read and spot trading permission."
   },
   "sentiment": {
     "title": "Fear & Greed Index",

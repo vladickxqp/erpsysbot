@@ -398,7 +398,12 @@
       "exchange_unreachable": "Bybit ist gerade nicht erreichbar.",
       "exchange_check_failed": "Die Prüfung bei Bybit ist fehlgeschlagen.",
       "credentials_not_configured": "Die verschlüsselte Ablage ist auf dem Server nicht eingerichtet."
-    }
+    },
+    "titleDemo": "Demo-Schlüssel (Bybit Demo Trading)",
+    "demoBadge": "Demo – Spielgeld",
+    "permsUnknown": "Rechte vom Demo-Server nicht abfragbar",
+    "demoNote": "Demo Trading: echte Börse, echte Kurse, Spielgeld. Hier wird später der Demo-Bot handeln.",
+    "ruleDemo": "Auf bybit.com oben rechts auf „Demo Trading“ wechseln und dort unter API einen Schlüssel mit Lese- und Spot-Handelsrecht anlegen."
   },
   "sentiment": {
     "title": "Fear & Greed Index",

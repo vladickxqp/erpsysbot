@@ -398,7 +398,12 @@
       "exchange_unreachable": "Bybit сейчас недоступен.",
       "exchange_check_failed": "Проверка на Bybit не удалась.",
       "credentials_not_configured": "Зашифрованное хранилище ключей на сервере не настроено."
-    }
+    },
+    "titleDemo": "Демо-ключ (Bybit Demo Trading)",
+    "demoBadge": "Демо – ненастоящие деньги",
+    "permsUnknown": "демо-сервер не сообщает права ключа",
+    "demoNote": "Demo Trading: настоящая биржа и цены, ненастоящие деньги. Здесь потом будет торговать демо-бот.",
+    "ruleDemo": "На bybit.com справа вверху переключись в «Demo Trading» и там в разделе API создай ключ с правами чтения и спот-торговли."
   },
   "sentiment": {
     "title": "Индекс страха и жадности",
