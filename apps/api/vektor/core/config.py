@@ -41,8 +41,16 @@ class Settings(BaseSettings):
     ai_user_daily_requests: int = Field(default=60, ge=0)
     ai_timeout_seconds: float = 90.0
 
+    exchange: str = "bybit"
+    market_symbols: str = "BTC/USDT,ETH/USDT,SOL/USDT,BNB/USDT,XRP/USDT"
+    market_sync_minutes: int = 15
+
     upload_dir: str = "/data/uploads"
     upload_max_mb: int = 25
+
+    @property
+    def symbols(self) -> list[str]:
+        return [s.strip() for s in self.market_symbols.split(",") if s.strip()]
 
     @property
     def secure_cookies(self) -> bool:

@@ -9,7 +9,7 @@ from vektor.modules.backtest import engine
 from vektor.modules.strategy.trend_momentum import Params
 
 # Looser entry filter so synthetic data produces enough trades to test the mechanics.
-LOOSE = Params(rsi_min=45, rsi_max=80, volume_min_ratio=0.8, min_rr_after_costs=1.5)
+LOOSE = Params(rsi_min=45, rsi_max=80, volume_min_ratio=0.8, max_cost_share=0.5)
 
 
 def synthetic(days=120, drift=0.00012, vol=0.004, seed=7):

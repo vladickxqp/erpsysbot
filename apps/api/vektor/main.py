@@ -14,12 +14,14 @@ def create_app() -> FastAPI:
     load_modules()
     from vektor.ai.router import router as ai_router
     from vektor.modules.identity.router import router as identity_router
+    from vektor.modules.marketdata.router import router as market_router
 
     app = FastAPI(title="VEKTOR API", docs_url=None, redoc_url=None, openapi_url="/api/openapi.json")
     app.add_middleware(OriginCheck)
     errors.install(app)
     app.include_router(identity_router, prefix="/api")
     app.include_router(ai_router, prefix="/api")
+    app.include_router(market_router, prefix="/api")
 
     @app.get("/api/healthz")
     def healthz():

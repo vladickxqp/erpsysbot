@@ -18,7 +18,7 @@ class Params:
     reward_risk: float = 2.0
     atr_pct_min: float = 0.002  # below: market too quiet to pay fees
     atr_pct_max: float = 0.06  # above: abnormal volatility
-    min_rr_after_costs: float = 1.8
+    max_cost_share: float = 0.25  # round-trip costs may be at most this share of the planned risk
     fee_rate: float = 0.001  # per side, taker
     slippage_rate: float = 0.0005  # per side
 
@@ -91,11 +91,13 @@ def evaluate(h4: pd.DataFrame, h1: pd.DataFrame, m15: pd.DataFrame | None, p: Pa
     entry = float(s["close"])
     risk = p.atr_stop_mult * float(s["atr14"])
     stop = entry - risk
-    take = entry + p.reward_risk * risk
-    # Costs on both sides eat into the reward and add to the loss.
+    # Round-trip costs (fees and slippage on entry and exit) per unit.
     cost = entry * 2 * (p.fee_rate + p.slippage_rate)
-    rr = (take - entry - cost) / (entry - stop + cost) if entry > stop else 0.0
-    add("R:R after costs", rr >= p.min_rr_after_costs, rr, f">= {p.min_rr_after_costs:g}")
+    # The target is set so that the NET reward after costs is reward_risk times the NET loss at the stop.
+    take = entry + p.reward_risk * (risk + cost) + cost
+    rr = (take - entry - cost) / (risk + cost) if risk > 0 else 0.0
+    share = cost / risk if risk > 0 else float("inf")
+    add("costs vs risk", share <= p.max_cost_share, share, f"<= {p.max_cost_share:g}")
 
     if all(ch.ok for ch in checks):
         return Decision("enter_long", checks, entry, stop, take, rr)

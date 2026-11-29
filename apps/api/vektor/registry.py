@@ -6,3 +6,5 @@ def load_modules() -> None:
     import vektor.core.ratelimit  # noqa: F401
     import vektor.jobs.models  # noqa: F401
     import vektor.modules.identity.models  # noqa: F401
+    import vektor.modules.marketdata.jobs  # noqa: F401 - job handler
+    import vektor.modules.marketdata.models  # noqa: F401
