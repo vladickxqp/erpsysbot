@@ -279,5 +279,13 @@
     "filter": "Filter",
     "from": "From",
     "to": "To"
+  },
+  "telegram": {
+    "title": "Telegram",
+    "linked": "Linked",
+    "notLinked": "Not linked",
+    "getCode": "Get link code",
+    "sendCode": "Send this to the bot:",
+    "unlink": "Unlink"
   }
 }

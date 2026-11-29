@@ -3,6 +3,7 @@
 import logging
 import signal
 import time
+from datetime import UTC, datetime
 
 from vektor.core import ratelimit
 from vektor.core.config import get_settings
@@ -42,7 +43,25 @@ def main() -> None:
     log.info("worker started, job kinds: %s", sorted(queue.HANDLERS) or "none")
     last_housekeeping = 0.0
     last_market_sync = 0.0
+    last_poll = 0.0
+    report_day = None
     while not _stop:
+        if time.monotonic() - last_poll > 5:
+            last_poll = time.monotonic()
+            try:
+                with new_session() as db:
+                    from vektor.modules.notify.service import poll_once
+
+                    poll_once(db)
+                    db.commit()
+            except Exception:  # noqa: BLE001 - Telegram may be unreachable; trading must go on
+                log.warning("telegram poll failed", exc_info=True)
+        now_utc = datetime.now(UTC)
+        if now_utc.hour == get_settings().daily_report_hour_utc and report_day != now_utc.date():
+            report_day = now_utc.date()
+            with new_session() as db:
+                queue.enqueue(db, "notify.daily_report", {}, max_attempts=1)
+                db.commit()
         if time.monotonic() - last_market_sync > get_settings().market_sync_minutes * 60:
             schedule_market_sync()
             last_market_sync = time.monotonic()

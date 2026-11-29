@@ -62,8 +62,15 @@ def live_quote(symbol: str) -> dict:
     return market.ticker(market.client(), symbol)
 
 
+NOTIFIED = {"entry", "exit", "risk", "error", "status"}
+
+
 def event(db: Session, owner_id: uuid.UUID, kind: str, message: str, **data) -> None:
     db.add(BotEvent(owner_id=owner_id, kind=kind, message=message, data=data))
+    if kind in NOTIFIED:
+        from vektor.modules.notify.service import notify  # imported late: notify uses the bot for commands
+
+        notify(db, owner_id, kind, message)
 
 
 def get_or_create(db: Session, owner_id: uuid.UUID) -> tuple[Bot, PaperAccount]:
@@ -434,3 +441,20 @@ def tick_job(db: Session, job: Job) -> None:
             bot.status, bot.status_reason = "ERROR", f"{type(exc).__name__}: {exc}"[:200]
             event(db, bot.owner_id, "error", f"bot error: {bot.status_reason}")
             db.commit()
+
+
+@queue.handler("notify.daily_report")
+def daily_report_job(db: Session, job: Job) -> None:
+    from vektor.modules.notify.service import notify
+
+    for bot in db.scalars(select(Bot)):
+        s = stats(db, bot.owner_id)
+        notify(
+            db,
+            bot.owner_id,
+            "report",
+            f"Daily report ({bot.mode}): equity {float(s['equity']):.2f} {s['currency']}, "
+            f"PnL today {float(s['pnl_today']):+.2f}, trades {s['trades']}, "
+            f"win rate {s['win_rate'] if s['win_rate'] is not None else '-'} %, "
+            f"drawdown {s['drawdown_pct']:.2f} %, bot {bot.status}",
+        )

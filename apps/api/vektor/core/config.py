@@ -41,6 +41,8 @@ class Settings(BaseSettings):
     ai_user_daily_requests: int = Field(default=60, ge=0)
     ai_timeout_seconds: float = 90.0
 
+    telegram_bot_token: str = ""
+    daily_report_hour_utc: int = 20
     exchange: str = "bybit"
     market_symbols: str = "BTC/USDT,ETH/USDT,SOL/USDT,BNB/USDT,XRP/USDT"
     market_sync_minutes: int = 15

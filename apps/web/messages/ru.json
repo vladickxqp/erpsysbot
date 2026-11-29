@@ -279,5 +279,13 @@
     "filter": "Показать",
     "from": "С",
     "to": "По"
+  },
+  "telegram": {
+    "title": "Telegram",
+    "linked": "Привязан",
+    "notLinked": "Не привязан",
+    "getCode": "Получить код привязки",
+    "sendCode": "Отправь боту:",
+    "unlink": "Отвязать"
   }
 }

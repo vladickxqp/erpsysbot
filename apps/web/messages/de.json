@@ -279,5 +279,13 @@
     "filter": "Filtern",
     "from": "Von",
     "to": "Bis"
+  },
+  "telegram": {
+    "title": "Telegram",
+    "linked": "Verbunden",
+    "notLinked": "Nicht verbunden",
+    "getCode": "Verknüpfungscode holen",
+    "sendCode": "Sende dem Bot:",
+    "unlink": "Trennen"
   }
 }
