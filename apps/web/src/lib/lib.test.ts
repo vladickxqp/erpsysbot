@@ -41,10 +41,10 @@ describe("errors and navigation", () => {
   });
 
   it("knows sections and the active item", () => {
-    expect(isSection("lab")).toBe(true);
+    expect(isSection("market")).toBe(true);
     expect(isSection("admin")).toBe(false);
     expect(isActive("/", "/")).toBe(true);
-    expect(isActive("/learn", "/")).toBe(false);
+    expect(isActive("/market", "/")).toBe(false);
     expect(isActive("/settings/profile", "/settings")).toBe(true);
   });
 });

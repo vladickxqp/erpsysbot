@@ -14,14 +14,12 @@
     "ru": "Русский"
   },
   "nav": {
-    "home": "Start",
-    "learn": "Lernen",
-    "exams": "Prüfungen",
-    "explore": "Entdecken",
-    "knowledge": "Wissen",
-    "lab": "Labor",
-    "goals": "Ziele",
-    "analytics": "Analyse",
+    "home": "Übersicht",
+    "market": "Markt",
+    "signals": "Signale",
+    "bot": "Bot",
+    "backtest": "Backtest",
+    "trades": "Verlauf",
     "settings": "Einstellungen",
     "logout": "Abmelden",
     "menu": "Menü"
@@ -41,7 +39,7 @@
     "acceptTerms": "Ich akzeptiere die <link>Nutzungsbedingungen</link>",
     "acceptPrivacy": "Ich habe die <link>Datenschutzerklärung</link> gelesen",
     "confirmAge": "Ich bin mindestens 16 Jahre alt",
-    "tagline": "Verstehen. Sehen. Üben. Beherrschen."
+    "tagline": "Marktanalyse. Risiko zuerst."
   },
   "errors": {
     "invalid_credentials": "E-Mail oder Passwort ist falsch.",
@@ -58,55 +56,42 @@
   },
   "home": {
     "welcome": "Willkommen, {name}",
-    "intelligence": "VEKTOR Intelligence",
-    "askPlaceholder": "Was möchtest du verstehen?",
-    "modeTopic": "Thema",
-    "modeQuestion": "Frage",
-    "modeDocument": "Dokument",
-    "start": "Starten",
     "goal": "Dein Ziel",
     "goalEmpty": "Ziel festlegen",
     "editGoal": "Ändern",
-    "dailyMission": "Tagesmission",
-    "continue": "Weiterlernen",
-    "progress": "Wissensfortschritt",
-    "reviews": "Fällige Wiederholungen",
     "ai": "KI",
     "aiReady": "Verbunden",
     "aiProvider": "Anbieter",
     "aiModels": "Modelle",
     "aiToday": "Anfragen heute",
     "aiMonth": "Kosten diesen Monat",
-    "aiSetup": "Server-Konfiguration"
+    "aiSetup": "Server-Konfiguration",
+    "risk": "Risikohinweis",
+    "riskText": "Der Handel mit Kryptowerten kann Verluste bringen. Gewinne sind nicht garantiert. Live-Handel ist aus.",
+    "portfolio": "Portfolio",
+    "bot": "Bot",
+    "signals": "Letzte Signale"
   },
   "sections": {
-    "learn": {
-      "title": "Visual Learning Studio",
-      "summary": "Material rein, interaktive Lektion raus: Analyse, Visualisierungen, KI-Lehrer, Prüfung."
+    "market": {
+      "title": "Marktanalyse",
+      "summary": "Kurse, Indikatoren, Regime und Niveaus für BTC, ETH, SOL und mehr."
     },
-    "exams": {
-      "title": "Prüfungsvorbereitung",
-      "summary": "Prüfungsstoff, Lernplan, Übung, Prüfungssimulation mit Zeit, Bereitschaft."
+    "signals": {
+      "title": "Handelssignale",
+      "summary": "Jeder Kandidat mit Einstieg, Stop, Ziel und Begründung."
     },
-    "explore": {
-      "title": "Entdecken",
-      "summary": "Jeden Tag eine Expedition in ein neues Gebiet."
+    "bot": {
+      "title": "Bot-Steuerung",
+      "summary": "Start, Pause, Stopp, Paper- oder Live-Modus und Risikoeinstellungen."
     },
-    "knowledge": {
-      "title": "Knowledge Universe",
-      "summary": "Deine Begriffe, Notizen und Dokumente als eine verbundene Karte."
+    "backtest": {
+      "title": "Backtest",
+      "summary": "Strategien auf echter Historie mit Kosten, Out-of-Sample und Walk-Forward."
     },
-    "lab": {
-      "title": "Labor",
-      "summary": "Simulationen mit echten Formeln: Parameter ändern, Ergebnis sehen."
-    },
-    "goals": {
-      "title": "Mission Control",
-      "summary": "Langfristige Ziele, Jahresziele und 90-Tage-Missionen."
-    },
-    "analytics": {
-      "title": "Lernanalyse",
-      "summary": "Erinnern über Zeit, Fehler, Beherrschung — gemessen, nicht geraten."
+    "trades": {
+      "title": "Handelsverlauf",
+      "summary": "Alle Vorgänge mit Filtern und CSV-Export."
     }
   },
   "settings": {
@@ -144,125 +129,5 @@
     "terms": "Nutzungsbedingungen",
     "privacy": "Datenschutzerklärung",
     "imprint": "Impressum"
-  },
-  "learn": {
-    "title": "Visual Learning Studio",
-    "newTopic": "Neues Thema",
-    "kindTopic": "Thema",
-    "kindQuestion": "Frage",
-    "kindText": "Text",
-    "kindDocument": "Dokumente",
-    "topicPlaceholder": "z. B. Elektromagnetische Induktion",
-    "questionPlaceholder": "z. B. Warum kann ein schweres Flugzeug fliegen?",
-    "textPlaceholder": "Text einfügen, den du lernen willst",
-    "drop": "PDF, DOCX, PPTX, TXT oder MD hier ablegen",
-    "chooseFiles": "Dateien wählen",
-    "uploading": "{name} wird hochgeladen — {pct} %",
-    "extracting": "Text wird gelesen",
-    "docReady": "{pages} Seiten",
-    "create": "Lernplan erstellen",
-    "myTopics": "Meine Themen",
-    "noTopics": "Noch keine Themen.",
-    "status": {
-      "queued": "Wartet",
-      "analyzing": "Wird analysiert",
-      "ready": "Bereit",
-      "failed": "Fehlgeschlagen",
-      "planned": "Nicht erstellt",
-      "generating": "Wird erstellt",
-      "extracting": "Wird gelesen"
-    },
-    "summary": "Zusammenfassung",
-    "prerequisites": "Das solltest du wissen",
-    "lessons": "Lektionen",
-    "concepts": "Begriffe",
-    "map": "Begriffskarte",
-    "sources": "Quellen",
-    "open": "Öffnen",
-    "generate": "Erstellen",
-    "retry": "Erneut versuchen",
-    "delete": "Thema löschen",
-    "page": "S. {n}",
-    "origin": {
-      "source": "Aus deinem Material",
-      "supplement": "Zusatzwissen",
-      "analogy": "Analogie",
-      "uncertain": "Unsicher"
-    },
-    "noSource": "Ohne Quelle — Allgemeinwissen",
-    "pickNode": "Begriff wählen, um die Definition zu sehen.",
-    "completed": "Erledigt",
-    "errorCodes": {
-      "ai_not_configured": "Die KI ist auf dem Server nicht eingerichtet.",
-      "ai_daily_limit": "Tageslimit der KI erreicht. Morgen wieder.",
-      "ai_budget_exhausted": "Das KI-Monatsbudget ist aufgebraucht.",
-      "ai_auth": "Der KI-Schlüssel wurde abgelehnt.",
-      "ai_failed": "Die KI hat keine brauchbare Antwort geliefert.",
-      "no_text": "Kein Text gefunden (gescannte Bilder werden noch nicht gelesen).",
-      "unsupported_file": "Dieser Dateityp wird nicht unterstützt.",
-      "file_too_large": "Die Datei ist zu groß.",
-      "unreadable_file": "Die Datei konnte nicht gelesen werden.",
-      "too_many_pages": "Das Dokument hat zu viele Seiten.",
-      "document_not_ready": "Ein Dokument konnte nicht gelesen werden.",
-      "internal": "Etwas ist schiefgelaufen."
-    }
-  },
-  "lesson": {
-    "stages": {
-      "hook": "Frage",
-      "intuition": "Idee",
-      "visual": "Sehen",
-      "deep": "Vertiefung",
-      "explore": "Was wäre, wenn",
-      "practice": "Üben",
-      "recall": "Erinnern",
-      "challenge": "Herausforderung",
-      "summary": "Fazit",
-      "check": "Prüfung"
-    },
-    "prev": "Zurück",
-    "next": "Weiter",
-    "toCheck": "Verständnis prüfen",
-    "prediction": "Deine Vermutung",
-    "predictionPlaceholder": "Was denkst du — und warum?",
-    "confidence": "Wie sicher bist du?",
-    "confidenceLevels": {
-      "1": "Geraten",
-      "2": "Unsicher",
-      "3": "Ziemlich sicher",
-      "4": "Sicher"
-    },
-    "submit": "Antworten prüfen",
-    "score": "{score} von {total} richtig",
-    "correct": "Richtig",
-    "wrong": "Nicht ganz",
-    "solution": "Lösung",
-    "confidentWrong": "Du warst dir sicher — lohnt sich zu wiederholen.",
-    "review": "Wiederholen",
-    "again": "Nochmal",
-    "nextLesson": "Nächste Lektion",
-    "backToTopic": "Zurück zum Thema",
-    "noQuestions": "Diese Lektion hat keine Fragen.",
-    "typeAnswer": "Deine Antwort",
-    "number": "Zahl",
-    "moveUp": "Nach oben",
-    "moveDown": "Nach unten",
-    "generating": "Die Lektion wird erstellt. Das dauert etwa eine Minute.",
-    "lastScore": "Letztes Ergebnis: {score}/{total}"
-  },
-  "visual": {
-    "step": "Schritt {n} von {total}",
-    "play": "Abspielen",
-    "pause": "Pause",
-    "prev": "Vorheriger Schritt",
-    "next": "Nächster Schritt",
-    "restart": "Neu starten",
-    "speed": "Tempo",
-    "pickNode": "Begriff wählen."
-  },
-  "homeContinue": {
-    "resume": "Fortsetzen",
-    "none": "Starte oben dein erstes Thema.",
-    "recent": "Letzte Themen"
   }
 }

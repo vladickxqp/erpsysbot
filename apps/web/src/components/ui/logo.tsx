@@ -1,4 +1,4 @@
-/** VEKTOR mark: an orbit around a core — knowledge around the learner. */
+/** VEKTOR mark. */
 export function Logo({ withName = true }: { withName?: boolean }) {
   return (
     <span className="inline-flex items-center gap-2.5">

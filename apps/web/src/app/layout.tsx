@@ -9,7 +9,7 @@ const mono = JetBrains_Mono({ subsets: ["latin", "cyrillic"], variable: "--font-
 
 export const metadata: Metadata = {
   title: { default: "VEKTOR", template: "%s · VEKTOR" },
-  description: "Personal AI Learning Universe",
+  description: "Crypto market analysis and risk-managed trading",
 };
 
 export const viewport: Viewport = { themeColor: "#070B14", colorScheme: "dark" };

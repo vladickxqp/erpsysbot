@@ -14,14 +14,12 @@
     "ru": "Русский"
   },
   "nav": {
-    "home": "Home",
-    "learn": "Learn",
-    "exams": "Exams",
-    "explore": "Explore",
-    "knowledge": "Knowledge",
-    "lab": "Lab",
-    "goals": "Goals",
-    "analytics": "Analytics",
+    "home": "Dashboard",
+    "market": "Market",
+    "signals": "Signals",
+    "bot": "Bot",
+    "backtest": "Backtest",
+    "trades": "History",
     "settings": "Settings",
     "logout": "Sign out",
     "menu": "Menu"
@@ -41,7 +39,7 @@
     "acceptTerms": "I accept the <link>terms of use</link>",
     "acceptPrivacy": "I have read the <link>privacy policy</link>",
     "confirmAge": "I am at least 16 years old",
-    "tagline": "Understand. Visualize. Practice. Master."
+    "tagline": "Market intelligence. Risk first."
   },
   "errors": {
     "invalid_credentials": "E-mail or password is wrong.",
@@ -58,55 +56,42 @@
   },
   "home": {
     "welcome": "Welcome, {name}",
-    "intelligence": "VEKTOR Intelligence",
-    "askPlaceholder": "What do you want to understand?",
-    "modeTopic": "Topic",
-    "modeQuestion": "Question",
-    "modeDocument": "Document",
-    "start": "Start",
     "goal": "Your goal",
     "goalEmpty": "Set a goal",
     "editGoal": "Edit",
-    "dailyMission": "Daily mission",
-    "continue": "Continue learning",
-    "progress": "Knowledge progress",
-    "reviews": "Due reviews",
     "ai": "AI",
     "aiReady": "Connected",
     "aiProvider": "Provider",
     "aiModels": "Models",
     "aiToday": "Requests today",
     "aiMonth": "Spent this month",
-    "aiSetup": "Server configuration"
+    "aiSetup": "Server configuration",
+    "risk": "Risk notice",
+    "riskText": "Trading crypto assets can lose money. No profit is guaranteed. Live trading is off.",
+    "portfolio": "Portfolio",
+    "bot": "Bot",
+    "signals": "Latest signals"
   },
   "sections": {
-    "learn": {
-      "title": "Visual Learning Studio",
-      "summary": "Material in, interactive lesson out: analysis, visualizations, AI teacher, checks."
+    "market": {
+      "title": "Market Analysis",
+      "summary": "Prices, indicators, regime and levels for BTC, ETH, SOL and more."
     },
-    "exams": {
-      "title": "Exam Preparation",
-      "summary": "Syllabus, study plan, practice, timed exam simulation, readiness."
+    "signals": {
+      "title": "Trading Signals",
+      "summary": "Every candidate with entry, stop, target and the reasons."
     },
-    "explore": {
-      "title": "Discovery",
-      "summary": "A daily expedition into a new field."
+    "bot": {
+      "title": "Bot Control",
+      "summary": "Start, pause, stop, paper or live mode and risk settings."
     },
-    "knowledge": {
-      "title": "Knowledge Universe",
-      "summary": "Your concepts, notes and documents as one connected map."
+    "backtest": {
+      "title": "Backtesting",
+      "summary": "Strategies on real history with costs, out-of-sample and walk-forward."
     },
-    "lab": {
-      "title": "Science Lab",
-      "summary": "Simulations with real formulas: change parameters, see the result."
-    },
-    "goals": {
-      "title": "Mission Control",
-      "summary": "Long-term goals, yearly goals and 90-day missions."
-    },
-    "analytics": {
-      "title": "Learning Analytics",
-      "summary": "Recall over time, errors, mastery — measured, not guessed."
+    "trades": {
+      "title": "Trade History",
+      "summary": "All operations with filters and CSV export."
     }
   },
   "settings": {
@@ -144,125 +129,5 @@
     "terms": "Terms of use",
     "privacy": "Privacy policy",
     "imprint": "Imprint"
-  },
-  "learn": {
-    "title": "Visual Learning Studio",
-    "newTopic": "New topic",
-    "kindTopic": "Topic",
-    "kindQuestion": "Question",
-    "kindText": "Text",
-    "kindDocument": "Documents",
-    "topicPlaceholder": "e.g. Electromagnetic induction",
-    "questionPlaceholder": "e.g. Why can a heavy plane fly?",
-    "textPlaceholder": "Paste the text you want to learn",
-    "drop": "Drop PDF, DOCX, PPTX, TXT or MD here",
-    "chooseFiles": "Choose files",
-    "uploading": "Uploading {name} — {pct} %",
-    "extracting": "Reading text",
-    "docReady": "{pages} pages",
-    "create": "Create lesson plan",
-    "myTopics": "My topics",
-    "noTopics": "No topics yet.",
-    "status": {
-      "queued": "Waiting",
-      "analyzing": "Analysing",
-      "ready": "Ready",
-      "failed": "Failed",
-      "planned": "Not generated",
-      "generating": "Generating",
-      "extracting": "Reading"
-    },
-    "summary": "Summary",
-    "prerequisites": "You should know",
-    "lessons": "Lessons",
-    "concepts": "Concepts",
-    "map": "Concept map",
-    "sources": "Sources",
-    "open": "Open",
-    "generate": "Generate",
-    "retry": "Try again",
-    "delete": "Delete topic",
-    "page": "p. {n}",
-    "origin": {
-      "source": "From your material",
-      "supplement": "Additional knowledge",
-      "analogy": "Analogy",
-      "uncertain": "Uncertain"
-    },
-    "noSource": "No source — general knowledge",
-    "pickNode": "Select a concept to see its definition.",
-    "completed": "Done",
-    "errorCodes": {
-      "ai_not_configured": "AI is not configured on the server.",
-      "ai_daily_limit": "Daily AI limit reached. Try again tomorrow.",
-      "ai_budget_exhausted": "The monthly AI budget is used up.",
-      "ai_auth": "The AI key was rejected.",
-      "ai_failed": "The AI did not deliver a usable answer.",
-      "no_text": "No text found (scanned images are not read yet).",
-      "unsupported_file": "This file type is not supported.",
-      "file_too_large": "The file is too large.",
-      "unreadable_file": "The file could not be read.",
-      "too_many_pages": "The document has too many pages.",
-      "document_not_ready": "A document could not be read.",
-      "internal": "Something went wrong."
-    }
-  },
-  "lesson": {
-    "stages": {
-      "hook": "Question",
-      "intuition": "Idea",
-      "visual": "See it",
-      "deep": "In depth",
-      "explore": "What if",
-      "practice": "Practice",
-      "recall": "Recall",
-      "challenge": "Challenge",
-      "summary": "Summary",
-      "check": "Check"
-    },
-    "prev": "Back",
-    "next": "Next",
-    "toCheck": "Check my understanding",
-    "prediction": "Your guess",
-    "predictionPlaceholder": "What do you think — and why?",
-    "confidence": "How sure are you?",
-    "confidenceLevels": {
-      "1": "Guess",
-      "2": "Unsure",
-      "3": "Fairly sure",
-      "4": "Certain"
-    },
-    "submit": "Check answers",
-    "score": "{score} of {total} correct",
-    "correct": "Correct",
-    "wrong": "Not quite",
-    "solution": "Answer",
-    "confidentWrong": "You were sure — worth reviewing.",
-    "review": "Review",
-    "again": "Try again",
-    "nextLesson": "Next lesson",
-    "backToTopic": "Back to the topic",
-    "noQuestions": "This lesson has no questions.",
-    "typeAnswer": "Your answer",
-    "number": "Number",
-    "moveUp": "Move up",
-    "moveDown": "Move down",
-    "generating": "The lesson is being created. This takes about a minute.",
-    "lastScore": "Last result: {score}/{total}"
-  },
-  "visual": {
-    "step": "Step {n} of {total}",
-    "play": "Play",
-    "pause": "Pause",
-    "prev": "Previous step",
-    "next": "Next step",
-    "restart": "Restart",
-    "speed": "Speed",
-    "pickNode": "Select a concept."
-  },
-  "homeContinue": {
-    "resume": "Continue",
-    "none": "Start your first topic above.",
-    "recent": "Recent topics"
   }
 }

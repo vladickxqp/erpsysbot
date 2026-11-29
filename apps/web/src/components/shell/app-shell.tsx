@@ -1,17 +1,15 @@
 "use client";
 
 import {
-  ChartLine,
-  ClipboardCheck,
-  Compass,
+    Bot,
+  CandlestickChart,
   FlaskConical,
-  GraduationCap,
+  History,
   House,
   LogOut,
   Menu,
-  Orbit,
+  Radar,
   Settings,
-  Target,
   X,
 } from "lucide-react";
 import Link from "next/link";
@@ -24,13 +22,11 @@ import { isActive } from "@/lib/nav";
 
 const ITEMS = [
   { href: "/", key: "home", icon: House },
-  { href: "/learn", key: "learn", icon: GraduationCap },
-  { href: "/exams", key: "exams", icon: ClipboardCheck },
-  { href: "/explore", key: "explore", icon: Compass },
-  { href: "/knowledge", key: "knowledge", icon: Orbit },
-  { href: "/lab", key: "lab", icon: FlaskConical },
-  { href: "/goals", key: "goals", icon: Target },
-  { href: "/analytics", key: "analytics", icon: ChartLine },
+  { href: "/market", key: "market", icon: CandlestickChart },
+  { href: "/signals", key: "signals", icon: Radar },
+  { href: "/bot", key: "bot", icon: Bot },
+  { href: "/backtest", key: "backtest", icon: FlaskConical },
+  { href: "/trades", key: "trades", icon: History },
 ] as const;
 
 function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
