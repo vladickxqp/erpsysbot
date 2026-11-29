@@ -2,6 +2,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal as D
 
 import pytest
+from sqlalchemy import text
 
 from vektor.core.db import new_session
 from vektor.modules.marketdata import service
@@ -175,3 +176,22 @@ def test_transient_errors_are_retried(monkeypatch):
         db.commit()
         assert added == 200
         assert db.get(MarketDataMeta, ("bybit", "BTC/USDT", "15m")).last_error is None
+
+
+def test_holes_inside_a_series_are_found_and_filled():
+    ex = FakeExchange(count=600)
+    now = T0 + timedelta(minutes=15 * 600)
+    with new_session() as db:
+        service.sync_candles(db, ex, "BTC/USDT", "15m", since=T0, now=now)
+        db.commit()
+        db.execute(
+            text("DELETE FROM candles WHERE ts >= :a AND ts < :b"),
+            {"a": T0 + timedelta(minutes=15 * 100), "b": T0 + timedelta(minutes=15 * 160)},
+        )
+        db.commit()
+        assert service.find_gaps(db, "bybit", "BTC/USDT", "15m") == [
+            (T0 + timedelta(minutes=15 * 100), T0 + timedelta(minutes=15 * 160))
+        ]
+        assert service.sync_candles(db, ex, "BTC/USDT", "15m", since=T0, now=now) == 60
+        db.commit()
+        assert service.find_gaps(db, "bybit", "BTC/USDT", "15m") == []

@@ -129,5 +129,155 @@
     "terms": "Terms of use",
     "privacy": "Privacy policy",
     "imprint": "Imprint"
+  },
+  "dash": {
+    "equity": "Equity",
+    "cash": "Available",
+    "inPositions": "In positions",
+    "return": "Return",
+    "today": "PnL today",
+    "week": "PnL 7 days",
+    "month": "PnL 30 days",
+    "drawdown": "Drawdown",
+    "trades": "Trades",
+    "winRate": "Win rate",
+    "profitFactor": "Profit factor",
+    "avgWin": "Avg win",
+    "avgLoss": "Avg loss",
+    "realized": "Realized",
+    "unrealized": "Unrealized",
+    "openPositions": "Open positions",
+    "activity": "Activity",
+    "noPositions": "No open positions.",
+    "noActivity": "No activity yet.",
+    "paper": "Paper trading — virtual money, live prices",
+    "lastTick": "Last check {time}",
+    "never": "never"
+  },
+  "market": {
+    "title": "Market Analysis",
+    "price": "Price",
+    "change": "24h",
+    "volume": "Volume 24h",
+    "regime": "Regime",
+    "confidence": "agreement {pct} %",
+    "trend": "Trend",
+    "rsi": "RSI",
+    "atr": "ATR",
+    "adx": "ADX",
+    "macd": "MACD hist",
+    "ema": "EMA 20 / 50 / 200",
+    "support": "Support",
+    "resistance": "Resistance",
+    "structure": "Structure",
+    "source": "Source",
+    "updated": "Candles until {time}",
+    "live": "Live price",
+    "noLive": "Live price unavailable",
+    "noData": "Not enough data yet.",
+    "timeframe": "Timeframe",
+    "conflicts": "Conflicting signals",
+    "facts": "Exchange data",
+    "computed": "Calculated from closed candles"
+  },
+  "regimes": {
+    "strong_uptrend": "Strong uptrend",
+    "weak_uptrend": "Weak uptrend",
+    "strong_downtrend": "Strong downtrend",
+    "weak_downtrend": "Weak downtrend",
+    "sideways": "Sideways",
+    "high_volatility": "High volatility",
+    "low_volatility": "Low volatility",
+    "uncertain": "Uncertain"
+  },
+  "signals": {
+    "title": "Trading Signals",
+    "none": "No signals yet. The scanner runs every 15 minutes.",
+    "entry": "Entry",
+    "stop": "Stop",
+    "take": "Target",
+    "rr": "R:R net",
+    "status": "Status",
+    "result": "Result",
+    "why": "Why",
+    "forward": "Forward record (signals after they were generated)",
+    "candidate": "Candidate, not advice",
+    "statuses": {
+      "open": "Open",
+      "hit_take": "Target hit",
+      "hit_stop": "Stop hit",
+      "expired": "Expired"
+    }
+  },
+  "botPage": {
+    "title": "Bot Control",
+    "status": "Status",
+    "mode": "Mode",
+    "start": "Start",
+    "pause": "Pause",
+    "stop": "Stop",
+    "emergency": "Emergency stop",
+    "emergencyConfirm": "Close all positions now and stop the bot?",
+    "resetLock": "Reset risk lock",
+    "live": "Live trading",
+    "liveLocked": "Locked: needs exchange keys, a strategy that passed out-of-sample tests and paper results.",
+    "strategies": "Strategies",
+    "symbols": "Pairs",
+    "risk": "Risk",
+    "save": "Save settings",
+    "saved": "Saved",
+    "riskFields": {
+      "risk_per_trade": [
+        "Risk per trade",
+        "Share of equity you may lose if the stop is hit."
+      ],
+      "max_open_positions": [
+        "Max open positions",
+        "How many trades may run at the same time."
+      ],
+      "daily_loss_limit": [
+        "Daily loss limit",
+        "Bot locks itself for the rest of the UTC day."
+      ],
+      "max_drawdown": [
+        "Max drawdown",
+        "Lock until you reset it after a loss from the peak."
+      ],
+      "reserve": [
+        "Reserve",
+        "Share of capital that is never used."
+      ],
+      "max_consecutive_losses": [
+        "Losses in a row",
+        "Pause for 24 h after this many losses."
+      ]
+    },
+    "statuses": {
+      "STOPPED": "Stopped",
+      "STARTING": "Starting",
+      "RUNNING": "Running",
+      "PAUSED": "Paused",
+      "ERROR": "Error",
+      "RISK_LOCKED": "Risk locked"
+    }
+  },
+  "history": {
+    "title": "Trade History",
+    "date": "Closed",
+    "pair": "Pair",
+    "strategy": "Strategy",
+    "entry": "Entry",
+    "exit": "Exit",
+    "qty": "Size",
+    "fees": "Fees",
+    "pnl": "PnL",
+    "pct": "%",
+    "reason": "Exit reason",
+    "csv": "Export CSV",
+    "none": "No closed trades yet.",
+    "all": "All",
+    "filter": "Filter",
+    "from": "From",
+    "to": "To"
   }
 }

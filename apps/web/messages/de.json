@@ -129,5 +129,155 @@
     "terms": "Nutzungsbedingungen",
     "privacy": "Datenschutzerklärung",
     "imprint": "Impressum"
+  },
+  "dash": {
+    "equity": "Kapital",
+    "cash": "Verfügbar",
+    "inPositions": "In Positionen",
+    "return": "Rendite",
+    "today": "PnL heute",
+    "week": "PnL 7 Tage",
+    "month": "PnL 30 Tage",
+    "drawdown": "Drawdown",
+    "trades": "Trades",
+    "winRate": "Trefferquote",
+    "profitFactor": "Profit-Faktor",
+    "avgWin": "Ø Gewinn",
+    "avgLoss": "Ø Verlust",
+    "realized": "Realisiert",
+    "unrealized": "Unrealisiert",
+    "openPositions": "Offene Positionen",
+    "activity": "Aktivität",
+    "noPositions": "Keine offenen Positionen.",
+    "noActivity": "Noch keine Aktivität.",
+    "paper": "Paper-Trading — virtuelles Geld, echte Kurse",
+    "lastTick": "Letzte Prüfung {time}",
+    "never": "nie"
+  },
+  "market": {
+    "title": "Marktanalyse",
+    "price": "Kurs",
+    "change": "24h",
+    "volume": "Volumen 24h",
+    "regime": "Regime",
+    "confidence": "Übereinstimmung {pct} %",
+    "trend": "Trend",
+    "rsi": "RSI",
+    "atr": "ATR",
+    "adx": "ADX",
+    "macd": "MACD-Hist.",
+    "ema": "EMA 20 / 50 / 200",
+    "support": "Unterstützung",
+    "resistance": "Widerstand",
+    "structure": "Struktur",
+    "source": "Quelle",
+    "updated": "Kerzen bis {time}",
+    "live": "Live-Kurs",
+    "noLive": "Live-Kurs nicht verfügbar",
+    "noData": "Noch nicht genug Daten.",
+    "timeframe": "Zeitrahmen",
+    "conflicts": "Widersprüchliche Signale",
+    "facts": "Börsendaten",
+    "computed": "Berechnet aus geschlossenen Kerzen"
+  },
+  "regimes": {
+    "strong_uptrend": "Starker Aufwärtstrend",
+    "weak_uptrend": "Schwacher Aufwärtstrend",
+    "strong_downtrend": "Starker Abwärtstrend",
+    "weak_downtrend": "Schwacher Abwärtstrend",
+    "sideways": "Seitwärts",
+    "high_volatility": "Hohe Volatilität",
+    "low_volatility": "Niedrige Volatilität",
+    "uncertain": "Unklar"
+  },
+  "signals": {
+    "title": "Handelssignale",
+    "none": "Noch keine Signale. Der Scanner läuft alle 15 Minuten.",
+    "entry": "Einstieg",
+    "stop": "Stopp",
+    "take": "Ziel",
+    "rr": "CRV netto",
+    "status": "Status",
+    "result": "Ergebnis",
+    "why": "Begründung",
+    "forward": "Vorwärtsbilanz (Signale nach ihrer Entstehung)",
+    "candidate": "Kandidat, keine Empfehlung",
+    "statuses": {
+      "open": "Offen",
+      "hit_take": "Ziel erreicht",
+      "hit_stop": "Stopp ausgelöst",
+      "expired": "Abgelaufen"
+    }
+  },
+  "botPage": {
+    "title": "Bot-Steuerung",
+    "status": "Status",
+    "mode": "Modus",
+    "start": "Starten",
+    "pause": "Pausieren",
+    "stop": "Stoppen",
+    "emergency": "Notstopp",
+    "emergencyConfirm": "Alle Positionen jetzt schließen und den Bot stoppen?",
+    "resetLock": "Risikosperre zurücksetzen",
+    "live": "Live-Handel",
+    "liveLocked": "Gesperrt: braucht Börsenschlüssel, eine Strategie mit bestandenem Out-of-Sample-Test und Paper-Ergebnisse.",
+    "strategies": "Strategien",
+    "symbols": "Paare",
+    "risk": "Risiko",
+    "save": "Einstellungen speichern",
+    "saved": "Gespeichert",
+    "riskFields": {
+      "risk_per_trade": [
+        "Risiko pro Trade",
+        "Anteil des Kapitals, der beim Stopp verloren gehen darf."
+      ],
+      "max_open_positions": [
+        "Max. offene Positionen",
+        "Wie viele Trades gleichzeitig laufen dürfen."
+      ],
+      "daily_loss_limit": [
+        "Tagesverlust-Limit",
+        "Der Bot sperrt sich bis zum Ende des UTC-Tages."
+      ],
+      "max_drawdown": [
+        "Max. Drawdown",
+        "Sperre nach Verlust vom Höchststand, bis du sie zurücksetzt."
+      ],
+      "reserve": [
+        "Reserve",
+        "Anteil des Kapitals, der nie eingesetzt wird."
+      ],
+      "max_consecutive_losses": [
+        "Verluste in Folge",
+        "Danach 24 h Pause."
+      ]
+    },
+    "statuses": {
+      "STOPPED": "Gestoppt",
+      "STARTING": "Startet",
+      "RUNNING": "Läuft",
+      "PAUSED": "Pausiert",
+      "ERROR": "Fehler",
+      "RISK_LOCKED": "Risikosperre"
+    }
+  },
+  "history": {
+    "title": "Handelsverlauf",
+    "date": "Geschlossen",
+    "pair": "Paar",
+    "strategy": "Strategie",
+    "entry": "Einstieg",
+    "exit": "Ausstieg",
+    "qty": "Größe",
+    "fees": "Gebühren",
+    "pnl": "PnL",
+    "pct": "%",
+    "reason": "Ausstiegsgrund",
+    "csv": "CSV exportieren",
+    "none": "Noch keine geschlossenen Trades.",
+    "all": "Alle",
+    "filter": "Filtern",
+    "from": "Von",
+    "to": "Bis"
   }
 }

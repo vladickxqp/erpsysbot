@@ -1,0 +1,177 @@
+"use client";
+
+import { Lock, OctagonX, Pause, Play, RotateCcw, Square } from "lucide-react";
+import { useTranslations } from "next-intl";
+import { useState, useTransition } from "react";
+import { Button } from "@/components/ui/button";
+import { Checkbox, Field, Input } from "@/components/ui/field";
+import { Badge, Panel } from "@/components/ui/panel";
+import { ApiError, api } from "@/lib/api-client";
+import type { BotState, StrategyInfo } from "@/lib/trade-types";
+
+const STATUS_TONE = { RUNNING: "teal", PAUSED: "warn", STOPPED: "neutral", STARTING: "primary", ERROR: "danger", RISK_LOCKED: "danger" } as const;
+const PERCENT_FIELDS = new Set(["risk_per_trade", "daily_loss_limit", "max_drawdown", "reserve"]);
+
+export function BotControls({ initial, strategies, symbols }: { initial: BotState; strategies: StrategyInfo[]; symbols: string[] }) {
+  const t = useTranslations("botPage");
+  const te = useTranslations("errors");
+  const [bot, setBot] = useState(initial);
+  const [risk, setRisk] = useState<Record<string, string>>(() =>
+    Object.fromEntries(
+      Object.entries(initial.risk).map(([k, v]) => [k, PERCENT_FIELDS.has(k) ? String(Number(v) * 100) : String(v)]),
+    ),
+  );
+  const [chosen, setChosen] = useState(new Set(initial.strategies));
+  const [pairs, setPairs] = useState(new Set(initial.symbols));
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [pending, startTransition] = useTransition();
+  const fields = t.raw("riskFields") as Record<string, [string, string]>;
+
+  const act = (action: string) =>
+    startTransition(async () => {
+      setMessage(null);
+      try {
+        setBot(await api<BotState>(`/bot/${action}`, { method: "POST" }));
+      } catch (e) {
+        setMessage({ ok: false, text: e instanceof ApiError ? e.code : te("unknown") });
+      }
+    });
+
+  const save = () =>
+    startTransition(async () => {
+      setMessage(null);
+      const payload: Record<string, string> = {};
+      for (const [k, v] of Object.entries(risk)) payload[k] = PERCENT_FIELDS.has(k) ? String(Number(v) / 100) : v;
+      try {
+        const next = await api<BotState>("/bot", { method: "PUT", body: { risk: payload, strategies: [...chosen], symbols: [...pairs] } });
+        setBot(next);
+        setMessage({ ok: true, text: t("saved") });
+      } catch (e) {
+        setMessage({ ok: false, text: e instanceof ApiError ? e.code : te("unknown") });
+      }
+    });
+
+  return (
+    <div className="space-y-4">
+      <Panel title={t("status")}>
+        <div className="flex flex-wrap items-center gap-3">
+          <Badge tone={STATUS_TONE[bot.status]}>{t(`statuses.${bot.status}`)}</Badge>
+          <span className="text-sm text-text-2">
+            {t("mode")}: <span className="font-mono">{bot.mode.toUpperCase()}</span>
+          </span>
+          {bot.status_reason && <span className="text-sm text-warn">{bot.status_reason}</span>}
+        </div>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Button onClick={() => act("start")} busy={pending} disabled={bot.status === "RUNNING"}>
+            <Play className="size-4" />
+            {t("start")}
+          </Button>
+          <Button variant="secondary" onClick={() => act("pause")} disabled={pending || bot.status !== "RUNNING"}>
+            <Pause className="size-4" />
+            {t("pause")}
+          </Button>
+          <Button variant="secondary" onClick={() => act("stop")} disabled={pending || bot.status === "STOPPED"}>
+            <Square className="size-4" />
+            {t("stop")}
+          </Button>
+          {bot.status === "RISK_LOCKED" && (
+            <Button variant="secondary" onClick={() => act("reset_risk_lock")} disabled={pending}>
+              <RotateCcw className="size-4" />
+              {t("resetLock")}
+            </Button>
+          )}
+          <Button
+            variant="danger"
+            onClick={() => {
+              if (window.confirm(t("emergencyConfirm"))) act("emergency_stop");
+            }}
+            disabled={pending}
+          >
+            <OctagonX className="size-4" />
+            {t("emergency")}
+          </Button>
+        </div>
+        <div className="mt-4 flex items-start gap-2 rounded-sm border border-line bg-panel/50 p-3 text-[13px] text-text-2">
+          <Lock className="mt-0.5 size-4 shrink-0" />
+          <p>
+            <span className="font-semibold text-text">{t("live")}: </span>
+            {t("liveLocked")}
+          </p>
+        </div>
+      </Panel>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Panel title={t("strategies")}>
+          <div className="space-y-3">
+            {strategies.map((s) => (
+              <Checkbox
+                key={s.id}
+                id={`s-${s.id}`}
+                checked={chosen.has(s.id)}
+                onChange={(e) => {
+                  const next = new Set(chosen);
+                  if (e.target.checked) next.add(s.id);
+                  else next.delete(s.id);
+                  setChosen(next);
+                }}
+              >
+                <span className="font-medium text-text">{s.name}</span> <span className="text-[11px]">v{s.version}</span>
+                <span className="block text-[12px]">{s.description}</span>
+              </Checkbox>
+            ))}
+          </div>
+        </Panel>
+        <Panel title={t("symbols")}>
+          <div className="grid grid-cols-2 gap-2">
+            {symbols.map((sym) => (
+              <Checkbox
+                key={sym}
+                id={`p-${sym}`}
+                checked={pairs.has(sym)}
+                onChange={(e) => {
+                  const next = new Set(pairs);
+                  if (e.target.checked) next.add(sym);
+                  else next.delete(sym);
+                  setPairs(next);
+                }}
+              >
+                <span className="font-mono text-text">{sym}</span>
+              </Checkbox>
+            ))}
+          </div>
+        </Panel>
+      </div>
+
+      <Panel title={t("risk")}>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {Object.entries(fields).map(([key, [label, hint]]) => {
+            const limits = bot.risk_limits[key];
+            const pct = PERCENT_FIELDS.has(key);
+            const min = limits ? Number(limits[0]) * (pct ? 100 : 1) : undefined;
+            const max = limits ? Number(limits[1]) * (pct ? 100 : 1) : undefined;
+            return (
+              <Field key={key} label={`${label}${pct ? " (%)" : ""}`} htmlFor={key} hint={`${hint} ${min}–${max}`}>
+                <Input
+                  id={key}
+                  type="number"
+                  step={pct ? "0.1" : "1"}
+                  min={min}
+                  max={max}
+                  value={risk[key] ?? ""}
+                  onChange={(e) => setRisk({ ...risk, [key]: e.target.value })}
+                  className="font-mono"
+                />
+              </Field>
+            );
+          })}
+        </div>
+        <div className="mt-4 flex items-center gap-3">
+          <Button onClick={save} busy={pending}>
+            {t("save")}
+          </Button>
+          {message && <p className={`text-sm ${message.ok ? "text-teal" : "text-danger"}`}>{message.text}</p>}
+        </div>
+      </Panel>
+    </div>
+  );
+}

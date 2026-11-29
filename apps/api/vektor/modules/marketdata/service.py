@@ -149,6 +149,20 @@ def _store_range(
     return added, last_ts
 
 
+def find_gaps(db: Session, exchange: str, symbol: str, timeframe: str) -> list[tuple[datetime, datetime]]:
+    """Missing stretches inside a stored series: (first missing candle time, next stored candle time)."""
+    step = timedelta(minutes=TIMEFRAMES[timeframe])
+    rows = db.execute(
+        text(
+            "SELECT prev, ts FROM (SELECT ts, lag(ts) OVER (ORDER BY ts) AS prev FROM candles "
+            "WHERE exchange = :ex AND symbol = :sym AND timeframe = :tf) t "
+            "WHERE prev IS NOT NULL AND ts - prev > make_interval(mins => :m) ORDER BY ts"
+        ),
+        {"ex": exchange, "sym": symbol, "tf": timeframe, "m": TIMEFRAMES[timeframe]},
+    ).all()
+    return [(prev + step, ts) for prev, ts in rows]
+
+
 def sync_candles(
     db: Session,
     ex: ExchangeClient,
@@ -157,6 +171,7 @@ def sync_candles(
     since: datetime | None = None,
     now: datetime | None = None,
     max_pages: int = 400,
+    max_gaps: int = 10,
 ) -> int:
     """Store closed candles: first the missing past back to `since` (backfill), then everything after the last
     stored candle. Re-running never duplicates. Returns the number of rows added."""
@@ -188,6 +203,18 @@ def sync_candles(
         added += n
         if newest is not None and (last_ts is None or newest > last_ts):
             last_ts = newest
+        for gap_start, gap_end in find_gaps(db, ex.id, symbol, timeframe)[:max_gaps]:
+            n, _ = _store_range(
+                db,
+                ex,
+                symbol,
+                timeframe,
+                int(gap_start.timestamp() * 1000),
+                int(gap_end.timestamp() * 1000),
+                now,
+                max_pages,
+            )
+            added += n
     except Exception as exc:  # noqa: BLE001 - recorded and shown, the next sync tries again
         error = f"{type(exc).__name__}: {exc}"[:200]
         log.warning("candle sync %s %s %s failed: %s", ex.id, symbol, timeframe, error)

@@ -1,110 +1,137 @@
-import { Bot, Cpu, Radar, ShieldAlert, Target, Wallet } from "lucide-react";
+import { Activity, Bot, ShieldAlert, Wallet } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { buttonClass } from "@/components/ui/button";
 import { Badge, Panel } from "@/components/ui/panel";
-import { NotConfigured, Planned } from "@/components/ui/states";
+import { Stat } from "@/components/ui/stat";
 import { apiGet } from "@/lib/api-server";
-import type { AiStatus, Me } from "@/lib/api-types";
+import type { Me } from "@/lib/api-types";
+import { type Dashboard, num, tone } from "@/lib/trade-types";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslations("nav"))("home") };
 }
 
-export default async function Dashboard() {
-  const [me, ai] = await Promise.all([apiGet<Me>("/api/me"), apiGet<AiStatus>("/api/ai/status")]);
+const STATUS_TONE = { RUNNING: "teal", PAUSED: "warn", STOPPED: "neutral", STARTING: "primary", ERROR: "danger", RISK_LOCKED: "danger" } as const;
+
+export default async function DashboardPage() {
+  const [me, dash] = await Promise.all([apiGet<Me>("/api/me"), apiGet<Dashboard>("/api/dashboard")]);
   const t = await getTranslations("home");
-  const format = await getFormatter();
-  const profile = me.ok ? me.data.profile : null;
+  const td = await getTranslations("dash");
+  const tb = await getTranslations("botPage");
+  const th = await getTranslations("history");
+  const ts = await getTranslations("signals");
+  const f = await getFormatter();
+  const d = dash.ok ? dash.data : null;
+  const money = (v: string | number | null | undefined) => {
+    const n = num(v);
+    return n === null ? "—" : `${f.number(n, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${d?.currency ?? ""}`;
+  };
+  const pct = (v: number | null | undefined) => (v === null || v === undefined ? "—" : `${f.number(v, { maximumFractionDigits: 2 })} %`);
 
   return (
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="font-mono text-[12px] uppercase tracking-[0.2em] text-primary/80">VEKTOR</p>
-          <h1 className="mt-1 text-2xl font-semibold sm:text-[28px]">{t("welcome", { name: profile?.display_name ?? "" })}</h1>
+          <h1 className="mt-1 text-2xl font-semibold sm:text-[28px]">{t("welcome", { name: me.ok ? me.data.profile.display_name : "" })}</h1>
         </div>
-        <p className="font-mono text-[12px] text-text-2 tabular">
-          {format.dateTime(new Date(), { weekday: "long", day: "numeric", month: "long" })}
-        </p>
+        {d && (
+          <div className="flex items-center gap-2">
+            <Badge tone={STATUS_TONE[d.status]}>{tb(`statuses.${d.status}`)}</Badge>
+            <span className="text-[12px] text-text-2">{td("paper")}</span>
+          </div>
+        )}
       </header>
 
-      <div className="flex items-start gap-3 rounded-md border border-warn/30 bg-warn/5 p-4 text-sm">
+      <div className="flex items-start gap-3 rounded-md border border-warn/30 bg-warn/5 p-3 text-sm">
         <ShieldAlert className="mt-0.5 size-4 shrink-0 text-warn" aria-hidden />
-        <p>
-          <span className="font-semibold text-warn">{t("risk")}: </span>
-          {t("riskText")}
-        </p>
+        <p>{t("riskText")}</p>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        <Panel title={t("portfolio")} icon={<Wallet className="size-4 text-teal" aria-hidden />}>
-          <Planned phase={10} />
-        </Panel>
-        <Panel title={t("bot")} icon={<Bot className="size-4 text-primary" aria-hidden />}>
-          <Planned phase={7} />
-        </Panel>
-        <Panel title={t("signals")} icon={<Radar className="size-4 text-violet" aria-hidden />}>
-          <Planned phase={6} />
-        </Panel>
+      {d && (
+        <>
+          <section className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+            <Stat label={td("equity")} value={money(d.equity)} />
+            <Stat label={td("cash")} value={money(d.cash)} />
+            <Stat label={td("return")} value={pct(d.return_pct)} className={tone(d.return_pct)} />
+            <Stat label={td("today")} value={money(d.pnl_today)} className={tone(num(d.pnl_today))} />
+            <Stat label={td("month")} value={money(d.pnl_month)} className={tone(num(d.pnl_month))} />
+            <Stat label={td("drawdown")} value={pct(d.drawdown_pct)} className={d.drawdown_pct > 0 ? "text-warn" : ""} />
+            <Stat label={td("trades")} value={d.trades} />
+            <Stat label={td("winRate")} value={pct(d.win_rate)} />
+            <Stat label={td("profitFactor")} value={d.profit_factor === null ? "—" : f.number(d.profit_factor, { maximumFractionDigits: 2 })} />
+            <Stat label={td("avgWin")} value={money(d.avg_win)} className="text-teal" />
+            <Stat label={td("avgLoss")} value={money(d.avg_loss)} className="text-danger" />
+            <Stat label={td("unrealized")} value={money(d.unrealized_pnl)} className={tone(num(d.unrealized_pnl))} />
+          </section>
 
-        <Panel
-          title={t("goal")}
-          icon={<Target className="size-4 text-teal" aria-hidden />}
-          action={
-            <Link href="/settings#goal" className="text-[13px] text-primary hover:underline">
-              {profile?.goal_text ? t("editGoal") : t("goalEmpty")}
-            </Link>
-          }
-        >
-          {profile?.goal_text ? (
-            <p className="text-[15px] leading-relaxed">{profile.goal_text}</p>
-          ) : (
-            <Link href="/settings#goal" className={buttonClass("secondary", "sm")}>
-              {t("goalEmpty")}
-            </Link>
-          )}
-        </Panel>
+          <div className="grid gap-4 lg:grid-cols-[1.3fr_1fr]">
+            <Panel
+              title={td("openPositions")}
+              icon={<Wallet className="size-4 text-teal" aria-hidden />}
+              action={
+                <Link href="/bot" className={buttonClass("secondary", "sm")}>
+                  <Bot className="size-4" aria-hidden />
+                  {tb("title")}
+                </Link>
+              }
+            >
+              {d.open_positions.length ? (
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[520px] text-sm">
+                    <thead className="text-left text-[11px] uppercase tracking-[0.08em] text-text-2">
+                      <tr>
+                        <th className="pb-2 font-semibold">{th("pair")}</th>
+                        <th className="pb-2 font-semibold">{th("strategy")}</th>
+                        <th className="pb-2 text-right font-semibold">{ts("entry")}</th>
+                        <th className="pb-2 text-right font-semibold">{ts("stop")}</th>
+                        <th className="pb-2 text-right font-semibold">{ts("take")}</th>
+                      </tr>
+                    </thead>
+                    <tbody className="font-mono tabular">
+                      {d.open_positions.map((p) => (
+                        <tr key={p.id} className="border-t border-line">
+                          <td className="py-2 font-sans font-medium">{p.symbol}</td>
+                          <td className="py-2 font-sans text-text-2">{p.strategy}</td>
+                          <td className="py-2 text-right">{f.number(Number(p.entry_price), { maximumSignificantDigits: 8 })}</td>
+                          <td className="py-2 text-right text-danger">{f.number(Number(p.stop), { maximumSignificantDigits: 8 })}</td>
+                          <td className="py-2 text-right text-teal">{f.number(Number(p.take), { maximumSignificantDigits: 8 })}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="text-sm text-text-2">{td("noPositions")}</p>
+              )}
+            </Panel>
 
-        <Panel title={t("ai")} icon={<Cpu className="size-4 text-violet" aria-hidden />}>
-          {ai.ok && ai.data.configured ? (
-            <dl className="space-y-2 text-sm">
-              <div className="flex justify-between gap-3">
-                <dt className="text-text-2">{t("aiProvider")}</dt>
-                <dd>
-                  <Badge tone="teal">{t("aiReady")}</Badge> <span className="ml-1 capitalize">{ai.data.provider}</span>
-                </dd>
-              </div>
-              <div className="flex justify-between gap-3">
-                <dt className="text-text-2">{t("aiModels")}</dt>
-                <dd className="truncate font-mono text-[12px]">
-                  {ai.data.models?.smart} · {ai.data.models?.fast}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-3">
-                <dt className="text-text-2">{t("aiToday")}</dt>
-                <dd className="tabular">
-                  {ai.data.today_used} / {ai.data.today_limit}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-3">
-                <dt className="text-text-2">{t("aiMonth")}</dt>
-                <dd className="tabular">{format.number(ai.data.month_spent, { style: "currency", currency: ai.data.currency })}</dd>
-              </div>
-            </dl>
-          ) : (
-            <NotConfigured>
-              <div className="space-y-1 text-[13px] text-text-2">
-                <p>{t("aiSetup")}</p>
-                <code className="block rounded-sm border border-line bg-panel px-2 py-1.5 font-mono text-[12px] text-text">
-                  ANTHROPIC_API_KEY · GEMINI_API_KEY → .env
-                </code>
-              </div>
-            </NotConfigured>
-          )}
-        </Panel>
-      </div>
+            <Panel title={td("activity")} icon={<Activity className="size-4 text-primary" aria-hidden />}>
+              {d.events.length ? (
+                <ol className="max-h-80 space-y-2 overflow-y-auto pr-1 text-[13px]">
+                  {d.events.map((e, i) => (
+                    <li key={i} className="flex gap-3">
+                      <span className="shrink-0 font-mono text-[11px] text-text-2 tabular">
+                        {f.dateTime(new Date(e.time), { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
+                      </span>
+                      <span className={e.kind === "rejected" ? "text-text-2" : e.kind === "error" || e.kind === "risk" ? "text-warn" : ""}>
+                        {e.message}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <p className="text-sm text-text-2">{td("noActivity")}</p>
+              )}
+              <p className="mt-3 text-[11px] text-text-2">
+                {td("lastTick", { time: d.last_tick_at ? f.relativeTime(new Date(d.last_tick_at)) : td("never") })}
+              </p>
+            </Panel>
+          </div>
+        </>
+      )}
     </div>
   );
 }
