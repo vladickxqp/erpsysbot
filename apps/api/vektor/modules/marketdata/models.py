@@ -53,6 +53,4 @@ class MarketDataMeta(Base):
     last_error: Mapped[str | None] = mapped_column(String(200))
     source: Mapped[str] = mapped_column(String(60), nullable=False)
 
-    __table_args__ = (
-        PrimaryKeyConstraint("exchange", "symbol", "timeframe", name="pk_market_data_metadata"),
-    )
+    __table_args__ = (PrimaryKeyConstraint("exchange", "symbol", "timeframe", name="pk_market_data_metadata"),)

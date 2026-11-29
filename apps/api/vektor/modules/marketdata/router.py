@@ -58,7 +58,5 @@ def candles(
         "source": meta.source if meta else None,
         "last_sync_at": meta.last_sync_at.isoformat() if meta else None,
         "last_error": meta.last_error if meta else None,
-        "candles": [
-            [int(ts.timestamp()), r.open, r.high, r.low, r.close, r.volume] for ts, r in df.iterrows()
-        ],
+        "candles": [[int(ts.timestamp()), r.open, r.high, r.low, r.close, r.volume] for ts, r in df.iterrows()],
     }

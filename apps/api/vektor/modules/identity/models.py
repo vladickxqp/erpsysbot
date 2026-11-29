@@ -73,9 +73,7 @@ class UserConsent(IdMixin, Base):
 
 class AuditEntry(IdMixin, CreatedMixin, Base):
     __tablename__ = "audit_log"
-    user_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
-    )
+    user_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"))
     action: Mapped[str] = mapped_column(String(60), nullable=False)
     target: Mapped[str | None] = mapped_column(String(200))
     ip_hash: Mapped[str | None] = mapped_column(String(32))

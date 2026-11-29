@@ -27,9 +27,7 @@ class ExchangeClient(Protocol):
     id: str
 
     def load_markets(self) -> dict: ...
-    def fetch_ohlcv(
-        self, symbol: str, timeframe: str, since: int | None = None, limit: int | None = None
-    ) -> list: ...
+    def fetch_ohlcv(self, symbol: str, timeframe: str, since: int | None = None, limit: int | None = None) -> list: ...
     def fetch_ticker(self, symbol: str) -> dict: ...
 
 
@@ -66,9 +64,7 @@ def sync_instruments(db: Session, ex: ExchangeClient, symbols: list[str]) -> lis
             "updated_at": utcnow(),
         }
         db.execute(
-            insert(Instrument)
-            .values(row)
-            .on_conflict_do_update(index_elements=["exchange", "symbol"], set_=row)
+            insert(Instrument).values(row).on_conflict_do_update(index_elements=["exchange", "symbol"], set_=row)
         )
         out.append(db.get(Instrument, (ex.id, symbol)))
     return out
@@ -116,9 +112,7 @@ def sync_candles(
     added, last_ts, error = 0, meta.last_candle_ts if meta else None, None
     try:
         for _ in range(max_pages):
-            rows = check_rows(
-                closed_only(ex.fetch_ohlcv(symbol, timeframe, since=cursor, limit=PAGE), timeframe, now)
-            )
+            rows = check_rows(closed_only(ex.fetch_ohlcv(symbol, timeframe, since=cursor, limit=PAGE), timeframe, now))
             rows = [r for r in rows if r[0] >= cursor]
             if not rows:
                 break
@@ -208,9 +202,7 @@ def ticker(ex: ExchangeClient, symbol: str, max_age: float = 15.0) -> dict:
         "quote_volume": t.get("quoteVolume"),
         "high": t.get("high"),
         "low": t.get("low"),
-        "time": datetime.fromtimestamp(t["timestamp"] / 1000, UTC).isoformat()
-        if t.get("timestamp")
-        else None,
+        "time": datetime.fromtimestamp(t["timestamp"] / 1000, UTC).isoformat() if t.get("timestamp") else None,
     }
     _ticker_cache[key] = (time.monotonic(), data)
     return data

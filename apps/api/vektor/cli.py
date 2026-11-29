@@ -22,9 +22,7 @@ def cmd_sync(args) -> None:
         db.commit()
         for symbol in symbols:
             for tf in args.timeframes:
-                added = service.sync_candles(
-                    db, ex, symbol, tf, since=now - timedelta(days=args.days), now=now
-                )
+                added = service.sync_candles(db, ex, symbol, tf, since=now - timedelta(days=args.days), now=now)
                 db.commit()
                 print(f"{symbol} {tf}: +{added}", flush=True)
 
@@ -64,6 +62,43 @@ def cmd_backtest(args) -> None:
             **r.metrics,
         }
     print(json.dumps(out, indent=2, default=str))
+
+
+def cmd_compare(args) -> None:
+    """Every strategy on the same data and costs: in-sample vs out-of-sample, one line each."""
+    from dataclasses import replace
+
+    from vektor.modules.backtest import engine
+    from vektor.modules.marketdata import service
+    from vektor.modules.marketdata.models import Instrument as InstrumentRow
+    from vektor.modules.risk.manager import Instrument
+    from vektor.modules.strategy import registry
+
+    settings = get_settings()
+    rows = []
+    for symbol in args.symbols or settings.symbols:
+        with new_session() as db:
+            df = service.candles_frame(db, settings.exchange, symbol, "15m")
+            row = db.get(InstrumentRow, (settings.exchange, symbol))
+        if df.empty or row is None:
+            print(f"{symbol}: no data", flush=True)
+            continue
+        inst = Instrument(symbol, row.qty_step, row.min_qty, row.min_notional, row.price_tick)
+        prep = engine.prepare(df)
+        split = df.index[0] + (df.index[-1] - df.index[0]) * args.train_share
+        for sid, module in registry.STRATEGIES.items():
+            params = replace(module.Params(), fee_rate=args.fee, slippage_rate=args.slippage)
+            result = {"symbol": symbol, "strategy": sid}
+            for name, start, end in (("is", None, split), ("oos", split, None)):
+                r = engine.run(prep, params, instrument=inst, initial=args.capital, start=start, end=end, strategy=sid)
+                m = r.metrics
+                result[name] = {
+                    k: m[k] for k in ("trades", "net_profit", "win_rate", "profit_factor", "max_drawdown_pct")
+                }
+                result[name]["refused"] = r.refused
+            rows.append(result)
+            print(json.dumps(result, default=str), flush=True)
+    print("COMPARE_DONE", len(rows))
 
 
 def cmd_diagnose(args) -> None:
@@ -127,6 +162,13 @@ def main() -> None:
     b.add_argument("--slippage", type=float, default=0.0005)
     b.add_argument("--train-share", type=float, default=0.6)
     b.set_defaults(fn=cmd_backtest)
+    c = sub.add_parser("compare", help="all strategies, in-sample vs out-of-sample")
+    c.add_argument("--symbols", nargs="*")
+    c.add_argument("--capital", type=float, default=100.0)
+    c.add_argument("--fee", type=float, default=0.001)
+    c.add_argument("--slippage", type=float, default=0.0005)
+    c.add_argument("--train-share", type=float, default=0.6)
+    c.set_defaults(fn=cmd_compare)
     g = sub.add_parser("diagnose", help="pass rate of every entry condition")
     g.add_argument("symbol")
     g.set_defaults(fn=cmd_diagnose)

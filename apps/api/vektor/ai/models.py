@@ -10,9 +10,7 @@ from vektor.core.db import Base, CreatedMixin, IdMixin
 
 class AiUsageLog(IdMixin, CreatedMixin, Base):
     __tablename__ = "ai_usage_logs"
-    owner_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
-    )
+    owner_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"))
     provider: Mapped[str] = mapped_column(String(30), nullable=False)
     model: Mapped[str] = mapped_column(String(80), nullable=False)
     task: Mapped[str] = mapped_column(String(60), nullable=False)

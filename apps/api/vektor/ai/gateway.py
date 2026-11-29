@@ -43,9 +43,7 @@ def build_provider(name: str, settings: Settings) -> Provider | None:
     if name == "gemini" and settings.gemini_api_key:
         from vektor.ai.providers.gemini_provider import GeminiProvider
 
-        return GeminiProvider(
-            settings.gemini_api_key, settings.gemini_model_smart, settings.gemini_model_fast
-        )
+        return GeminiProvider(settings.gemini_api_key, settings.gemini_model_smart, settings.gemini_model_fast)
     return None
 
 
@@ -57,9 +55,7 @@ def _month_start():
 def month_spent_micros(db: Session) -> int:
     return int(
         db.scalar(
-            select(func.coalesce(func.sum(AiUsageLog.cost_micros), 0)).where(
-                AiUsageLog.created_at >= _month_start()
-            )
+            select(func.coalesce(func.sum(AiUsageLog.cost_micros), 0)).where(AiUsageLog.created_at >= _month_start())
         )
         or 0
     )
@@ -82,9 +78,7 @@ def user_requests_today(db: Session, owner_id: uuid.UUID) -> int:
 def status(db: Session, owner_id: uuid.UUID | None) -> dict:
     settings = get_settings()
     primary = build_provider(settings.ai_provider, settings)
-    fallback = (
-        build_provider(settings.ai_fallback_provider, settings) if settings.ai_fallback_provider else None
-    )
+    fallback = build_provider(settings.ai_fallback_provider, settings) if settings.ai_fallback_provider else None
     return {
         "configured": primary is not None,
         "provider": settings.ai_provider,
@@ -151,9 +145,7 @@ def complete_json[T: BaseModel](
     last_error = "ai_failed"
     for provider in providers:
         model = provider.models()[tier]
-        key = hashlib.sha256(
-            "\x1f".join([task, provider.name, model, system, user, schema_text]).encode()
-        ).hexdigest()
+        key = hashlib.sha256("\x1f".join([task, provider.name, model, system, user, schema_text]).encode()).hexdigest()
         if cache_days:
             cached = db.get(AiCache, key)
             if cached and cached.expires_at > utcnow():

@@ -25,14 +25,8 @@ class Authenticated:
     session: AuthSession
 
 
-def audit(
-    db: Session, user_id: uuid.UUID | None, action: str, ip: str | None = None, target: str | None = None
-):
-    db.add(
-        AuditEntry(
-            user_id=user_id, action=action, target=target, ip_hash=security.hash_ip(ip) if ip else None
-        )
-    )
+def audit(db: Session, user_id: uuid.UUID | None, action: str, ip: str | None = None, target: str | None = None):
+    db.add(AuditEntry(user_id=user_id, action=action, target=target, ip_hash=security.hash_ip(ip) if ip else None))
 
 
 def register(db: Session, data: RegisterIn) -> User:

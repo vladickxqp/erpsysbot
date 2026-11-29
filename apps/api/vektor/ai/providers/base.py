@@ -5,9 +5,7 @@ from typing import Literal, Protocol
 
 from pydantic import BaseModel
 
-ErrorKind = Literal[
-    "auth", "rate_limit", "overloaded", "timeout", "bad_request", "refusal", "truncated", "other"
-]
+ErrorKind = Literal["auth", "rate_limit", "overloaded", "timeout", "bad_request", "refusal", "truncated", "other"]
 # Worth trying again (later, or with the fallback provider).
 TRANSIENT: set[str] = {"rate_limit", "overloaded", "timeout", "other"}
 

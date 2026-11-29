@@ -31,9 +31,7 @@ ROLE_TEXT = {
     Role.EXAM_COACH: "You create practice tasks that match the given topic and exam format and grade fairly.",
     Role.CRITIC: "You check reasoning for logical errors, missing steps and unsupported claims.",
     Role.ENGINEER: "You help with programming and technical projects; prefer working, minimal solutions.",
-    Role.MENTOR: (
-        "You help plan long-term learning from the learner's real results; if data is insufficient, say so."
-    ),
+    Role.MENTOR: ("You help plan long-term learning from the learner's real results; if data is insufficient, say so."),
 }
 
 

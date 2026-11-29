@@ -42,9 +42,7 @@ def strict_schema(schema: type[BaseModel]) -> dict:
 class GeminiProvider:
     name = "gemini"
 
-    def __init__(
-        self, api_key: str, smart: str, fast: str, client: httpx.Client | None = None, pause: float = 2.0
-    ):
+    def __init__(self, api_key: str, smart: str, fast: str, client: httpx.Client | None = None, pause: float = 2.0):
         self._key = api_key
         self._models = {"smart": smart, "fast": fast}
         self._client = client or httpx.Client()
@@ -55,9 +53,7 @@ class GeminiProvider:
 
     def _post(self, body: dict, timeout: float) -> httpx.Response:
         try:
-            return self._client.post(
-                URL, json=body, headers={"Authorization": f"Bearer {self._key}"}, timeout=timeout
-            )
+            return self._client.post(URL, json=body, headers={"Authorization": f"Bearer {self._key}"}, timeout=timeout)
         except httpx.TimeoutException as exc:
             raise ProviderError("timeout", str(exc)) from exc
         except httpx.HTTPError as exc:

@@ -23,9 +23,7 @@ def synthetic(days=120, drift=0.00012, vol=0.004, seed=7):
     high = np.maximum(open_, close) + wiggle
     low = np.minimum(open_, close) - wiggle
     volume = rng.gamma(2.0, 50.0, n) * (1 + (rng.random(n) < 0.1) * 2)
-    return pd.DataFrame(
-        {"open": open_, "high": high, "low": low, "close": close, "volume": volume}, index=idx
-    )
+    return pd.DataFrame({"open": open_, "high": high, "low": low, "close": close, "volume": volume}, index=idx)
 
 
 @pytest.fixture(scope="module")

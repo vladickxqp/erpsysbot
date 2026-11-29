@@ -27,9 +27,7 @@ def schedule_market_sync() -> None:
 
     with new_session() as db:
         busy = db.scalar(
-            select(Job.id)
-            .where(Job.kind == "marketdata.sync", Job.status.in_(("queued", "running")))
-            .limit(1)
+            select(Job.id).where(Job.kind == "marketdata.sync", Job.status.in_(("queued", "running"))).limit(1)
         )
         if busy is None:
             queue.enqueue(db, "marketdata.sync", {}, max_attempts=1)

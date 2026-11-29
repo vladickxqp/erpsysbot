@@ -16,7 +16,7 @@ import pandas as pd
 
 from vektor.modules.analysis.indicators import add_all
 from vektor.modules.risk.manager import AccountState, Instrument, Market, Proposal, RiskSettings, approve
-from vektor.modules.strategy.trend_momentum import Params, evaluate
+from vektor.modules.strategy import registry
 
 H1 = pd.Timedelta(hours=1)
 H4 = pd.Timedelta(hours=4)
@@ -69,9 +69,7 @@ def validate(m15: pd.DataFrame) -> list[str]:
         problems.append("unsorted")
     if m15.index.has_duplicates:
         problems.append("duplicates")
-    if (
-        (m15["high"] < m15[["open", "close"]].max(axis=1)) | (m15["low"] > m15[["open", "close"]].min(axis=1))
-    ).any():
+    if ((m15["high"] < m15[["open", "close"]].max(axis=1)) | (m15["low"] > m15[["open", "close"]].min(axis=1))).any():
         problems.append("ohlc_inconsistent")
     if (m15[["open", "high", "low", "close"]] <= 0).any().any():
         problems.append("non_positive_price")
@@ -105,34 +103,56 @@ def metrics(result: Result) -> dict:
         "avg_loss": float(losses.mean()) if len(losses) else None,
         "max_drawdown_pct": float(dd * 100),
         "sharpe": float(rets.mean() / rets.std() * year) if len(rets) > 1 and rets.std() > 0 else None,
-        "sortino": float(rets.mean() / downside.std() * year)
-        if len(downside) > 1 and downside.std() > 0
-        else None,
+        "sortino": float(rets.mean() / downside.std() * year) if len(downside) > 1 and downside.std() > 0 else None,
         "exposure_pct": float(in_market / max(len(eq), 1) * 100),
     }
 
 
+@dataclass
+class Prepared:
+    """Indicator frames computed once and reused across runs (walk-forward, strategy comparison)."""
+
+    m15: pd.DataFrame
+    f15: pd.DataFrame
+    h1: pd.DataFrame
+    h4: pd.DataFrame
+    quote_vol_24h: pd.Series
+
+
+def prepare(m15: pd.DataFrame) -> Prepared:
+    problems = validate(m15)
+    if {"unsorted", "duplicates", "ohlc_inconsistent", "non_positive_price"} & set(problems):
+        raise ValueError(f"bad market data: {problems}")
+    return Prepared(
+        m15=m15,
+        f15=add_all(m15),
+        h1=add_all(resample(m15, "1h")),
+        h4=add_all(resample(m15, "4h")),
+        quote_vol_24h=(m15["volume"] * m15["close"]).rolling(96).sum(),
+    )
+
+
 def run(
-    m15: pd.DataFrame,
-    params: Params = Params(),
+    m15: pd.DataFrame | Prepared,
+    params=None,
     risk: RiskSettings = RiskSettings(),
     instrument: Instrument | None = None,
     initial: float = 100.0,
     spread: float = 0.0002,
     start: pd.Timestamp | None = None,
     end: pd.Timestamp | None = None,
+    strategy: str = "trend_momentum",
 ) -> Result:
     """m15: UTC DatetimeIndex (candle open time), columns open/high/low/close/volume (base volume)."""
-    problems = validate(m15)
-    if {"unsorted", "duplicates", "ohlc_inconsistent", "non_positive_price"} & set(problems):
-        raise ValueError(f"bad market data: {problems}")
+    module = registry.get(strategy)
+    params = params if params is not None else module.Params()
+    prep = m15 if isinstance(m15, Prepared) else prepare(m15)
+    m15, f15, h1, h4, quote_vol_24h = prep.m15, prep.f15, prep.h1, prep.h4, prep.quote_vol_24h
     instrument = instrument or Instrument("X", D("0.00001"), D("0.00001"), D("5"), D("0.01"))
     risk = RiskSettings(
         **{**asdict(risk), "fee_rate": D(str(params.fee_rate)), "slippage_rate": D(str(params.slippage_rate))}
     )
-    h1, h4 = add_all(resample(m15, "1h")), add_all(resample(m15, "4h"))
-    f15 = add_all(m15)
-    quote_vol_24h = (m15["volume"] * m15["close"]).rolling(96).sum()
+    max_hold = pd.Timedelta(hours=getattr(params, "max_hold_hours", 0) or 0)
 
     cash, qty, pos = initial, 0.0, None
     peak, day, day_start = initial, None, initial
@@ -154,7 +174,7 @@ def run(
                     continue
                 exit_price, reason = None, None
                 if pos.get("exit_next"):
-                    exit_price, reason = bar["open"] * (1 - slip), "trend_exit"
+                    exit_price, reason = bar["open"] * (1 - slip), pos["exit_next"]
                 elif bar["low"] <= pos["stop"]:
                     exit_price, reason = min(pos["stop"], bar["open"]) * (1 - slip), "stop_loss"
                 elif bar["high"] >= pos["take"]:
@@ -190,17 +210,21 @@ def run(
             day, day_start = close_time.date(), equity
         res.equity.append((str(close_time), equity))
 
-        # 2) trend exit at the hour close: 4h trend broken -> sell at the next open
+        # 2) strategy invalidation or time limit at the hour close -> sell at the next open
         h4_closed = h4.iloc[: h4.index.searchsorted(close_time - H4, side="right")]
-        if pos is not None and len(h4_closed) and h4_closed["close"].iloc[-1] < h4_closed["ema200"].iloc[-1]:
-            pos["exit_next"] = True
+        if pos is not None:
+            reason = module.exit_signal(h4_closed, h1.iloc[: i + 1], params)
+            if reason is None and max_hold and close_time - pos["time"] >= max_hold:
+                reason = "time_exit"
+            if reason:
+                pos["exit_next"] = reason
             continue
         if pos is not None:
             continue
 
         # 3) look for an entry with closed candles only
         m15_closed = f15.iloc[: f15.index.searchsorted(close_time - M15, side="right")]
-        decision = evaluate(h4_closed, h1.iloc[: i + 1], m15_closed, params)
+        decision = module.evaluate(h4_closed, h1.iloc[: i + 1], m15_closed, params)
         if decision.action != "enter_long":
             continue
         res.signals += 1
@@ -224,9 +248,7 @@ def run(
             quote_volume_24h=D(str(float(qv.iloc[-1]) if len(qv) and not np.isnan(qv.iloc[-1]) else 0)),
             abnormal_volatility=False,
         )
-        prop = Proposal(
-            "X", D(str(decision.entry)), D(str(decision.stop)), D(str(decision.take)), str(close_time)
-        )
+        prop = Proposal("X", D(str(decision.entry)), D(str(decision.stop)), D(str(decision.take)), str(close_time))
         verdict = approve(prop, risk, acc, instrument, mkt, close_time.to_pydatetime())
         if not verdict.approved:
             for r in verdict.reasons:
@@ -272,21 +294,21 @@ def run(
     return res
 
 
-def walk_forward(
-    m15: pd.DataFrame, grid: list[Params], train: timedelta, test: timedelta, min_trades: int = 5, **kw
-) -> dict:
+def walk_forward(m15: pd.DataFrame, grid: list, train: timedelta, test: timedelta, min_trades: int = 5, **kw) -> dict:
     """Pick parameters on each training window (by profit factor); judge them only on the next test window."""
+    prep = m15 if isinstance(m15, Prepared) else prepare(m15)
+    m15 = prep.m15
     windows, start = [], m15.index[0] + pd.Timedelta(days=60)  # warm-up for EMA 200 on 4h
     oos_trades: list[Trade] = []
     while start + train + test <= m15.index[-1]:
         best, best_pf = None, -1.0
         for p in grid:
-            r = run(m15, p, start=start, end=start + train, **kw)
+            r = run(prep, p, start=start, end=start + train, **kw)
             pf = r.metrics["profit_factor"] or 0.0
             if r.metrics["trades"] >= min_trades and pf > best_pf:
                 best, best_pf = p, pf
         if best is not None:
-            r = run(m15, best, start=start + train, end=start + train + test, **kw)
+            r = run(prep, best, start=start + train, end=start + train + test, **kw)
             oos_trades += r.trades
             windows.append(
                 {

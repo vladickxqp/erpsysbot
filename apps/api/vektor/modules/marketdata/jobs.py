@@ -27,8 +27,6 @@ def sync_job(db: Session, job: Job) -> None:
     now = datetime.now(UTC)
     for symbol in symbols:
         for tf in timeframes:
-            added = service.sync_candles(
-                db, ex, symbol, tf, since=now - timedelta(days=HISTORY_DAYS[tf]), now=now
-            )
+            added = service.sync_candles(db, ex, symbol, tf, since=now - timedelta(days=HISTORY_DAYS[tf]), now=now)
             db.commit()
             log.info("synced %s %s: +%s", symbol, tf, added)

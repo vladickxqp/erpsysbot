@@ -69,9 +69,7 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id", name=op.f("pk_ai_usage_logs")),
     )
     op.create_index("ix_ai_usage_logs_created", "ai_usage_logs", ["created_at"], unique=False)
-    op.create_index(
-        "ix_ai_usage_logs_owner_created", "ai_usage_logs", ["owner_id", "created_at"], unique=False
-    )
+    op.create_index("ix_ai_usage_logs_owner_created", "ai_usage_logs", ["owner_id", "created_at"], unique=False)
     op.create_table(
         "audit_log",
         sa.Column("user_id", sa.UUID(), nullable=True),
@@ -102,9 +100,7 @@ def upgrade() -> None:
         sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
         sa.CheckConstraint("status in ('queued','running','done','failed')", name=op.f("ck_jobs_status")),
-        sa.ForeignKeyConstraint(
-            ["owner_id"], ["users.id"], name=op.f("fk_jobs_owner_id_users"), ondelete="CASCADE"
-        ),
+        sa.ForeignKeyConstraint(["owner_id"], ["users.id"], name=op.f("fk_jobs_owner_id_users"), ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_jobs")),
     )
     op.create_index(op.f("ix_jobs_owner_id"), "jobs", ["owner_id"], unique=False)
@@ -119,9 +115,7 @@ def upgrade() -> None:
         sa.Column("user_agent", sa.String(length=300), nullable=True),
         sa.Column("id", sa.UUID(), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
-        sa.ForeignKeyConstraint(
-            ["user_id"], ["users.id"], name=op.f("fk_sessions_user_id_users"), ondelete="CASCADE"
-        ),
+        sa.ForeignKeyConstraint(["user_id"], ["users.id"], name=op.f("fk_sessions_user_id_users"), ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_sessions")),
         sa.UniqueConstraint("token_hash", name=op.f("uq_sessions_token_hash")),
     )
@@ -151,9 +145,7 @@ def upgrade() -> None:
         sa.Column("goal_text", sa.String(length=500), nullable=True),
         sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
-        sa.CheckConstraint(
-            "interface_locale in ('en','de','ru')", name=op.f("ck_user_profiles_interface_locale")
-        ),
+        sa.CheckConstraint("interface_locale in ('en','de','ru')", name=op.f("ck_user_profiles_interface_locale")),
         sa.ForeignKeyConstraint(
             ["user_id"], ["users.id"], name=op.f("fk_user_profiles_user_id_users"), ondelete="CASCADE"
         ),

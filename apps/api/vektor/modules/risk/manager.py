@@ -110,9 +110,7 @@ def lock_state(s: RiskSettings, a: AccountState, now: datetime) -> str | None:
     return None
 
 
-def approve(
-    p: Proposal, s: RiskSettings, a: AccountState, inst: Instrument, m: Market, now: datetime
-) -> RiskDecision:
+def approve(p: Proposal, s: RiskSettings, a: AccountState, inst: Instrument, m: Market, now: datetime) -> RiskDecision:
     reasons: list[str] = []
     lock = lock_state(s, a, now)
     if lock:

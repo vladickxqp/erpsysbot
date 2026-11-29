@@ -58,9 +58,7 @@ def test_login_is_rate_limited(client):
     register(client)
     client.cookies.clear()
     codes = [
-        client.post(
-            "/api/auth/login", json={"email": "eva@example.org", "password": "nope nope nope"}
-        ).status_code
+        client.post("/api/auth/login", json={"email": "eva@example.org", "password": "nope nope nope"}).status_code
         for _ in range(11)
     ]
     assert codes[:10] == [401] * 10 and codes[10] == 429
@@ -96,9 +94,7 @@ def test_password_change_signs_out_other_devices(client):
     )
     assert len(client.get("/api/me/sessions").json()) == 2
 
-    r = client.post(
-        "/api/me/password", json={"current_password": "wrong", "new_password": "a new long password"}
-    )
+    r = client.post("/api/me/password", json={"current_password": "wrong", "new_password": "a new long password"})
     assert r.status_code == 401
     r = client.post(
         "/api/me/password",

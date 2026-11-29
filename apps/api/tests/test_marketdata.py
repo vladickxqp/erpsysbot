@@ -104,9 +104,7 @@ def test_sync_pages_skips_junk_and_resumes_without_duplicates():
     with new_session() as db:
         added = service.sync_candles(db, ex, "BTC/USDT", "15m", since=T0, now=now)
         db.commit()
-        assert (
-            added == 2400
-        )  # all closed candles; the junk row is dropped, the running candles are not stored
+        assert added == 2400  # all closed candles; the junk row is dropped, the running candles are not stored
     with new_session() as db:
         df = service.candles_frame(db, "bybit", "BTC/USDT", "15m")
         assert len(df) == added

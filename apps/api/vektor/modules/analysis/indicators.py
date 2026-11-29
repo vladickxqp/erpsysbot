@@ -86,17 +86,19 @@ def swing_levels(high: pd.Series, low: pd.Series, window: int = 5, count: int = 
     h, lo = high.astype(float).to_numpy(), low.astype(float).to_numpy()
     res, sup = [], []
     for i in range(window, len(h) - window):
-        around_h, around_l = h[i - window : i + window + 1], lo[i - window : i + window + 1]
-        # a swing must be the single extreme of its neighbourhood (flat stretches are not levels)
-        if h[i] == around_h.max() and (around_h == h[i]).sum() == 1:
+        before_h, after_h = h[i - window : i], h[i + 1 : i + window + 1]
+        before_l, after_l = lo[i - window : i], lo[i + 1 : i + window + 1]
+        # pivot: strictly beyond the bars before it and not exceeded by the bars after it
+        # (the first bar of an equal-high plateau counts; a flat stretch does not)
+        if h[i] > before_h.max() and h[i] >= after_h.max():
             res.append(float(h[i]))
-        if lo[i] == around_l.min() and (around_l == lo[i]).sum() == 1:
+        if lo[i] < before_l.min() and lo[i] <= after_l.min():
             sup.append(float(lo[i]))
     return {"resistance": res[-count:][::-1], "support": sup[-count:][::-1]}
 
 
 def add_all(df: pd.DataFrame) -> pd.DataFrame:
-    """Columns: open, high, low, close, volume -> adds ema20/50/200, rsi14, macd, atr14, vol_ratio."""
+    """Columns open, high, low, close, volume -> all indicators used by strategies (see indicators_extra)."""
     out = df.copy()
     out["ema20"] = ema(out["close"], 20)
     out["ema50"] = ema(out["close"], 50)
@@ -106,4 +108,6 @@ def add_all(df: pd.DataFrame) -> pd.DataFrame:
     out["macd"], out["macd_signal"], out["macd_hist"] = m["macd"], m["signal"], m["hist"]
     out["atr14"] = atr(out["high"], out["low"], out["close"], 14)
     out["vol_ratio"] = volume_ratio(out["volume"], 20)
-    return out
+    from vektor.modules.analysis.indicators_extra import add_extra  # avoids a circular import
+
+    return add_extra(out)

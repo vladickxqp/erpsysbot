@@ -121,9 +121,7 @@ def sessions(auth: Authenticated = Depends(current), db: Session = Depends(get_d
 
 
 @router.delete("/me/sessions/{session_id}", status_code=204)
-def revoke_session(
-    session_id: uuid.UUID, auth: Authenticated = Depends(current), db: Session = Depends(get_db)
-):
+def revoke_session(session_id: uuid.UUID, auth: Authenticated = Depends(current), db: Session = Depends(get_db)):
     service.revoke_session(db, auth.user.id, session_id)
     return Response(status_code=204)
 

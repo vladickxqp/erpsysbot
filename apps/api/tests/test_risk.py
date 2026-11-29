@@ -18,9 +18,7 @@ from vektor.modules.risk.manager import (
 
 NOW = datetime(2026, 11, 29, 12, 0, tzinfo=UTC)
 S = RiskSettings()
-BTC = Instrument(
-    "BTC/EUR", qty_step=D("0.00001"), min_qty=D("0.00001"), min_notional=D("5"), price_tick=D("0.1")
-)
+BTC = Instrument("BTC/EUR", qty_step=D("0.00001"), min_qty=D("0.00001"), min_notional=D("5"), price_tick=D("0.1"))
 
 
 def account(**kw):
@@ -29,9 +27,7 @@ def account(**kw):
 
 
 def market(**kw):
-    base = dict(
-        bid=D("60000"), ask=D("60010"), data_time=NOW - timedelta(minutes=5), quote_volume_24h=D("50000000")
-    )
+    base = dict(bid=D("60000"), ask=D("60010"), data_time=NOW - timedelta(minutes=5), quote_volume_24h=D("50000000"))
     return Market(**{**base, **kw})
 
 

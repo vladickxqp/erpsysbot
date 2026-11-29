@@ -121,9 +121,7 @@ def test_auth_error_does_not_fall_back(db, settings, monkeypatch):
 
 def test_budget_and_daily_limit(db, settings, monkeypatch, client):
     user_id = uuid.UUID(register(client).json()["id"])
-    gateway.set_provider_override(
-        "anthropic", FakeProvider(replies=[json.dumps({"title": "x", "points": []})] * 5)
-    )
+    gateway.set_provider_override("anthropic", FakeProvider(replies=[json.dumps({"title": "x", "points": []})] * 5))
     monkeypatch.setattr(settings, "ai_user_daily_requests", 2)
     ask(db, owner_id=user_id)
     ask(db, owner_id=user_id)
@@ -171,9 +169,7 @@ def test_gemini_adapter_request_and_errors():
         return httpx.Response(
             200,
             json={
-                "choices": [
-                    {"finish_reason": "stop", "message": {"content": '{"title": "g", "points": []}'}}
-                ],
+                "choices": [{"finish_reason": "stop", "message": {"content": '{"title": "g", "points": []}'}}],
                 "usage": {"prompt_tokens": 12, "completion_tokens": 5},
             },
         )
@@ -185,9 +181,7 @@ def test_gemini_adapter_request_and_errors():
         client=httpx.Client(transport=httpx.MockTransport(handler)),
         pause=0,
     )
-    out = provider.generate(
-        model="gemini-smart", system="s", user="u", schema=Answer, max_tokens=100, timeout=5
-    )
+    out = provider.generate(model="gemini-smart", system="s", user="u", schema=Answer, max_tokens=100, timeout=5)
     assert (out.text, out.input_tokens, out.output_tokens) == ('{"title": "g", "points": []}', 12, 5)
     assert seen[1]["response_format"]["json_schema"]["strict"] is True
     assert strict_schema(Answer)["additionalProperties"] is False
@@ -196,9 +190,7 @@ def test_gemini_adapter_request_and_errors():
         "key",
         "a",
         "b",
-        client=httpx.Client(
-            transport=httpx.MockTransport(lambda r: httpx.Response(400, text="API key not valid"))
-        ),
+        client=httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(400, text="API key not valid"))),
         pause=0,
     )
     with pytest.raises(ProviderError) as err:

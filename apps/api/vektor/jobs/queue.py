@@ -38,9 +38,7 @@ class Later(Exception):
         self.seconds = seconds
 
 
-def enqueue(
-    db: Session, kind: str, payload: dict, owner_id: uuid.UUID | None = None, max_attempts: int = 3
-) -> Job:
+def enqueue(db: Session, kind: str, payload: dict, owner_id: uuid.UUID | None = None, max_attempts: int = 3) -> Job:
     if kind not in HANDLERS:
         raise ValueError(f"no handler for job kind {kind!r}")
     job = Job(kind=kind, payload=payload, owner_id=owner_id, max_attempts=max_attempts)

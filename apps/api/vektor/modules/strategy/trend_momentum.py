@@ -4,9 +4,20 @@ The strategy is a pure function of closed candles. It never sizes positions and 
 it proposes an entry with a stop and a target and explains every condition. The Risk Manager decides.
 """
 
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass
 
 import pandas as pd
+
+from vektor.modules.strategy.base import Check, Decision, StrategySpec
+
+SPEC = StrategySpec(
+    id="trend_momentum",
+    version="1.1.0",
+    name="Momentum (trend)",
+    timeframes=("4h", "1h", "15m"),
+    regimes=("strong_uptrend", "weak_uptrend"),
+    description="4h uptrend; 1h EMA20>EMA50, MACD histogram positive and rising, RSI 50-70, volume; 15m confirmation.",
+)
 
 
 @dataclass(frozen=True)
@@ -21,32 +32,12 @@ class Params:
     max_cost_share: float = 0.25  # round-trip costs may be at most this share of the planned risk
     fee_rate: float = 0.001  # per side, taker
     slippage_rate: float = 0.0005  # per side
+    max_hold_hours: int = 0
 
     @classmethod
     def from_dict(cls, data: dict) -> "Params":
         known = {k: float(v) for k, v in data.items() if k in cls.__dataclass_fields__}
         return cls(**known)
-
-
-@dataclass
-class Check:
-    name: str
-    ok: bool
-    value: float | None
-    need: str
-
-
-@dataclass
-class Decision:
-    action: str  # enter_long | none
-    checks: list[Check] = field(default_factory=list)
-    entry: float | None = None  # reference price: last close of the signal timeframe
-    stop: float | None = None
-    take: float | None = None
-    rr_after_costs: float | None = None
-
-    def to_dict(self) -> dict:
-        return asdict(self)
 
 
 def _last(df: pd.DataFrame | None):
@@ -61,13 +52,7 @@ def evaluate(h4: pd.DataFrame, h1: pd.DataFrame, m15: pd.DataFrame | None, p: Pa
     def add(name, ok, value, need):
         checks.append(Check(name, bool(ok), None if value is None or pd.isna(value) else float(value), need))
 
-    if (
-        t is None
-        or s is None
-        or pd.isna(t.get("ema200"))
-        or pd.isna(s.get("ema50"))
-        or pd.isna(s.get("atr14"))
-    ):
+    if t is None or s is None or pd.isna(t.get("ema200")) or pd.isna(s.get("ema50")) or pd.isna(s.get("atr14")):
         add("data", False, None, "enough history for EMA 200 (4h) and EMA 50 (1h)")
         return Decision("none", checks)
 
@@ -80,9 +65,7 @@ def evaluate(h4: pd.DataFrame, h1: pd.DataFrame, m15: pd.DataFrame | None, p: Pa
     add("1h RSI in range", p.rsi_min <= s["rsi14"] <= p.rsi_max, s["rsi14"], f"{p.rsi_min:g}..{p.rsi_max:g}")
     add("1h volume", s["vol_ratio"] >= p.volume_min_ratio, s["vol_ratio"], f">= {p.volume_min_ratio:g}x")
     atr_pct = s["atr14"] / s["close"]
-    add(
-        "1h ATR%", p.atr_pct_min <= atr_pct <= p.atr_pct_max, atr_pct, f"{p.atr_pct_min:g}..{p.atr_pct_max:g}"
-    )
+    add("1h ATR%", p.atr_pct_min <= atr_pct <= p.atr_pct_max, atr_pct, f"{p.atr_pct_min:g}..{p.atr_pct_max:g}")
     if c is not None and not pd.isna(c.get("ema20")):
         add("15m close > EMA20", c["close"] > c["ema20"], c["close"] - c["ema20"], "> 0")
     else:
@@ -102,3 +85,10 @@ def evaluate(h4: pd.DataFrame, h1: pd.DataFrame, m15: pd.DataFrame | None, p: Pa
     if all(ch.ok for ch in checks):
         return Decision("enter_long", checks, entry, stop, take, rr)
     return Decision("none", checks, entry, stop, take, rr)
+
+
+def exit_signal(h4: pd.DataFrame, h1: pd.DataFrame, p: Params = Params()) -> str | None:
+    t = _last(h4)
+    if t is not None and not pd.isna(t.get("ema200")) and t["close"] < t["ema200"]:
+        return "trend_broken"
+    return None
