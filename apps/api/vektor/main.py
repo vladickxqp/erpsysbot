@@ -11,6 +11,8 @@ from vektor.registry import load_modules
 
 def create_app() -> FastAPI:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    # httpx logs full request URLs at INFO; Telegram URLs contain the bot token -> never log them
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     load_modules()
     from vektor.ai.router import router as ai_router
     from vektor.modules.bot.router import router as bot_router

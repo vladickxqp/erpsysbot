@@ -61,7 +61,6 @@ def upgrade() -> None:
     )
 
 
-
 def downgrade() -> None:
 
     op.drop_table("telegram_links")
@@ -69,4 +68,3 @@ def downgrade() -> None:
     op.drop_index("ix_notifications_owner_created", table_name="notifications")
     op.drop_table("notifications")
     op.drop_table("telegram_state")
-

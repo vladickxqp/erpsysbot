@@ -48,6 +48,7 @@ def call(method: str, **params) -> dict:
     r = http().post(API.format(token=token(), method=method), json=params)
     data = r.json()
     if not data.get("ok"):
+        # the description never contains the token; the URL (which does) is not included
         raise RuntimeError(f"telegram {method}: {data.get('description', r.status_code)}")
     return data["result"]
 
@@ -171,7 +172,14 @@ def poll_once(db: Session) -> int:
         return 0
     state = db.get(TelegramState, 1) or TelegramState(id=1, update_offset=0)
     db.add(state)
-    updates = call("getUpdates", offset=state.update_offset, timeout=0, allowed_updates=["message"])
+    try:
+        updates = call("getUpdates", offset=state.update_offset, timeout=0, allowed_updates=["message"])
+    except RuntimeError as exc:
+        if "webhook" not in str(exc).lower():
+            raise
+        # a webhook left by an earlier program blocks polling; VEKTOR uses polling only
+        call("deleteWebhook", drop_pending_updates=False)
+        updates = call("getUpdates", offset=state.update_offset, timeout=0, allowed_updates=["message"])
     for u in updates:
         state.update_offset = u["update_id"] + 1
         try:

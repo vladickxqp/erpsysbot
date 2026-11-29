@@ -110,3 +110,21 @@ def test_daily_report(client, tg):
     while queue.run_one():
         pass
     assert any("Daily report" in text for _, text in tg.sent)
+
+
+def test_webhook_left_by_another_program_is_removed(tg):
+    state = {"webhook": True}
+    real = tg.__call__
+
+    def call(method, **params):
+        if method == "getUpdates" and state["webhook"]:
+            raise RuntimeError("telegram getUpdates: Conflict: can't use getUpdates method while webhook is active")
+        if method == "deleteWebhook":
+            state["webhook"] = False
+            return True
+        return real(method, **params)
+
+    service.call = call
+    with new_session() as db:
+        assert service.poll_once(db) == 0
+    assert state["webhook"] is False
