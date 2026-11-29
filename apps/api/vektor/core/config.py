@@ -42,6 +42,8 @@ class Settings(BaseSettings):
     ai_timeout_seconds: float = 90.0
 
     telegram_bot_token: str = ""
+    # 64 hex characters; encrypts stored exchange API keys. Losing it means keys must be entered again.
+    credentials_key: str = ""
     daily_report_hour_utc: int = 20
     exchange: str = "bybit"
     market_symbols: str = "BTC/USDT,ETH/USDT,SOL/USDT,BNB/USDT,XRP/USDT"

@@ -369,5 +369,35 @@
     "notConfigured": "nicht eingerichtet",
     "audit": "Protokoll",
     "exchange": "Börse"
+  },
+  "exchangeKey": {
+    "title": "Börsenschlüssel (Bybit)",
+    "connected": "Verbunden",
+    "problem": "Prüfung fehlgeschlagen",
+    "checked": "geprüft {time}",
+    "noWithdraw": "ohne Auszahlungsrecht",
+    "readOnly": "nur lesen",
+    "canTrade": "Handel erlaubt",
+    "ipBound": "an IP gebunden",
+    "ipOpen": "nicht an IP gebunden",
+    "expires": "Schlüssel läuft ab am {time}",
+    "balance": "Guthaben (Spot)",
+    "empty": "Kein Guthaben.",
+    "liveClosed": "Live-Handel ist in dieser Version gesperrt. Der Schlüssel wird nur für Prüfung und Guthaben genutzt.",
+    "refresh": "Erneut prüfen",
+    "remove": "Schlüssel entfernen",
+    "ruleTrade": "Bei Bybit einen API-Schlüssel nur mit Lese- und Spot-Handelsrecht anlegen.",
+    "ruleWithdraw": "Schlüssel mit Auszahlungsrecht werden abgelehnt.",
+    "ruleStored": "Der Schlüssel wird verschlüsselt gespeichert und nie wieder angezeigt.",
+    "apiKey": "API-Key",
+    "apiSecret": "API-Secret",
+    "connect": "Prüfen und speichern",
+    "errors": {
+      "withdraw_not_allowed": "Dieser Schlüssel darf auszahlen und wurde nicht gespeichert. Bitte einen Schlüssel ohne Auszahlungsrecht anlegen.",
+      "exchange_key_invalid": "Bybit lehnt den Schlüssel ab (falsch, abgelaufen oder IP nicht freigegeben).",
+      "exchange_unreachable": "Bybit ist gerade nicht erreichbar.",
+      "exchange_check_failed": "Die Prüfung bei Bybit ist fehlgeschlagen.",
+      "credentials_not_configured": "Die verschlüsselte Ablage ist auf dem Server nicht eingerichtet."
+    }
   }
 }

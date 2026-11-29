@@ -4,6 +4,7 @@ import { Panel } from "@/components/ui/panel";
 import { apiGet } from "@/lib/api-server";
 import type { Me, SessionInfo } from "@/lib/api-types";
 import { DataControls, PasswordForm, ProfileForm, SessionList } from "./settings-forms";
+import { ExchangeKey, type ExchangeStatus } from "./exchange-key";
 import { TelegramLink, type TelegramStatus } from "./telegram-link";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -11,12 +12,14 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function SettingsPage() {
-  const [me, sessions, telegram] = await Promise.all([
+  const [me, sessions, telegram, exchange] = await Promise.all([
     apiGet<Me>("/api/me"),
     apiGet<SessionInfo[]>("/api/me/sessions"),
     apiGet<TelegramStatus>("/api/telegram"),
+    apiGet<ExchangeStatus>("/api/exchange/credentials"),
   ]);
   const tt = await getTranslations("telegram");
+  const tx = await getTranslations("exchangeKey");
   const t = await getTranslations("settings");
   if (!me.ok) throw new Error(me.code);
   return (
@@ -30,6 +33,9 @@ export default async function SettingsPage() {
       </Panel>
       <Panel title={tt("title")}>
         <TelegramLink initial={telegram.ok ? telegram.data : { configured: false, linked: false, username: null }} />
+      </Panel>
+      <Panel title={tx("title")}>
+        <ExchangeKey initial={exchange.ok ? exchange.data : { configured: false, connected: false }} />
       </Panel>
       <Panel title={t("sessions")}>
         <SessionList sessions={sessions.ok ? sessions.data : []} />

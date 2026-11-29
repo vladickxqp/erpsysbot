@@ -369,5 +369,35 @@
     "notConfigured": "not configured",
     "audit": "Audit log",
     "exchange": "Exchange"
+  },
+  "exchangeKey": {
+    "title": "Exchange key (Bybit)",
+    "connected": "Connected",
+    "problem": "Check failed",
+    "checked": "checked {time}",
+    "noWithdraw": "no withdrawal permission",
+    "readOnly": "read only",
+    "canTrade": "trading allowed",
+    "ipBound": "bound to IP",
+    "ipOpen": "not bound to an IP",
+    "expires": "Key expires on {time}",
+    "balance": "Balance (spot)",
+    "empty": "No balance.",
+    "liveClosed": "Live trading is closed in this release. The key is only used for the check and the balance.",
+    "refresh": "Check again",
+    "remove": "Remove key",
+    "ruleTrade": "Create a Bybit API key with read and spot trading permission only.",
+    "ruleWithdraw": "Keys with withdrawal permission are refused.",
+    "ruleStored": "The key is stored encrypted and never shown again.",
+    "apiKey": "API key",
+    "apiSecret": "API secret",
+    "connect": "Check and save",
+    "errors": {
+      "withdraw_not_allowed": "This key can withdraw and was not stored. Please create a key without withdrawal permission.",
+      "exchange_key_invalid": "Bybit refuses the key (wrong, expired or IP not allowed).",
+      "exchange_unreachable": "Bybit cannot be reached right now.",
+      "exchange_check_failed": "The check at Bybit failed.",
+      "credentials_not_configured": "Encrypted key storage is not set up on the server."
+    }
   }
 }
