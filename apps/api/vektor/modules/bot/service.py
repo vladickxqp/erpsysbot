@@ -1,8 +1,12 @@
-"""Bot control and the paper trading engine.
+"""Bot control and the trading engine.
 
-Every entry goes signal -> Risk Manager -> simulated fill. Paper trading uses live prices but never sends orders.
-The simulator buys at the ask plus slippage and pays the taker fee, sells at the bid minus slippage, and checks
-stops before targets inside each 15m candle.
+Every entry goes signal -> Risk Manager -> fill. Two modes:
+- paper: simulated fills at live prices (ask plus slippage, taker fee), stops checked before targets per 15m candle.
+- demo: the same decisions, but orders go to Bybit Demo Trading (play money). The stop-loss rests on the exchange
+  as a conditional order so a sleeping server cannot leave a position unprotected; targets, strategy and time exits
+  are market sells. Amounts and fees come from the exchange's fill reports. The bot's budget is its own ledger
+  (100 USDT), not the demo account's balance.
+Live trading is not available in this release.
 """
 
 import hashlib
@@ -35,6 +39,7 @@ from vektor.modules.signals.models import TradingSignal
 from vektor.modules.strategy import registry
 
 D = Decimal
+MODES = ("paper", "demo")
 M15 = timedelta(minutes=15)
 FEE = D("0.001")
 SLIP = D("0.0005")
@@ -71,6 +76,39 @@ def event(db: Session, owner_id: uuid.UUID, kind: str, message: str, **data) -> 
         from vektor.modules.notify.service import notify  # imported late: notify uses the bot for commands
 
         notify(db, owner_id, kind, message)
+
+
+def executor_for(db: Session, bot: Bot):
+    """None for paper; a Bybit Demo Trading executor for demo. Tests replace this function."""
+    if bot.mode != "demo":
+        return None
+    from vektor.modules.exchange import service as keys
+    from vektor.modules.exchange.models import ExchangeCredential
+    from vektor.modules.execution.bybit import BybitExecutor
+
+    row = db.get(ExchangeCredential, (bot.owner_id, "demo"))
+    if row is None:
+        raise AppError("demo_key_missing", 409)
+    return BybitExecutor(keys.private_client(row.exchange, "demo", *keys.unseal(row)))
+
+
+def set_mode(db: Session, bot: Bot, mode: str) -> Bot:
+    if mode not in MODES:
+        raise AppError("live_not_available" if mode == "live" else "invalid_mode", 403 if mode == "live" else 422)
+    if mode == bot.mode:
+        return bot
+    if open_positions(db, bot.owner_id):
+        raise AppError("close_positions_first", 409)
+    if mode == "demo":
+        from vektor.modules.exchange.models import ExchangeCredential
+
+        if db.get(ExchangeCredential, (bot.owner_id, "demo")) is None:
+            raise AppError("demo_key_missing", 409)
+    bot.mode = mode
+    if bot.status == "RUNNING":
+        bot.status, bot.status_reason = "STOPPED", f"mode changed to {mode}"
+    event(db, bot.owner_id, "status", f"mode -> {mode}", mode=mode)
+    return bot
 
 
 def get_or_create(db: Session, owner_id: uuid.UUID) -> tuple[Bot, PaperAccount]:
@@ -143,8 +181,10 @@ def update_settings(
 def set_status(db: Session, bot: Bot, action: str) -> Bot:
     """start | pause | stop | emergency_stop. Live mode cannot be started in this release."""
     if action == "start":
-        if bot.mode != "paper":
+        if bot.mode not in MODES:
             raise AppError("live_not_available", 403)
+        if bot.mode == "demo":
+            executor_for(db, bot)  # refuses to start without a demo key
         bot.status, bot.status_reason = "RUNNING", None
     elif action == "pause":
         bot.status, bot.status_reason = "PAUSED", "paused by user"
@@ -153,7 +193,14 @@ def set_status(db: Session, bot: Bot, action: str) -> Bot:
     elif action == "emergency_stop":
         bot.status, bot.status_reason = "STOPPED", "emergency stop"
         now = datetime.now(UTC)
+        ex = executor_for(db, bot) if bot.mode == "demo" else None
         for pos in db.scalars(select(Position).where(Position.owner_id == bot.owner_id, Position.status == "open")):
+            if ex is not None:
+                try:
+                    exit_on_exchange(db, pos, ex, "emergency_exit", now)
+                except Exception as exc:  # noqa: BLE001 - reported; the stop order stays on the exchange
+                    event(db, bot.owner_id, "error", f"emergency exit of {pos.symbol} failed: {type(exc).__name__}")
+                continue
             try:
                 q = live_quote(pos.symbol)
                 close_position(db, pos, D(str(q["bid"])) * (1 - SLIP), "emergency_exit", now)
@@ -187,10 +234,12 @@ def equity(db: Session, account: PaperAccount, prices: dict[str, Decimal]) -> De
     return total
 
 
-def close_position(db: Session, pos: Position, price: Decimal, reason: str, when: datetime) -> None:
+def close_position(
+    db: Session, pos: Position, price: Decimal, reason: str, when: datetime, fee: Decimal | None = None
+) -> None:
     account = db.scalar(select(PaperAccount).where(PaperAccount.owner_id == pos.owner_id))
     proceeds = pos.qty * price
-    fee = proceeds * FEE
+    fee = proceeds * FEE if fee is None else fee
     account.cash += proceeds - fee
     cost = pos.qty * pos.entry_price + pos.entry_fee
     pos.exit_price, pos.exit_fee, pos.exit_reason, pos.closed_at = price, fee, reason, when
@@ -212,8 +261,31 @@ def close_position(db: Session, pos: Position, price: Decimal, reason: str, when
     )
 
 
-def manage(db: Session, pos: Position, now: datetime) -> None:
-    """Walk the 15m candles since the last check: stop first, then target; then strategy and time exits."""
+def exit_on_exchange(db: Session, pos: Position, ex, reason: str, now: datetime) -> None:
+    """Cancel the resting stop, then sell at market. If the stop fired in the meantime, book that fill instead."""
+    if pos.stop_order_id:
+        ex.cancel_stop(pos.symbol, pos.stop_order_id)
+        fired = ex.stop_fill(pos.symbol, pos.stop_order_id)
+        if fired is not None:
+            pos.exit_order_id = fired.order_id
+            close_position(db, pos, fired.price, "stop_loss", now, fee=fired.fee)
+            return
+    fill = ex.sell(pos.symbol, pos.qty, f"{pos.client_order_id[:30]}-x")
+    pos.exit_order_id = fill.order_id
+    close_position(db, pos, fill.price, reason, now, fee=fill.fee)
+
+
+def manage(db: Session, pos: Position, now: datetime, ex=None) -> None:
+    """Walk the 15m candles since the last check: stop first, then target; then strategy and time exits.
+
+    In demo mode the exchange's stop order is checked first; a target or exit sends a market sell.
+    """
+    if ex is not None and pos.stop_order_id:
+        fired = ex.stop_fill(pos.symbol, pos.stop_order_id)
+        if fired is not None:
+            pos.exit_order_id = fired.order_id
+            close_position(db, pos, fired.price, "stop_loss", now, fee=fired.fee)
+            return
     bars = market.candles_frame(db, pos.exchange, pos.symbol, "15m", start=pos.checked_until)
     for ts, bar in bars.iterrows():
         end = (ts + M15).to_pydatetime()
@@ -223,10 +295,16 @@ def manage(db: Session, pos: Position, now: datetime) -> None:
         pos.mfe = max(pos.mfe or high, high)
         pos.mae = min(pos.mae or low, low)
         if low <= pos.stop:
-            close_position(db, pos, min(pos.stop, opn) * (1 - SLIP), "stop_loss", end)
+            if ex is not None:
+                exit_on_exchange(db, pos, ex, "stop_loss", now)
+            else:
+                close_position(db, pos, min(pos.stop, opn) * (1 - SLIP), "stop_loss", end)
             return
         if high >= pos.take:
-            close_position(db, pos, max(pos.take, opn), "take_profit", end)
+            if ex is not None:
+                exit_on_exchange(db, pos, ex, "take_profit", now)
+            else:
+                close_position(db, pos, max(pos.take, opn), "take_profit", end)
             return
         pos.checked_until = end
     module = registry.STRATEGIES.get(pos.strategy_id)
@@ -241,7 +319,9 @@ def manage(db: Session, pos: Position, now: datetime) -> None:
         reason = module.exit_signal(add_all(h4), add_all(h1), params)
     if reason is None and max_hold and now - pos.opened_at >= timedelta(hours=max_hold):
         reason = "time_exit"
-    if reason:
+    if reason and ex is not None:
+        exit_on_exchange(db, pos, ex, reason, now)
+    elif reason:
         last = market.candles_frame(db, pos.exchange, pos.symbol, "15m", limit=1)
         if len(last):
             close_position(db, pos, D(str(last["close"].iloc[-1])) * (1 - SLIP), reason, now)
@@ -256,8 +336,9 @@ def tick(db: Session, bot: Bot, quote: Quote = live_quote, now: datetime | None 
     now = now or datetime.now(UTC)
     _, account = get_or_create(db, bot.owner_id)
     settings = risk_settings(bot)
+    ex = executor_for(db, bot)
     for pos in open_positions(db, bot.owner_id):
-        manage(db, pos, now)
+        manage(db, pos, now, ex)
     db.flush()
 
     prices: dict[str, Decimal] = {}
@@ -341,21 +422,34 @@ def tick(db: Session, bot: Bot, quote: Quote = live_quote, now: datetime | None 
                 reasons=verdict.reasons,
             )
             continue
-        cost = verdict.qty * verdict.entry
-        fee = cost * FEE
-        account.cash -= cost + fee
+        qty, entry, fee, entry_order = verdict.qty, verdict.entry, verdict.qty * verdict.entry * FEE, None
+        if ex is not None:
+            try:
+                fill = ex.buy(sig.symbol, verdict.qty, coid)
+            except Exception as exc:  # noqa: BLE001 - nothing was bought (or the exchange refused); recorded
+                event(
+                    db,
+                    bot.owner_id,
+                    "error",
+                    f"{sig.symbol} buy failed: {type(exc).__name__}: {str(exc)[:120]}",
+                    signal=str(sig.id),
+                )
+                continue
+            qty, entry, fee, entry_order = fill.qty, fill.price, fill.fee, fill.order_id
+        account.cash -= qty * entry + fee
         pos = Position(
             owner_id=bot.owner_id,
-            mode="paper",
+            mode=bot.mode,
             exchange=sig.exchange,
             symbol=sig.symbol,
             strategy_id=sig.strategy_id,
             strategy_version=sig.strategy_version,
             signal_id=sig.id,
             client_order_id=coid,
-            qty=verdict.qty,
-            entry_price=verdict.entry,
+            qty=qty,
+            entry_price=entry,
             entry_fee=fee,
+            entry_order_id=entry_order,
             stop=verdict.stop,
             take=verdict.take,
             initial_risk=verdict.risk_amount,
@@ -365,6 +459,19 @@ def tick(db: Session, bot: Bot, quote: Quote = live_quote, now: datetime | None 
         )
         db.add(pos)
         db.flush()
+        if ex is not None:
+            try:
+                pos.stop_order_id = ex.place_stop(sig.symbol, qty, verdict.stop)
+            except Exception as exc:  # noqa: BLE001 - never keep a position without its stop: sell right away
+                event(
+                    db,
+                    bot.owner_id,
+                    "error",
+                    f"{sig.symbol} stop order refused ({type(exc).__name__}); selling",
+                    position=str(pos.id),
+                )
+                exit_on_exchange(db, pos, ex, "stop_order_failed", now)
+                continue
         state.open_positions += 1
         state.available = account.cash
         state.open_symbols = state.open_symbols | {sig.symbol}
@@ -372,7 +479,7 @@ def tick(db: Session, bot: Bot, quote: Quote = live_quote, now: datetime | None 
             db,
             bot.owner_id,
             "entry",
-            f"{sig.symbol} bought {verdict.qty} at {verdict.entry:.6f} ({sig.strategy_id})",
+            f"{sig.symbol} bought {qty} at {entry:.6f} ({sig.strategy_id}, {bot.mode})",
             position=str(pos.id),
             signal=str(sig.id),
             risk=str(verdict.risk_amount),
@@ -431,7 +538,7 @@ def stats(db: Session, owner_id: uuid.UUID, quote: Quote | None = None) -> dict:
 
 @queue.handler("bot.tick")
 def tick_job(db: Session, job: Job) -> None:
-    for bot in db.scalars(select(Bot).where(Bot.status.in_(("RUNNING", "RISK_LOCKED")), Bot.mode == "paper")):
+    for bot in db.scalars(select(Bot).where(Bot.status.in_(("RUNNING", "RISK_LOCKED")), Bot.mode.in_(MODES))):
         try:
             tick(db, bot)
             db.commit()

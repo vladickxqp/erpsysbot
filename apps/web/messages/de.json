@@ -260,6 +260,19 @@
       "PAUSED": "Pausiert",
       "ERROR": "Fehler",
       "RISK_LOCKED": "Risikosperre"
+    },
+    "modes": {
+      "paper": "Paper",
+      "demo": "Demo (Bybit)"
+    },
+    "modeHint": {
+      "paper": "Paper-Modus: simulierte Ausführung, keine Orders.",
+      "demo": "Demo-Modus: Orders gehen an Bybit Demo Trading (Spielgeld), der Stop liegt auf der Börse. Budget des Bots: 100 USDT."
+    },
+    "modeErrors": {
+      "demo_key_missing": "Zuerst in den Einstellungen einen Demo-Schlüssel verbinden.",
+      "close_positions_first": "Erst alle offenen Positionen schließen.",
+      "live_not_available": "Live-Handel ist gesperrt."
     }
   },
   "history": {

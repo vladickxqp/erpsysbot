@@ -260,6 +260,19 @@
       "PAUSED": "Paused",
       "ERROR": "Error",
       "RISK_LOCKED": "Risk locked"
+    },
+    "modes": {
+      "paper": "Paper",
+      "demo": "Demo (Bybit)"
+    },
+    "modeHint": {
+      "paper": "Paper mode: simulated fills, no orders.",
+      "demo": "Demo mode: orders go to Bybit Demo Trading (play money), the stop rests on the exchange. Bot budget: 100 USDT."
+    },
+    "modeErrors": {
+      "demo_key_missing": "Connect a demo key in Settings first.",
+      "close_positions_first": "Close all open positions first.",
+      "live_not_available": "Live trading is closed."
     }
   },
   "history": {

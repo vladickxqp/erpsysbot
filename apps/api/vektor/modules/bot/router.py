@@ -39,6 +39,7 @@ def get_bot(auth: Authenticated = Depends(current), db: Session = Depends(get_db
 
 
 class SettingsIn(BaseModel):
+    mode: Literal["paper", "demo", "live"] | None = None
     strategies: list[str] | None = Field(default=None, max_length=10)
     symbols: list[str] | None = Field(default=None, max_length=20)
     risk: dict[str, str | int | float] | None = None
@@ -47,6 +48,8 @@ class SettingsIn(BaseModel):
 @router.put("/bot")
 def put_bot(data: SettingsIn, auth: Authenticated = Depends(current), db: Session = Depends(get_db)):
     bot, _ = service.get_or_create(db, auth.user.id)
+    if data.mode is not None:
+        service.set_mode(db, bot, data.mode)
     service.update_settings(db, bot, data.strategies, data.symbols, data.risk)
     return _bot(auth, db)
 

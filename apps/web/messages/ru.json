@@ -260,6 +260,19 @@
       "PAUSED": "Пауза",
       "ERROR": "Ошибка",
       "RISK_LOCKED": "Блокировка риска"
+    },
+    "modes": {
+      "paper": "Paper",
+      "demo": "Демо (Bybit)"
+    },
+    "modeHint": {
+      "paper": "Paper-режим: сделки симулируются, ордеров нет.",
+      "demo": "Демо-режим: ордера идут на Bybit Demo Trading (ненастоящие деньги), стоп стоит на бирже. Бюджет бота: 100 USDT."
+    },
+    "modeErrors": {
+      "demo_key_missing": "Сначала подключи демо-ключ в Настройках.",
+      "close_positions_first": "Сначала закрой все открытые позиции.",
+      "live_not_available": "Live-торговля закрыта."
     }
   },
   "history": {

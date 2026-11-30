@@ -37,6 +37,18 @@ export function BotControls({ initial, strategies, symbols }: { initial: BotStat
       }
     });
 
+  const switchMode = (mode: "paper" | "demo") =>
+    startTransition(async () => {
+      setMessage(null);
+      try {
+        setBot(await api<BotState>("/bot", { method: "PUT", body: { mode } }));
+        setMessage({ ok: true, text: t(`modeHint.${mode}`) });
+      } catch (e) {
+        const code = e instanceof ApiError ? e.code : "unknown";
+        setMessage({ ok: false, text: t.has(`modeErrors.${code}`) ? t(`modeErrors.${code}`) : code });
+      }
+    });
+
   const save = () =>
     startTransition(async () => {
       setMessage(null);
@@ -56,9 +68,23 @@ export function BotControls({ initial, strategies, symbols }: { initial: BotStat
       <Panel title={t("status")}>
         <div className="flex flex-wrap items-center gap-3">
           <Badge tone={STATUS_TONE[bot.status]}>{t(`statuses.${bot.status}`)}</Badge>
-          <span className="text-sm text-text-2">
-            {t("mode")}: <span className="font-mono">{bot.mode.toUpperCase()}</span>
-          </span>
+          <span className="text-sm text-text-2">{t("mode")}:</span>
+          <div className="inline-flex rounded-sm border border-line p-0.5" role="group" aria-label={t("mode")}>
+            {(["paper", "demo"] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                disabled={pending || bot.mode === m}
+                onClick={() => switchMode(m)}
+                aria-pressed={bot.mode === m}
+                className={`h-7 rounded-[3px] px-3 text-[12px] font-semibold uppercase tracking-[0.06em] transition-colors ${
+                  bot.mode === m ? "bg-primary/15 text-primary" : "text-text-2 hover:text-text disabled:opacity-50"
+                }`}
+              >
+                {t(`modes.${m}`)}
+              </button>
+            ))}
+          </div>
           {bot.status_reason && <span className="text-sm text-warn">{bot.status_reason}</span>}
         </div>
         <div className="mt-4 flex flex-wrap gap-2">

@@ -12,7 +12,10 @@ STATUSES = ("STOPPED", "STARTING", "RUNNING", "PAUSED", "ERROR", "RISK_LOCKED")
 
 
 class Bot(IdMixin, UpdatedMixin, Base):
-    """One trading bot per user for now. Mode is 'paper' — live trading is not available in this release."""
+    """One trading bot per user. Modes: paper (simulated fills), demo (orders on Bybit Demo Trading, play money).
+
+    Live trading is not available in this release.
+    """
 
     __tablename__ = "bot_instances"
     owner_id: Mapped[uuid.UUID] = mapped_column(
@@ -27,7 +30,7 @@ class Bot(IdMixin, UpdatedMixin, Base):
     last_tick_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (
-        CheckConstraint("mode in ('paper','live')", name="mode"),
+        CheckConstraint("mode in ('paper','demo','live')", name="mode"),
         CheckConstraint("status in ('STOPPED','STARTING','RUNNING','PAUSED','ERROR','RISK_LOCKED')", name="status"),
     )
 
@@ -80,12 +83,16 @@ class Position(IdMixin, UpdatedMixin, Base):
     pnl: Mapped[Decimal | None] = mapped_column(Numeric(28, 12))
     mfe: Mapped[Decimal | None] = mapped_column(Numeric(28, 12))  # best price seen while open
     mae: Mapped[Decimal | None] = mapped_column(Numeric(28, 12))  # worst price seen while open
+    # exchange order ids (demo mode): entry, the resting stop-loss and the exit
+    entry_order_id: Mapped[str | None] = mapped_column(String(64))
+    stop_order_id: Mapped[str | None] = mapped_column(String(64))
+    exit_order_id: Mapped[str | None] = mapped_column(String(64))
 
     __table_args__ = (
         Index("ix_positions_owner_status", "owner_id", "status"),
         Index("ix_positions_owner_closed", "owner_id", "closed_at"),
         CheckConstraint("status in ('open','closed')", name="status"),
-        CheckConstraint("mode in ('paper','live')", name="mode"),
+        CheckConstraint("mode in ('paper','demo','live')", name="mode"),
     )
 
 
