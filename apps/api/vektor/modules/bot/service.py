@@ -227,6 +227,10 @@ def open_positions(db: Session, owner_id: uuid.UUID) -> list[Position]:
     return list(db.scalars(select(Position).where(Position.owner_id == owner_id, Position.status == "open")))
 
 
+def _opening(db: Session, owner_id: uuid.UUID) -> int:
+    return len(db.scalars(select(Position.id).where(Position.owner_id == owner_id, Position.status == "opening")).all())
+
+
 def equity(db: Session, account: PaperAccount, prices: dict[str, Decimal]) -> Decimal:
     total = account.cash
     for pos in open_positions(db, account.owner_id):
@@ -261,15 +265,32 @@ def close_position(
     )
 
 
-def exit_on_exchange(db: Session, pos: Position, ex, reason: str, now: datetime) -> None:
-    """Cancel the resting stop, then sell at market. If the stop fired in the meantime, book that fill instead."""
-    if pos.stop_order_id:
-        ex.cancel_stop(pos.symbol, pos.stop_order_id)
-        fired = ex.stop_fill(pos.symbol, pos.stop_order_id)
+def _resting(pos: Position) -> list[tuple[str, str]]:
+    return [
+        (oid, reason) for oid, reason in ((pos.stop_order_id, "stop_loss"), (pos.take_order_id, "take_profit")) if oid
+    ]
+
+
+def _fired_on_exchange(db: Session, pos: Position, ex, now: datetime) -> bool:
+    """If the resting stop or target executed, cancel the other one and book the fill."""
+    for oid, reason in _resting(pos):
+        fired = ex.stop_fill(pos.symbol, oid)
         if fired is not None:
+            for other, _ in _resting(pos):
+                if other != oid:
+                    ex.cancel_stop(pos.symbol, other)
             pos.exit_order_id = fired.order_id
-            close_position(db, pos, fired.price, "stop_loss", now, fee=fired.fee)
-            return
+            close_position(db, pos, fired.price, reason, now, fee=fired.fee)
+            return True
+    return False
+
+
+def exit_on_exchange(db: Session, pos: Position, ex, reason: str, now: datetime) -> None:
+    """Cancel the resting orders, then sell at market. If one fired in the meantime, book that fill instead."""
+    for oid, _ in _resting(pos):
+        ex.cancel_stop(pos.symbol, oid)
+    if _fired_on_exchange(db, pos, ex, now):
+        return
     fill = ex.sell(pos.symbol, pos.qty, f"{pos.client_order_id[:30]}-x")
     pos.exit_order_id = fill.order_id
     close_position(db, pos, fill.price, reason, now, fee=fill.fee)
@@ -280,12 +301,8 @@ def manage(db: Session, pos: Position, now: datetime, ex=None) -> None:
 
     In demo mode the exchange's stop order is checked first; a target or exit sends a market sell.
     """
-    if ex is not None and pos.stop_order_id:
-        fired = ex.stop_fill(pos.symbol, pos.stop_order_id)
-        if fired is not None:
-            pos.exit_order_id = fired.order_id
-            close_position(db, pos, fired.price, "stop_loss", now, fee=fired.fee)
-            return
+    if ex is not None and _fired_on_exchange(db, pos, ex, now):
+        return
     bars = market.candles_frame(db, pos.exchange, pos.symbol, "15m", start=pos.checked_until)
     for ts, bar in bars.iterrows():
         end = (ts + M15).to_pydatetime()
@@ -327,6 +344,63 @@ def manage(db: Session, pos: Position, now: datetime, ex=None) -> None:
             close_position(db, pos, D(str(last["close"].iloc[-1])) * (1 - SLIP), reason, now)
 
 
+def complete_entry(db: Session, pos: Position, fill, ex, account: PaperAccount, now: datetime) -> bool:
+    """Book the exchange fill, then rest the stop (required) and the target (optional) on the exchange."""
+    pos.qty, pos.entry_price, pos.entry_fee, pos.entry_order_id = fill.qty, fill.price, fill.fee, fill.order_id
+    pos.status = "open"
+    account.cash -= fill.qty * fill.price + fill.fee
+    try:
+        pos.stop_order_id = ex.place_stop(pos.symbol, fill.qty, pos.stop)
+    except Exception as exc:  # noqa: BLE001 - never keep a position without its stop: sell right away
+        event(
+            db,
+            pos.owner_id,
+            "error",
+            f"{pos.symbol} stop order refused ({type(exc).__name__}); selling",
+            position=str(pos.id),
+        )
+        exit_on_exchange(db, pos, ex, "stop_order_failed", now)
+        return False
+    try:
+        pos.take_order_id = ex.place_stop(pos.symbol, fill.qty, pos.take)
+    except Exception as exc:  # noqa: BLE001 - the bot still checks the target on every tick
+        event(
+            db,
+            pos.owner_id,
+            "error",
+            f"{pos.symbol} target order refused ({type(exc).__name__}); bot watches it",
+            position=str(pos.id),
+        )
+    return True
+
+
+def reconcile(db: Session, bot: Bot, ex, account: PaperAccount, now: datetime) -> None:
+    """Entries recorded but not confirmed (crash or timeout between order and booking): ask the exchange."""
+    for pos in db.scalars(select(Position).where(Position.owner_id == bot.owner_id, Position.status == "opening")):
+        found = ex.find(pos.symbol, pos.client_order_id)
+        if found == "pending":
+            continue
+        if found is None:
+            if now - pos.opened_at > timedelta(minutes=2):
+                event(
+                    db,
+                    bot.owner_id,
+                    "rejected",
+                    f"{pos.symbol}: entry order not found on the exchange, dropped",
+                    position=str(pos.id),
+                )
+                db.delete(pos)
+            continue
+        if complete_entry(db, pos, found, ex, account, now):
+            event(
+                db,
+                bot.owner_id,
+                "entry",
+                f"{pos.symbol} entry confirmed after restart: {found.qty} at {found.price}",
+                position=str(pos.id),
+            )
+
+
 def client_order_id(owner_id: uuid.UUID, signal_id: uuid.UUID) -> str:
     """Same signal for the same account -> same id: a repeated tick can never open a second position."""
     return hashlib.sha256(f"{owner_id}:{signal_id}".encode()).hexdigest()[:32]
@@ -337,6 +411,8 @@ def tick(db: Session, bot: Bot, quote: Quote = live_quote, now: datetime | None 
     _, account = get_or_create(db, bot.owner_id)
     settings = risk_settings(bot)
     ex = executor_for(db, bot)
+    if ex is not None:
+        reconcile(db, bot, ex, account, now)
     for pos in open_positions(db, bot.owner_id):
         manage(db, pos, now, ex)
     db.flush()
@@ -360,7 +436,7 @@ def tick(db: Session, bot: Bot, quote: Quote = live_quote, now: datetime | None 
         available=account.cash,
         peak_equity=account.peak_equity,
         day_start_equity=account.day_start_equity,
-        open_positions=len(open_positions(db, bot.owner_id)),
+        open_positions=len(open_positions(db, bot.owner_id)) + _opening(db, bot.owner_id),
         consecutive_losses=account.consecutive_losses,
         last_loss_at=account.last_loss_at,
         open_symbols=frozenset(p.symbol for p in open_positions(db, bot.owner_id)),
@@ -422,24 +498,13 @@ def tick(db: Session, bot: Bot, quote: Quote = live_quote, now: datetime | None 
                 reasons=verdict.reasons,
             )
             continue
-        qty, entry, fee, entry_order = verdict.qty, verdict.entry, verdict.qty * verdict.entry * FEE, None
-        if ex is not None:
-            try:
-                fill = ex.buy(sig.symbol, verdict.qty, coid)
-            except Exception as exc:  # noqa: BLE001 - nothing was bought (or the exchange refused); recorded
-                event(
-                    db,
-                    bot.owner_id,
-                    "error",
-                    f"{sig.symbol} buy failed: {type(exc).__name__}: {str(exc)[:120]}",
-                    signal=str(sig.id),
-                )
-                continue
-            qty, entry, fee, entry_order = fill.qty, fill.price, fill.fee, fill.order_id
-        account.cash -= qty * entry + fee
+        qty, entry, fee = verdict.qty, verdict.entry, verdict.qty * verdict.entry * FEE
+        if ex is None:
+            account.cash -= qty * entry + fee
         pos = Position(
             owner_id=bot.owner_id,
             mode=bot.mode,
+            status="open" if ex is None else "opening",
             exchange=sig.exchange,
             symbol=sig.symbol,
             strategy_id=sig.strategy_id,
@@ -448,8 +513,7 @@ def tick(db: Session, bot: Bot, quote: Quote = live_quote, now: datetime | None 
             client_order_id=coid,
             qty=qty,
             entry_price=entry,
-            entry_fee=fee,
-            entry_order_id=entry_order,
+            entry_fee=fee if ex is None else D(0),
             stop=verdict.stop,
             take=verdict.take,
             initial_risk=verdict.risk_amount,
@@ -460,18 +524,37 @@ def tick(db: Session, bot: Bot, quote: Quote = live_quote, now: datetime | None 
         db.add(pos)
         db.flush()
         if ex is not None:
+            db.commit()  # the intent is stored before the order leaves: a crash cannot hide a real position
             try:
-                pos.stop_order_id = ex.place_stop(sig.symbol, qty, verdict.stop)
-            except Exception as exc:  # noqa: BLE001 - never keep a position without its stop: sell right away
-                event(
-                    db,
-                    bot.owner_id,
-                    "error",
-                    f"{sig.symbol} stop order refused ({type(exc).__name__}); selling",
-                    position=str(pos.id),
-                )
-                exit_on_exchange(db, pos, ex, "stop_order_failed", now)
+                fill = ex.buy(sig.symbol, verdict.qty, coid)
+            except Exception as exc:  # noqa: BLE001 - maybe filled despite the error: ask by client id
+                try:
+                    found = ex.find(sig.symbol, coid)
+                except Exception:  # noqa: BLE001 - unknown: reconcile() asks again on the next tick
+                    found = "pending"
+                if found == "pending":
+                    event(
+                        db,
+                        bot.owner_id,
+                        "error",
+                        f"{sig.symbol} buy unconfirmed ({type(exc).__name__}); will check",
+                        position=str(pos.id),
+                    )
+                    continue
+                if found is None:
+                    db.delete(pos)
+                    event(
+                        db,
+                        bot.owner_id,
+                        "error",
+                        f"{sig.symbol} buy failed: {type(exc).__name__}: {str(exc)[:120]}",
+                        signal=str(sig.id),
+                    )
+                    continue
+                fill = found
+            if not complete_entry(db, pos, fill, ex, account, now):
                 continue
+            qty, entry = pos.qty, pos.entry_price
         state.open_positions += 1
         state.available = account.cash
         state.open_symbols = state.open_symbols | {sig.symbol}

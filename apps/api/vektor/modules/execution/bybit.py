@@ -94,6 +94,21 @@ class BybitExecutor:
         )
         return str(o["id"])
 
+    def find(self, symbol: str, client_id: str) -> Fill | str | None:
+        """Look an order up by our client id: its Fill, "pending" while it is still working, None if absent.
+
+        Bybit refuses a second order with the same client id, so this tells whether a buy really happened.
+        """
+        for fetch in (self.ex.fetch_open_orders, self.ex.fetch_closed_orders):
+            for o in fetch(symbol, None, None, {"orderLinkId": client_id}):
+                if o.get("clientOrderId") != client_id:
+                    continue
+                if o.get("status") == "closed" and _d(o.get("filled")) > 0:
+                    return self._fill(o, symbol, o.get("side") or "buy")
+                if o.get("status") == "open":
+                    return "pending"
+        return None
+
     def stop_fill(self, symbol: str, order_id: str) -> Fill | None:
         """The stop's fill if the exchange executed it, else None (still waiting)."""
         o = self._fetch(order_id, symbol, stop=True)

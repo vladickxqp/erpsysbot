@@ -86,12 +86,13 @@ class Position(IdMixin, UpdatedMixin, Base):
     # exchange order ids (demo mode): entry, the resting stop-loss and the exit
     entry_order_id: Mapped[str | None] = mapped_column(String(64))
     stop_order_id: Mapped[str | None] = mapped_column(String(64))
+    take_order_id: Mapped[str | None] = mapped_column(String(64))
     exit_order_id: Mapped[str | None] = mapped_column(String(64))
 
     __table_args__ = (
         Index("ix_positions_owner_status", "owner_id", "status"),
         Index("ix_positions_owner_closed", "owner_id", "closed_at"),
-        CheckConstraint("status in ('open','closed')", name="status"),
+        CheckConstraint("status in ('opening','open','closed')", name="status"),
         CheckConstraint("mode in ('paper','demo','live')", name="mode"),
     )
 

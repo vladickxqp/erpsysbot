@@ -30,7 +30,8 @@ INSTRUCTIONS = (
     "recent strategy signals and the Fear & Greed index you are given. Use only these numbers; if something "
     "is missing or contradictory, say so. Describe scenarios with the condition that would confirm or cancel "
     "each one. Do not give personal financial advice, do not promise outcomes, do not tell the reader to buy "
-    "or sell. Write in the requested language."
+    "or sell. Write in the requested language. Keep pair names, numbers and indicator names exactly as given; "
+    "express regime labels such as sideways or low_volatility as ordinary words of that language."
 )
 LANG = {"de": "German", "en": "English", "ru": "Russian"}
 
