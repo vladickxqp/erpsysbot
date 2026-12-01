@@ -54,3 +54,16 @@ class MarketDataMeta(Base):
     source: Mapped[str] = mapped_column(String(60), nullable=False)
 
     __table_args__ = (PrimaryKeyConstraint("exchange", "symbol", "timeframe", name="pk_market_data_metadata"),)
+
+
+class DerivativesMetric(Base):
+    """Public data of the perpetual futures: funding rate per 8 h, open interest (in coins) per 4 h."""
+
+    __tablename__ = "derivatives_metrics"
+    exchange: Mapped[str] = mapped_column(String(20))
+    symbol: Mapped[str] = mapped_column(String(30))  # the spot pair the perpetual belongs to
+    metric: Mapped[str] = mapped_column(String(10))  # funding | oi
+    ts: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    value: Mapped[Decimal] = mapped_column(Numeric(32, 12), nullable=False)
+
+    __table_args__ = (PrimaryKeyConstraint("exchange", "symbol", "metric", "ts", name="pk_derivatives_metrics"),)
