@@ -278,7 +278,7 @@ def test_bot_profile_is_replaced_and_left_alone_once_correct():
             ("default", ""): [{"command": "invoices", "description": "x"}],
             ("all_private_chats", ""): [{"command": "x", "description": "y"}],
         },
-        "menu": {"type": "web_app"},
+        "menu": {"type": "web_app", "web_app": {"url": "https://old.example/app"}},  # another project's app
     }
     writes = []
 
@@ -313,7 +313,8 @@ def test_bot_profile_is_replaced_and_left_alone_once_correct():
 
     changed = profile.sync_profile(call)
     assert "name" in changed and "menu_button" in changed and "description:uk" in changed
-    assert store["name"][""] == "VEKTOR" and store["description"]["uk"] == "" and store["menu"] == {"type": "commands"}
+    assert store["name"][""] == "VEKTOR" and store["description"]["uk"] == ""
+    assert store["menu"] == profile.menu_button() and store["menu"]["web_app"]["url"].endswith("/tg")
     assert [c["command"] for c in store["commands"][("default", "ru")]][:3] == ["status", "position", "stats"]
     assert ("all_private_chats", "") not in store["commands"]
     writes.clear()

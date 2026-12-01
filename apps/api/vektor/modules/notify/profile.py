@@ -114,9 +114,35 @@ def sync_profile(call) -> list[str]:
             if call("getMyCommands", scope={"type": scope}, language_code=lang):
                 call("deleteMyCommands", scope={"type": scope}, language_code=lang)
                 changed.append(f"commands:{scope}:{lang or 'default'}")
-    if call("getChatMenuButton").get("type") != "commands":
-        call("setChatMenuButton", menu_button={"type": "commands"})  # the old one opened another project's web app
+    want_button = menu_button()
+    have = call("getChatMenuButton")
+    if have.get("type") != "web_app" or (have.get("web_app") or {}).get("url") != want_button["web_app"]["url"]:
+        call("setChatMenuButton", menu_button=want_button)  # the bot's button opens VEKTOR inside Telegram
         changed.append("menu_button")
+    return changed
+
+
+def menu_button() -> dict:
+    """The default button next to the message field: VEKTOR as a Telegram Mini App."""
+    from vektor.core.config import get_settings
+
+    return {"type": "web_app", "text": NAME, "web_app": {"url": f"{get_settings().app_url.rstrip('/')}/tg"}}
+
+
+def reset_chat_buttons(call) -> list[str]:
+    """Linked chats that got their own button earlier follow the default (the Mini App) again."""
+    from sqlalchemy import select
+
+    from vektor.core.db import new_session
+    from vektor.modules.notify.models import TelegramLink
+
+    with new_session() as db:
+        chats = list(db.scalars(select(TelegramLink.chat_id)))
+    changed = []
+    for chat in chats:
+        if call("getChatMenuButton", chat_id=chat).get("type") == "commands":
+            call("setChatMenuButton", chat_id=chat, menu_button={"type": "default"})
+            changed.append("chat_menu_button")
     return changed
 
 
@@ -127,6 +153,7 @@ def sync_on_start() -> None:
         return
     try:
         changed = sync_profile(service.call)
+        changed += reset_chat_buttons(service.call)
         if changed:
             log.info("telegram profile updated: %s", ", ".join(changed))
     except Exception:  # noqa: BLE001 - a profile detail must never keep the worker from starting

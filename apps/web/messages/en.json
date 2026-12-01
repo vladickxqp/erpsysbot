@@ -24,7 +24,8 @@
     "logout": "Sign out",
     "menu": "Menu",
     "admin": "System",
-    "strategies": "Strategies"
+    "strategies": "Strategies",
+    "more": "More"
   },
   "auth": {
     "loginTitle": "Sign in",
@@ -923,6 +924,18 @@
       "used": "used {date}",
       "revoked": "revoked",
       "expired": "expired"
+    }
+  },
+  "tgApp": {
+    "signingIn": "Signing in with Telegram…",
+    "login": "Sign in with password",
+    "errors": {
+      "notInTelegram": "This page is opened from the Telegram bot.",
+      "telegram_not_linked": "This Telegram is not linked to VEKTOR. Link it in the settings.",
+      "telegram_login_invalid": "Telegram did not confirm the sign-in. Open the app from the bot again.",
+      "telegram_login_expired": "The link has expired. Open the app from the bot again.",
+      "account_disabled": "This account is disabled.",
+      "unknown": "Sign-in failed. Please try again."
     }
   }
 }

@@ -66,3 +66,12 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Phones: a grid cell must be allowed to become narrower than its content, otherwise one long value
+   (a price, a pair name) widens the whole page beyond the screen. */
+.grid > * {
+  min-width: 0;
+}
+.card {
+  overflow-wrap: anywhere;
+}

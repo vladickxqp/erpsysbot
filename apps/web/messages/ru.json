@@ -24,7 +24,8 @@
     "logout": "Выйти",
     "menu": "Меню",
     "admin": "Система",
-    "strategies": "Стратегии"
+    "strategies": "Стратегии",
+    "more": "Ещё"
   },
   "auth": {
     "loginTitle": "Вход",
@@ -923,6 +924,18 @@
       "used": "использована {date}",
       "revoked": "отозвана",
       "expired": "истекла"
+    }
+  },
+  "tgApp": {
+    "signingIn": "Вход через Telegram…",
+    "login": "Войти по паролю",
+    "errors": {
+      "notInTelegram": "Эта страница открывается из бота в Telegram.",
+      "telegram_not_linked": "Этот Telegram не привязан к VEKTOR. Привяжи его в настройках сайта.",
+      "telegram_login_invalid": "Telegram не подтвердил вход. Открой приложение из бота ещё раз.",
+      "telegram_login_expired": "Ссылка устарела. Открой приложение из бота ещё раз.",
+      "account_disabled": "Этот аккаунт отключён.",
+      "unknown": "Вход не удался. Попробуй ещё раз."
     }
   }
 }

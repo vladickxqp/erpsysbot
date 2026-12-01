@@ -14,7 +14,7 @@ export const metadata: Metadata = {
   description: "Crypto market analysis and risk-managed trading",
 };
 
-export const viewport: Viewport = { themeColor: "#0B0C0F", colorScheme: "dark" };
+export const viewport: Viewport = { themeColor: "#0B0C0F", colorScheme: "dark", viewportFit: "cover" };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const locale = await getLocale();

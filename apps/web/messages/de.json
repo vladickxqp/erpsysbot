@@ -24,7 +24,8 @@
     "logout": "Abmelden",
     "menu": "Menü",
     "admin": "System",
-    "strategies": "Strategien"
+    "strategies": "Strategien",
+    "more": "Mehr"
   },
   "auth": {
     "loginTitle": "Anmelden",
@@ -923,6 +924,18 @@
       "used": "benutzt am {date}",
       "revoked": "widerrufen",
       "expired": "abgelaufen"
+    }
+  },
+  "tgApp": {
+    "signingIn": "Anmeldung über Telegram…",
+    "login": "Mit Passwort anmelden",
+    "errors": {
+      "notInTelegram": "Diese Seite wird aus dem Telegram-Bot geöffnet.",
+      "telegram_not_linked": "Dieses Telegram ist nicht mit VEKTOR verknüpft. Verknüpfe es in den Einstellungen.",
+      "telegram_login_invalid": "Telegram hat die Anmeldung nicht bestätigt. Öffne die App erneut aus dem Bot.",
+      "telegram_login_expired": "Der Link ist abgelaufen. Öffne die App erneut aus dem Bot.",
+      "account_disabled": "Dieses Konto ist deaktiviert.",
+      "unknown": "Anmeldung fehlgeschlagen. Bitte erneut versuchen."
     }
   }
 }

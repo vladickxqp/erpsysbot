@@ -10,6 +10,7 @@ import {
   House,
   LogOut,
   Menu,
+  MoreHorizontal,
   Radar,
   Settings,
   X,
@@ -31,6 +32,51 @@ const ITEMS = [
   { href: "/backtest", key: "backtest", icon: FlaskConical },
   { href: "/trades", key: "trades", icon: History },
 ] as const;
+
+// the five places used most on a phone; everything else is behind "More"
+const TABS = ["/", "/market", "/signals", "/bot", "/trades"] as const;
+
+/** Phone and tablet: a tab bar at the bottom, within thumb reach, like a native app. */
+function TabBar({ onMore }: { onMore: () => void }) {
+  const t = useTranslations("nav");
+  const pathname = usePathname();
+  const items = ITEMS.filter((i) => (TABS as readonly string[]).includes(i.href));
+  const inMore = !items.some((i) => isActive(pathname, i.href));
+  return (
+    <nav
+      aria-label={t("menu")}
+      className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-bg-2/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
+    >
+      <ul className="mx-auto grid max-w-xl grid-cols-6">
+        {items.map(({ href, key, icon: Icon }) => {
+          const active = isActive(pathname, href);
+          return (
+            <li key={href}>
+              <Link
+                href={href}
+                aria-current={active ? "page" : undefined}
+                className={`flex h-16 flex-col items-center justify-center gap-1 text-[10px] font-medium ${active ? "text-primary" : "text-text-2"}`}
+              >
+                <Icon className="size-5" aria-hidden />
+                <span className="max-w-full truncate px-0.5">{t(key)}</span>
+              </Link>
+            </li>
+          );
+        })}
+        <li>
+          <button
+            type="button"
+            onClick={onMore}
+            className={`flex h-16 w-full flex-col items-center justify-center gap-1 text-[10px] font-medium ${inMore ? "text-primary" : "text-text-2"}`}
+          >
+            <MoreHorizontal className="size-5" aria-hidden />
+            <span>{t("more")}</span>
+          </button>
+        </li>
+      </ul>
+    </nav>
+  );
+}
 
 function NavLinks({ onNavigate, isAdmin }: { onNavigate?: () => void; isAdmin?: boolean }) {
   const t = useTranslations("nav");
@@ -111,7 +157,7 @@ function TopBar({ mode, status }: { mode?: string; status?: string }) {
   const t = useTranslations("shell");
   if (!mode || !status) return null;
   return (
-    <div className="mb-6 flex flex-wrap items-center justify-end gap-2">
+    <div className="mb-5 flex flex-wrap items-center justify-end gap-2 lg:mb-6">
       <Link
         href="/bot"
         className={`inline-flex h-8 items-center rounded-full border px-3.5 text-[11px] font-semibold tracking-[0.08em] ${
@@ -188,7 +234,9 @@ export function AppShell({
         </div>
       )}
 
-      <main className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-10 lg:py-8">
+      <TabBar onMore={() => setOpen(true)} />
+
+      <main className="mx-auto w-full max-w-6xl px-4 pt-5 pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:px-6 lg:px-10 lg:py-8">
         <TopBar mode={mode} status={status} />
         {children}
       </main>
