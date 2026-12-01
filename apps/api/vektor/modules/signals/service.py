@@ -40,32 +40,51 @@ def scan_symbol(db: Session, exchange: str, symbol: str, now: datetime | None = 
     if now - candle_close > timedelta(hours=2):
         return []  # data is stale: never signal on old candles
     reg = classify(f4, higher_trend=None)
+    # short sides: the same strategies on the mirrored price (k / price); their levels come back as k / level
+    k = float(h1["close"].iloc[-1]) ** 2
+    mirrored = (add_all(_mirror(h4, k)), add_all(_mirror(h1, k)), add_all(_mirror(m15, k)) if len(m15) else None)
     created = []
-    for sid, module in registry.STRATEGIES.items():
-        d = module.evaluate(f4, f1, f15, module.Params())
-        if d.action != "enter_long":
-            continue
-        row = {
-            "exchange": exchange,
-            "symbol": symbol,
-            "strategy_id": sid,
-            "strategy_version": module.SPEC.version,
-            "timeframe": "1h",
-            "candle_time": candle_close.to_pydatetime(),
-            "entry": Decimal(str(d.entry)),
-            "stop": Decimal(str(d.stop)),
-            "take": Decimal(str(d.take)),
-            "rr_after_costs": float(d.rr_after_costs or 0),
-            "regime": reg.label,
-            "regime_confidence": reg.confidence,
-            "checks": [c.__dict__ for c in d.checks],
-        }
-        result = db.execute(
-            insert(TradingSignal).values(row).on_conflict_do_nothing().returning(TradingSignal.id)
-        ).first()
-        if result:
-            created.append(db.get(TradingSignal, result[0]))
+    for side in ("long", "short"):
+        frames = (f4, f1, f15) if side == "long" else mirrored
+        for sid, module in registry.STRATEGIES.items():
+            d = module.evaluate(*frames, module.Params())
+            if d.action != "enter_long":
+                continue
+            entry, stop, take = (d.entry, d.stop, d.take) if side == "long" else (k / d.entry, k / d.stop, k / d.take)
+            signal = _store_signal(
+                db,
+                {
+                    "exchange": exchange,
+                    "symbol": symbol,
+                    "strategy_id": sid if side == "long" else sid + registry.SHORT,
+                    "strategy_version": module.SPEC.version,
+                    "timeframe": "1h",
+                    "candle_time": candle_close.to_pydatetime(),
+                    "direction": side,
+                    "entry": Decimal(str(entry)),
+                    "stop": Decimal(str(stop)),
+                    "take": Decimal(str(take)),
+                    "rr_after_costs": float(d.rr_after_costs or 0),
+                    "regime": reg.label,
+                    "regime_confidence": reg.confidence,
+                    "checks": [c.__dict__ for c in d.checks],
+                },
+            )
+            if signal is not None:
+                created.append(signal)
     return created
+
+
+def _mirror(df: pd.DataFrame, k: float) -> pd.DataFrame:
+    out = df.copy()
+    out["open"], out["close"] = k / df["open"], k / df["close"]
+    out["high"], out["low"] = k / df["low"], k / df["high"]
+    return out
+
+
+def _store_signal(db: Session, row: dict) -> TradingSignal | None:
+    result = db.execute(insert(TradingSignal).values(row).on_conflict_do_nothing().returning(TradingSignal.id)).first()
+    return db.get(TradingSignal, result[0]) if result else None
 
 
 def market_state(db: Session, exchange: str, symbol: str) -> str:
@@ -147,11 +166,12 @@ def resolve_open(db: Session, exchange: str, now: datetime | None = None) -> int
     ):
         bars = market.candles_frame(db, exchange, sig.symbol, "15m", start=sig.candle_time)
         stop, take, entry = float(sig.stop), float(sig.take), float(sig.entry)
+        short = sig.direction == "short"
         for ts, bar in bars.iterrows():
-            if bar["low"] <= stop:
+            if (bar["high"] >= stop) if short else (bar["low"] <= stop):
                 sig.status, sig.result_r = "hit_stop", -1.0
-            elif bar["high"] >= take:
-                sig.status, sig.result_r = "hit_take", (take - entry) / (entry - stop)
+            elif (bar["low"] <= take) if short else (bar["high"] >= take):
+                sig.status, sig.result_r = "hit_take", abs(take - entry) / abs(entry - stop)
             if sig.status != "open":
                 sig.resolved_at = (ts + pd.Timedelta(minutes=15)).to_pydatetime()
                 n += 1

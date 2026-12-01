@@ -98,7 +98,7 @@ def seed(db: Session, now: datetime) -> None:
 
 def apply_rules(db: Session, now: datetime) -> list[StrategyDecision]:
     decisions = []
-    for sid in registry.STRATEGIES:
+    for sid in registry.research_ids():
         for symbol in get_settings().symbols:
             row = db.get(StrategyStage, (sid, symbol))
             if row is None:
@@ -114,6 +114,8 @@ def apply_rules(db: Session, now: datetime) -> list[StrategyDecision]:
                 demo_r=demo_r(db, sid, symbol, row.since) if row.stage == "demo" else [],
             )
             new, reasons = selector.decide(facts)
+            if new == "demo" and registry.split(sid)[1] == "short":
+                new, reasons = row.stage, reasons  # shorts stay in paper until the bot can trade them
             evidence = selector.summary(facts)
             if ev is not None:
                 evidence["score"] = ev.score

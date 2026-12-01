@@ -67,9 +67,11 @@ def test_scanner_stores_one_signal_per_candle_and_skips_stale_data(monkeypatch):
         db.commit()
         again = service.scan_symbol(db, "bybit", "BTC/USDT", now=NOW + timedelta(minutes=10))
         db.commit()
-        assert len(first) == 1 and again == []
-        sig = db.query(TradingSignal).one()
+        assert len(first) == 2 and again == []  # the long side and the short side
+        sig = db.query(TradingSignal).filter_by(direction="long").one()
         assert sig.candle_time == NOW and sig.regime and 0 <= sig.regime_confidence <= 1
+        short = db.query(TradingSignal).filter_by(direction="short").one()
+        assert short.strategy_id == "always.short" and short.stop > short.entry > short.take
         assert service.scan_symbol(db, "bybit", "BTC/USDT", now=NOW + timedelta(hours=5)) == []
 
 
@@ -104,6 +106,12 @@ def test_signals_resolve_stop_first_then_take_then_expire():
         assert (a.status, round(a.result_r, 2)) == ("hit_take", 0.67)
         assert (b.status, b.result_r) == ("hit_stop", -1.0)
         assert c.status == "expired"
+        s = sig(104, 97, NOW, "s.short")
+        s.direction = "short"
+        store(db, "ETH/USDT", "15m", [100, 99, 96.5, 101, 105], NOW + timedelta(hours=3, minutes=15))
+        db.commit()
+        service.resolve_open(db, "bybit", now=NOW + timedelta(hours=4))
+        assert (s.status, round(s.result_r, 2)) == ("hit_take", 0.75)  # target 97 below, before the stop 104
 
 
 def test_analysis_frame_and_api(client, monkeypatch):

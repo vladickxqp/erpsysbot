@@ -67,7 +67,7 @@ export default async function SignalsPage() {
             <li key={s.id} className="rounded-md border border-line bg-surface p-4">
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                 <span className="font-semibold">{s.symbol}</span>
-                <Badge tone="teal">LONG</Badge>
+                <Badge tone={s.direction === "short" ? "danger" : "teal"}>{s.direction === "short" ? "SHORT" : "LONG"}</Badge>
                 <span className="text-sm text-text-2">
                   {s.strategy} v{s.strategy_version} · {s.timeframe}
                 </span>

@@ -98,6 +98,7 @@ export type Signal = {
   strategy_version: string;
   timeframe: string;
   candle_time: string;
+  direction?: "long" | "short";
   entry: string;
   stop: string;
   take: string;
