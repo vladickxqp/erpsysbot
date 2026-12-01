@@ -1,4 +1,6 @@
 import logging
+import os
+import threading
 
 from fastapi import FastAPI
 from sqlalchemy import text
@@ -40,6 +42,11 @@ def create_app() -> FastAPI:
     app.include_router(exchange_router, prefix="/api")
     app.include_router(sentiment_router, prefix="/api")
     app.include_router(analyst_router, prefix="/api")
+
+    if os.environ.get("VEKTOR_WARMUP") == "1":
+        from vektor.modules.marketdata.service import warm_up
+
+        threading.Thread(target=warm_up, name="market-warm-up", daemon=True).start()
 
     @app.get("/api/healthz")
     def healthz():

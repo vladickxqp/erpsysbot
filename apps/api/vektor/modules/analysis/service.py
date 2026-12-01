@@ -73,29 +73,44 @@ def analyse_frame(df: pd.DataFrame, higher: pd.DataFrame | None = None) -> dict:
     }
 
 
+# analysis per symbol, reused until a new closed 1h/4h candle arrives
+_analysis_cache: dict[tuple, tuple[dict, dict]] = {}
+
+
 def overview(db: Session, symbols: list[str] | None = None, live: bool = True) -> list[dict]:
     settings = get_settings()
     ex_id = settings.exchange
-    client = market.client(ex_id) if live else None
+    symbols = symbols or settings.symbols
+    live_prices, live_error = {}, None
+    if live:
+        try:
+            live_prices = market.tickers(market.client(ex_id), symbols)
+        except Exception as exc:  # noqa: BLE001 - the page shows that live prices are unavailable
+            live_error = type(exc).__name__
     out = []
-    for symbol in symbols or settings.symbols:
-        h1 = market.candles_frame(db, ex_id, symbol, "1h", limit=HISTORY)
-        h4 = market.candles_frame(db, ex_id, symbol, "4h", limit=HISTORY)
+    for symbol in symbols:
         meta = db.get(MarketDataMeta, (ex_id, symbol, "1h"))
-        ticker, ticker_error = None, None
-        if client is not None:
-            try:
-                ticker = market.ticker(client, symbol)
-            except Exception as exc:  # noqa: BLE001 - the page shows that live prices are unavailable
-                ticker_error = type(exc).__name__
+        meta4 = db.get(MarketDataMeta, (ex_id, symbol, "4h"))
+        key = (ex_id, symbol, meta.last_candle_ts if meta else None, meta4.last_candle_ts if meta4 else None)
+        frames = _analysis_cache.get(key)
+        if frames is None:
+            h1 = market.candles_frame(db, ex_id, symbol, "1h", limit=HISTORY)
+            h4 = market.candles_frame(db, ex_id, symbol, "4h", limit=HISTORY)
+            frames = (analyse_frame(h1, h4), analyse_frame(h4))
+            if key[2] is not None:
+                _analysis_cache[key] = frames
+                for old in [k for k in _analysis_cache if k[:2] == key[:2] and k != key]:
+                    del _analysis_cache[old]
+        ticker = live_prices.get(symbol)
+        ticker_error = live_error if live and ticker is None else None
         out.append(
             {
                 "symbol": symbol,
                 "exchange": ex_id,
                 "ticker": ticker,
                 "ticker_error": ticker_error,
-                "h1": analyse_frame(h1, h4),
-                "h4": analyse_frame(h4),
+                "h1": frames[0],
+                "h4": frames[1],
                 "data": {
                     "source": meta.source if meta else None,
                     "last_candle": meta.last_candle_ts.isoformat() if meta and meta.last_candle_ts else None,

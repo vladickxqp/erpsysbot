@@ -4,6 +4,7 @@ The exchange client is injected so tests run without network. Prices come only f
 """
 
 import logging
+import threading
 import time
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -31,12 +32,32 @@ class ExchangeClient(Protocol):
     def fetch_ticker(self, symbol: str) -> dict: ...
 
 
+_clients: dict[str, ExchangeClient] = {}
+_clients_lock = threading.Lock()
+
+
 def client(exchange_id: str | None = None) -> ExchangeClient:
+    """One shared public client per exchange: its market list is loaded once, not on every request."""
     import ccxt
 
     exchange_id = exchange_id or get_settings().exchange
-    cls = getattr(ccxt, exchange_id)
-    return cls({"enableRateLimit": True, "timeout": 20_000, "options": {"defaultType": "spot"}})
+    with _clients_lock:
+        ex = _clients.get(exchange_id)
+        if ex is None:
+            cls = getattr(ccxt, exchange_id)
+            ex = cls({"enableRateLimit": True, "timeout": 20_000, "options": {"defaultType": "spot"}})
+            _clients[exchange_id] = ex
+    return ex
+
+
+def warm_up() -> None:
+    """Load the market list and the tickers in the background right after start, so no visitor waits for it."""
+    try:
+        ex = client()
+        ex.load_markets()
+        tickers(ex, get_settings().symbols, max_age=0)
+    except Exception:  # noqa: BLE001 - the first request then loads them itself
+        log.warning("market warm-up failed", exc_info=True)
 
 
 def _dec(value) -> Decimal:
@@ -276,8 +297,37 @@ def ticker(ex: ExchangeClient, symbol: str, max_age: float = 15.0) -> dict:
     hit = _ticker_cache.get(key)
     if hit and time.monotonic() - hit[0] < max_age:
         return hit[1]
-    t = ex.fetch_ticker(symbol)
-    data = {
+    data = _ticker_data(ex.fetch_ticker(symbol))
+    _ticker_cache[key] = (time.monotonic(), data)
+    return data
+
+
+def tickers(ex: ExchangeClient, symbols: list[str], max_age: float = 15.0) -> dict[str, dict]:
+    """Several tickers in one request (falls back to one request per symbol); same cache as ticker()."""
+    now = time.monotonic()
+    out, missing = {}, []
+    for s in symbols:
+        hit = _ticker_cache.get((ex.id, s))
+        if hit and now - hit[0] < max_age:
+            out[s] = hit[1]
+        else:
+            missing.append(s)
+    if missing:
+        try:
+            raw = ex.fetch_tickers(missing)
+        except Exception:  # noqa: BLE001 - some exchanges or test doubles only offer single tickers
+            raw = {}
+        for s in missing:
+            if s in raw:
+                out[s] = _ticker_data(raw[s])
+                _ticker_cache[(ex.id, s)] = (time.monotonic(), out[s])
+            else:
+                out[s] = ticker(ex, s, max_age=0)
+    return out
+
+
+def _ticker_data(t: dict) -> dict:
+    return {
         "last": t.get("last"),
         "bid": t.get("bid"),
         "ask": t.get("ask"),
@@ -287,8 +337,6 @@ def ticker(ex: ExchangeClient, symbol: str, max_age: float = 15.0) -> dict:
         "low": t.get("low"),
         "time": datetime.fromtimestamp(t["timestamp"] / 1000, UTC).isoformat() if t.get("timestamp") else None,
     }
-    _ticker_cache[key] = (time.monotonic(), data)
-    return data
 
 
 def prune_old(db: Session, keep_days: dict[str, int]) -> None:

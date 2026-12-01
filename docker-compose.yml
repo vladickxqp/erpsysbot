@@ -9,6 +9,7 @@ x-api: &api
   environment:
     UPLOAD_DIR: /data/uploads
     LEGAL_DIR: /app/legal
+    VEKTOR_WARMUP: "1"
   volumes:
     - uploads:/data/uploads
     - ./legal:/app/legal:ro
