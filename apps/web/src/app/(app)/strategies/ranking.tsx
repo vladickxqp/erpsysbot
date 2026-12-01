@@ -12,6 +12,8 @@ export type RankingRow = {
   out_of_sample: Metrics;
   by_regime: Record<string, { trades: number; net_profit: number }>;
   quality: { reasons: string[]; significance: number | null } | null;
+  stress?: { costs_x2: { net_profit: number; survives: boolean } } | null;
+  walk_forward?: { positive: number; of: number } | null;
   stage: "none" | "paper" | "demo" | "paused";
 };
 export type Ranking = { running: boolean; evaluated_at: string | null; rows: RankingRow[] };
@@ -49,7 +51,7 @@ export async function RankingTable({ data, names, isAdmin }: { data: Ranking; na
       </div>
       {data.rows.length > 0 && (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[780px] text-[13px]">
+          <table className="w-full min-w-[920px] text-[13px]">
             <thead>
               <tr className="border-b border-line text-left text-[12px] text-text-2">
                 <th className="py-2 pr-3 font-medium">{t("col.strategy")}</th>
@@ -58,6 +60,8 @@ export async function RankingTable({ data, names, isAdmin }: { data: Ranking; na
                 <th className="py-2 pr-3 text-right font-medium">{t("col.oos")}</th>
                 <th className="py-2 pr-3 text-right font-medium">{t("col.is")}</th>
                 <th className="py-2 pr-3 text-right font-medium">{t("col.dd")}</th>
+                <th className="py-2 pr-3 text-right font-medium">{t("col.stress")}</th>
+                <th className="py-2 pr-3 text-right font-medium">{t("col.wf")}</th>
                 <th className="py-2 pr-3 font-medium">{t("col.regime")}</th>
                 <th className="py-2 font-medium">{t("col.why")}</th>
               </tr>
@@ -89,6 +93,10 @@ export async function RankingTable({ data, names, isAdmin }: { data: Ranking; na
                     {r.in_sample ? `${signed(r.in_sample.net_profit)} · PF ${num(r.in_sample.profit_factor)} · ${r.in_sample.trades}` : "—"}
                   </td>
                   <td className="py-2.5 pr-3 text-right font-mono">{r.out_of_sample ? `${num(r.out_of_sample.max_drawdown_pct, 1)} %` : "—"}</td>
+                  <td className={`py-2.5 pr-3 text-right font-mono ${r.stress ? (r.stress.costs_x2.survives ? "text-teal" : "text-danger") : ""}`}>
+                    {r.stress ? signed(r.stress.costs_x2.net_profit) : "—"}
+                  </td>
+                  <td className="py-2.5 pr-3 text-right font-mono">{r.walk_forward ? `${r.walk_forward.positive}/${r.walk_forward.of}` : "—"}</td>
                   <td className="py-2.5 pr-3 text-text-2">{bestRegime(r)}</td>
                   <td className="py-2.5 text-text-2">
                     {(r.quality?.reasons ?? []).map((x) => (t.has(`reason.${x}`) ? t(`reason.${x}`) : x)).join(", ") || (r.status === "PASS" ? t("reason.none") : "—")}

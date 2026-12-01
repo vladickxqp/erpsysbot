@@ -111,6 +111,15 @@ def evaluate(df: pd.DataFrame, instrument: Instrument, strategy_id: str, params=
         exits[t.exit_reason] = exits.get(t.exit_reason, 0) + 1
     detail["exits"] = exits
     detail["refused"] = {k: r.refused for k, r in runs.items()}
+    oos = [(t.qty * (t.entry + t.exit), t.pnl) for t in runs["out_of_sample"].trades]
+    # unseen trades again with slippage doubled, and with fee and slippage doubled
+    detail["stress"] = {
+        "slippage_x2": scoring.cost_stress(oos, params.slippage_rate),
+        "costs_x2": scoring.cost_stress(oos, params.fee_rate + params.slippage_rate),
+    }
+    span = (end - start).total_seconds()
+    placed = [((pd.Timestamp(t.exit_time) - start).total_seconds() / span, t.pnl) for t in everything]
+    detail["walk_forward"] = scoring.walk_forward(placed)
     detail["quality"] = scoring.quality(pnls["in_sample"], pnls["out_of_sample"], INITIAL)
     detail["data"] = data_quality(df)
     return {
@@ -271,6 +280,8 @@ def _row(ev: StrategyEvaluation, deployed: str | None) -> dict:
         "by_volatility": d.get("by_volatility", {}),
         "regime_filter": d.get("regime_filter"),
         "exits": d.get("exits", {}),
+        "stress": d.get("stress"),
+        "walk_forward": d.get("walk_forward"),
         "quality": d.get("quality"),
         "data": d.get("data"),
         "error": d.get("error"),

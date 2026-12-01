@@ -165,6 +165,29 @@ def regime_filter(
     }
 
 
+def cost_stress(trades: list[tuple[float, float]], extra_per_side: float) -> dict:
+    """The same trades with higher costs. Each trade is (turnover = entry value + exit value, pnl)."""
+    pnls = [pnl - turnover * extra_per_side for turnover, pnl in trades]
+    pf = profit_factor(pnls)
+    net = sum(pnls)
+    return {
+        "extra_per_side": extra_per_side,
+        "net_profit": net,
+        "profit_factor": None if pf is None or math.isinf(pf) else pf,
+        "survives": bool(pnls) and net > 0,
+    }
+
+
+def walk_forward(trades: list[tuple[float, float]], folds: int = 4) -> dict:
+    """Result per equal stretch of time. Each trade is (position in the period 0..1, pnl)."""
+    parts = [{"trades": 0, "net_profit": 0.0} for _ in range(folds)]
+    for where, pnl in trades:
+        part = parts[min(folds - 1, max(0, int(where * folds)))]
+        part["trades"] += 1
+        part["net_profit"] += pnl
+    return {"folds": parts, "positive": sum(1 for p in parts if p["net_profit"] > 0), "of": folds}
+
+
 def quality(is_pnls: list[float], oos_pnls: list[float], initial: float = 100.0) -> dict:
     """Score, its parts, the verdict and the reasons in plain codes (translated by the interface)."""
     pf_is, pf_oos = profit_factor(is_pnls), profit_factor(oos_pnls)

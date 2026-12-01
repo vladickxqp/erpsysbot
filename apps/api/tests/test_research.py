@@ -152,3 +152,23 @@ def test_failed_evaluation_is_stored_and_the_run_continues(client):
         pass
     rows = client.get("/api/research/ranking").json()["rows"]
     assert [r["status"] for r in rows] == ["ERROR", "ERROR"] and "no market data" in rows[0]["error"]
+
+
+def test_cost_stress_and_walk_forward_can_be_checked_by_hand():
+    # two trades of 100 turnover each: +1.0 and -0.4; 0.25 % extra per side costs 0.25 per trade
+    s = scoring.cost_stress([(100.0, 1.0), (100.0, -0.4)], 0.0025)
+    assert s["net_profit"] == pytest.approx(0.1) and s["survives"] is True
+    assert s["profit_factor"] == pytest.approx(0.75 / 0.65)
+    assert scoring.cost_stress([(100.0, 0.2)], 0.0025)["survives"] is False
+    assert scoring.cost_stress([], 0.001)["survives"] is False
+    w = scoring.walk_forward([(0.0, 1.0), (0.1, -0.5), (0.3, -1.0), (0.6, 2.0), (1.0, 0.5)])
+    assert [p["trades"] for p in w["folds"]] == [2, 1, 1, 1] and (w["positive"], w["of"]) == (3, 4)
+    assert w["folds"][0]["net_profit"] == 0.5 and w["folds"][3]["net_profit"] == 0.5
+
+
+def test_evaluate_reports_stress_and_walk_forward():
+    inst = Instrument("BTC/USDT", D("0.00001"), D("0.00001"), D("5"), D("0.01"))
+    d = service.evaluate(synthetic(days=150), inst, "trend_momentum")["detail"]
+    assert sum(p["trades"] for p in d["walk_forward"]["folds"]) == d["all"]["trades"]
+    plain, hard = d["out_of_sample"]["net_profit"], d["stress"]["costs_x2"]["net_profit"]
+    assert hard <= d["stress"]["slippage_x2"]["net_profit"] <= plain

@@ -812,7 +812,9 @@
       "is": "Tuning",
       "dd": "Drawdown",
       "regime": "Best regime",
-      "why": "Why"
+      "why": "Why",
+      "stress": "Costs ×2",
+      "wf": "Periods in profit"
     },
     "status": {
       "PASS": "Passed",

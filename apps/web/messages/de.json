@@ -812,7 +812,9 @@
       "is": "Einstellung",
       "dd": "Drawdown",
       "regime": "Beste Marktphase",
-      "why": "Warum"
+      "why": "Warum",
+      "stress": "Kosten ×2",
+      "wf": "Abschnitte im Plus"
     },
     "status": {
       "PASS": "Bestanden",
