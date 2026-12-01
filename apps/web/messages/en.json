@@ -327,6 +327,7 @@
         "exchange_balance": "not enough balance on the exchange",
         "max_open_positions": "position limit reached",
         "duplicate_position": "a position on this pair already exists",
+        "correlated_position": "moves almost like a position that is already open",
         "stale_data": "data is stale",
         "spread_too_wide": "spread too wide",
         "invalid_quote": "invalid quote",

@@ -230,3 +230,17 @@ def test_weekly_loss_locks_the_bot_even_when_the_day_is_fine(user):
         db.commit()
         assert bot.status == "RISK_LOCKED" and bot.status_reason == "weekly_loss"
         assert db.scalars(select(Position)).all() == []
+
+
+def test_correlation_of_hourly_returns():
+    import numpy as np
+    import pandas as pd
+
+    rng = np.random.default_rng(3)
+    idx = pd.date_range("2026-11-01", periods=500, freq="1h", tz="UTC")
+    base = pd.Series(100 * np.exp(np.cumsum(rng.normal(0, 0.01, 500))), index=idx)
+    twin = base * (1 + rng.normal(0, 0.0005, 500))
+    other = pd.Series(100 * np.exp(np.cumsum(rng.normal(0, 0.01, 500))), index=idx)
+    assert service.correlation(base, twin) > 0.9
+    assert abs(service.correlation(base, other)) < 0.3
+    assert service.correlation(base.iloc[:50], twin.iloc[:50]) is None  # too short to judge

@@ -327,6 +327,7 @@
         "exchange_balance": "мало средств на бирже",
         "max_open_positions": "достигнут лимит позиций",
         "duplicate_position": "по этой паре уже есть позиция",
+        "correlated_position": "движется почти как уже открытая позиция",
         "stale_data": "данные устарели",
         "spread_too_wide": "слишком большой спред",
         "invalid_quote": "некорректная котировка",

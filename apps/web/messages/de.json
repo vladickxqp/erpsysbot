@@ -327,6 +327,7 @@
         "exchange_balance": "zu wenig Guthaben auf der Börse",
         "max_open_positions": "Positionslimit erreicht",
         "duplicate_position": "für dieses Paar gibt es schon eine Position",
+        "correlated_position": "bewegt sich fast wie eine schon offene Position",
         "stale_data": "Daten veraltet",
         "spread_too_wide": "Spread zu groß",
         "invalid_quote": "ungültiger Kurs",

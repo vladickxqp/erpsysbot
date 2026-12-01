@@ -27,6 +27,8 @@ class RiskSettings:
     fee_rate: Decimal = D("0.001")
     slippage_rate: Decimal = D("0.0005")
     min_reward_risk: Decimal = D("1.2")  # at the live fill price, after costs
+    # a second position that moves almost like an open one doubles the same bet
+    max_correlation: Decimal = D("0.8")
 
 
 @dataclass
@@ -42,6 +44,8 @@ class AccountState:
     open_symbols: frozenset[str] = frozenset()
     manual_lock: bool = False
     week_start_equity: Decimal = D(0)  # 0 = unknown: the weekly limit is not applied
+    # highest correlation of the candidate with an open position (hourly returns, 30 days); None = nothing open
+    correlation: Decimal | None = None
 
 
 @dataclass(frozen=True)
@@ -126,6 +130,8 @@ def approve(p: Proposal, s: RiskSettings, a: AccountState, inst: Instrument, m: 
         reasons.append("max_open_positions")
     if p.symbol in a.open_symbols:
         reasons.append("duplicate_position")
+    elif a.correlation is not None and a.correlation > s.max_correlation:
+        reasons.append("correlated_position")
     if now - m.data_time > s.max_data_age:
         reasons.append("stale_data")
     if m.bid <= 0 or m.ask <= 0 or m.ask < m.bid:

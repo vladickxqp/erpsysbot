@@ -16,6 +16,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
+import pandas as pd
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -683,6 +684,28 @@ def test_trade(db: Session, bot: Bot, quote: Quote | None = None, now: datetime 
     return pos
 
 
+CORRELATION_DAYS = 30
+
+
+def correlation(a: pd.Series, b: pd.Series, min_points: int = 200) -> float | None:
+    """Correlation of hourly returns over the hours both series have. None when there are too few."""
+    both = pd.concat([a.pct_change(), b.pct_change()], axis=1, join="inner").dropna()
+    if len(both) < min_points:
+        return None
+    value = both.iloc[:, 0].corr(both.iloc[:, 1])
+    return None if pd.isna(value) else float(value)
+
+
+def max_correlation(db: Session, exchange: str, symbol: str, others: frozenset[str], now: datetime) -> Decimal | None:
+    """The highest correlation of `symbol` with any of `others`; unknown pairs do not block a trade."""
+    from vektor.modules.marketdata import service as market
+
+    start = now - timedelta(days=CORRELATION_DAYS)
+    closes = {s: market.candles_frame(db, exchange, s, "1h", start=start)["close"] for s in {symbol, *others}}
+    found = [c for o in others if (c := correlation(closes[symbol], closes[o])) is not None]
+    return D(str(round(max(found), 4))) if found else None
+
+
 def _enter(
     db: Session,
     bot: Bot,
@@ -727,6 +750,9 @@ def _enter(
         data_time=datetime.fromisoformat(q["time"]) if q.get("time") else now,
         quote_volume_24h=D(str(q.get("quote_volume") or 0)),
     )
+    others = state.open_symbols - {sig.symbol}
+    if others:
+        state = replace(state, correlation=max_correlation(db, sig.exchange, sig.symbol, others, now))
     prop = Proposal(sig.symbol, sig.entry, sig.stop, sig.take, str(sig.id))
     verdict = approve(prop, settings, state, inst, mkt, now)
     if not verdict.approved:

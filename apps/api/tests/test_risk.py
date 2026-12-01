@@ -137,6 +137,15 @@ def test_levels_are_on_the_price_grid_and_stop_rounds_toward_entry():
     assert ceil_step(D("1.01"), D("0.1")) == D("1.1") and floor_step(D("1.09"), D("0.1")) == D("1.0")
 
 
+def test_a_position_that_moves_like_an_open_one_is_refused():
+    open_eth = dict(open_positions=1, open_symbols=frozenset({"ETH/USDT"}))
+    two = replace(S, max_open_positions=2)
+    d = approve(proposal(), two, account(**open_eth, correlation=D("0.91")), BTC, market(), NOW)
+    assert not d.approved and d.reasons == ["correlated_position"]
+    assert approve(proposal(), two, account(**open_eth, correlation=D("0.55")), BTC, market(), NOW).approved
+    assert approve(proposal(), two, account(**open_eth), BTC, market(), NOW).approved  # unknown: not blocked
+
+
 def test_weekly_limit_is_ignored_without_a_week_start_and_caps_the_risk_near_the_limit():
     assert lock_state(S, account(equity=D("90"), peak_equity=D("90"), day_start_equity=D("90")), NOW) is None
     small = replace(BTC, min_notional=D("1"))
