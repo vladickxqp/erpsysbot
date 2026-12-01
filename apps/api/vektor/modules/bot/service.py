@@ -49,6 +49,7 @@ RISK_LIMITS = {  # name: (min, max) — what the interface lets a user choose
     "risk_per_trade": (D("0.001"), D("0.02")),
     "max_open_positions": (1, 3),
     "daily_loss_limit": (D("0.005"), D("0.05")),
+    "weekly_loss_limit": (D("0.01"), D("0.15")),
     "max_drawdown": (D("0.02"), D("0.30")),
     "reserve": (D("0.10"), D("0.90")),
     "max_consecutive_losses": (1, 10),
@@ -58,6 +59,7 @@ DEFAULT_RISK = {
     "risk_per_trade": "0.005",
     "max_open_positions": 1,
     "daily_loss_limit": "0.015",
+    "weekly_loss_limit": "0.04",
     "max_drawdown": "0.10",
     "reserve": "0.30",
     "max_consecutive_losses": 3,
@@ -191,6 +193,7 @@ def risk_settings(bot: Bot) -> RiskSettings:
         risk_per_trade=D(str(r["risk_per_trade"])),
         max_open_positions=int(r["max_open_positions"]),
         daily_loss_limit=D(str(r["daily_loss_limit"])),
+        weekly_loss_limit=D(str(r.get("weekly_loss_limit", DEFAULT_RISK["weekly_loss_limit"]))),
         max_drawdown=D(str(r["max_drawdown"])),
         reserve=D(str(r["reserve"])),
         max_consecutive_losses=int(r["max_consecutive_losses"]),
@@ -620,6 +623,7 @@ def account_state(db: Session, bot: Bot, account: PaperAccount, eq: Decimal) -> 
         available=account.cash,
         peak_equity=account.peak_equity,
         day_start_equity=account.day_start_equity,
+        week_start_equity=account.week_start_equity or D(0),
         open_positions=len(open_positions(db, bot.owner_id)) + _opening(db, bot.owner_id),
         consecutive_losses=account.consecutive_losses,
         last_loss_at=account.last_loss_at,
@@ -851,6 +855,10 @@ def tick(db: Session, bot: Bot, quote: Quote = live_quote, now: datetime | None 
     today = now.date().isoformat()
     if account.day != today:
         account.day, account.day_start_equity = today, eq
+    iso = now.isocalendar()
+    week = f"{iso.year}-W{iso.week:02d}"
+    if account.week != week:
+        account.week, account.week_start_equity = week, eq
     account.peak_equity = max(account.peak_equity, eq)
     floor = capital_floor(bot, account)
     if eq <= floor and (bot.status != "STOPPED" or held):

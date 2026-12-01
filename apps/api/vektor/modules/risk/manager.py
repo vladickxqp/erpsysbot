@@ -15,6 +15,7 @@ class RiskSettings:
     risk_per_trade: Decimal = D("0.005")  # 0.5 % of equity
     max_open_positions: int = 1
     daily_loss_limit: Decimal = D("0.015")  # 1.5 % of the day's starting equity
+    weekly_loss_limit: Decimal = D("0.04")  # 4 % of the equity at the start of the ISO week
     max_drawdown: Decimal = D("0.10")  # from peak equity
     reserve: Decimal = D("0.30")  # never committed
     max_position_exposure: Decimal = D("0.70")  # of equity in one position
@@ -40,6 +41,7 @@ class AccountState:
     exchange_ok: bool = True
     open_symbols: frozenset[str] = frozenset()
     manual_lock: bool = False
+    week_start_equity: Decimal = D(0)  # 0 = unknown: the weekly limit is not applied
 
 
 @dataclass(frozen=True)
@@ -73,7 +75,7 @@ class Proposal:
 class RiskDecision:
     approved: bool
     reasons: list[str] = field(default_factory=list)
-    lock: str | None = None  # daily_loss | drawdown | cooldown | manual
+    lock: str | None = None  # daily_loss | weekly_loss | drawdown | cooldown | manual
     qty: Decimal = D(0)
     entry: Decimal = D(0)
     stop: Decimal = D(0)
@@ -102,6 +104,8 @@ def lock_state(s: RiskSettings, a: AccountState, now: datetime) -> str | None:
         return "drawdown"
     if a.day_start_equity > 0 and (a.day_start_equity - a.equity) / a.day_start_equity >= s.daily_loss_limit:
         return "daily_loss"
+    if a.week_start_equity > 0 and (a.week_start_equity - a.equity) / a.week_start_equity >= s.weekly_loss_limit:
+        return "weekly_loss"
     if (
         a.consecutive_losses >= s.max_consecutive_losses
         and a.last_loss_at is not None
@@ -155,6 +159,9 @@ def approve(p: Proposal, s: RiskSettings, a: AccountState, inst: Instrument, m: 
     if a.day_start_equity > 0:  # never risk more than what is left of today's loss limit
         day_left = a.day_start_equity * s.daily_loss_limit - max(a.day_start_equity - a.equity, D(0))
         risk_amount = min(risk_amount, day_left)
+    if a.week_start_equity > 0:  # the same for the week
+        week_left = a.week_start_equity * s.weekly_loss_limit - max(a.week_start_equity - a.equity, D(0))
+        risk_amount = min(risk_amount, week_left)
     if risk_amount <= 0:
         return RiskDecision(False, ["daily_budget_used"])
     qty = risk_amount / per_unit_risk

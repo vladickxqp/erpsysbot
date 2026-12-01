@@ -54,6 +54,7 @@ T = {
         },
         "riskWhat": {
             "daily_loss": "достигнут дневной лимит убытка",
+            "weekly_loss": "достигнут недельный лимит убытка",
             "drawdown": "достигнута максимальная просадка",
             "cooldown": "пауза после серии убытков",
             "manual": "ручная блокировка",
@@ -186,6 +187,7 @@ T = {
         },
         "riskWhat": {
             "daily_loss": "Tagesverlustlimit erreicht",
+            "weekly_loss": "Wochenverlustlimit erreicht",
             "drawdown": "maximaler Drawdown erreicht",
             "cooldown": "Pause nach Verlustserie",
             "manual": "manuelle Sperre",
@@ -318,6 +320,7 @@ T = {
         },
         "riskWhat": {
             "daily_loss": "daily loss limit reached",
+            "weekly_loss": "weekly loss limit reached",
             "drawdown": "maximum drawdown reached",
             "cooldown": "pause after a losing streak",
             "manual": "manual lock",

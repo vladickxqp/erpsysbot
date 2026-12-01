@@ -267,6 +267,10 @@
         "Tagesverlust-Limit",
         "Der Bot sperrt sich bis zum Ende des UTC-Tages."
       ],
+      "weekly_loss_limit": [
+        "Wochenverlustlimit",
+        "Der Bot sperrt bis Montag (UTC)."
+      ],
       "max_drawdown": [
         "Max. Drawdown",
         "Sperre nach Verlust vom Höchststand, bis du sie zurücksetzt."
@@ -334,6 +338,7 @@
         "buy_failed": "Börse lehnte den Kauf ab",
         "stop_refused": "Börse lehnte den Stop ab, sofort verkauft",
         "locked_daily_loss": "Tagesverlustlimit",
+        "locked_weekly_loss": "Wochenverlustlimit",
         "locked_drawdown": "maximaler Drawdown",
         "locked_cooldown": "Pause nach Verlustserie"
       }
@@ -616,6 +621,7 @@
     "protection": "Schutz",
     "limits": {
       "dayLoss": "Tagesverlust",
+      "weekLoss": "Wochenverlust",
       "drawdown": "Drawdown",
       "lossStreak": "Verluste in Folge"
     },

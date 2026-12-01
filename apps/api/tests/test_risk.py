@@ -67,6 +67,7 @@ def test_below_minimum_order_is_refused_not_rounded_up():
     ("state", "lock"),
     [
         (dict(equity=D("98.5"), day_start_equity=D("100")), "daily_loss"),
+        (dict(equity=D("96"), day_start_equity=D("96.5"), week_start_equity=D("100")), "weekly_loss"),
         (dict(equity=D("90"), peak_equity=D("100"), day_start_equity=D("90")), "drawdown"),
         (dict(consecutive_losses=3, last_loss_at=NOW - timedelta(hours=2)), "cooldown"),
         (dict(manual_lock=True), "manual"),
@@ -134,3 +135,11 @@ def test_levels_are_on_the_price_grid_and_stop_rounds_toward_entry():
     d = approve(proposal(stop=D("58810.07"), take=D("62410.09")), S, account(), BTC, market(), NOW)
     assert d.stop == D("58810.1") and d.take == D("62410.0")
     assert ceil_step(D("1.01"), D("0.1")) == D("1.1") and floor_step(D("1.09"), D("0.1")) == D("1.0")
+
+
+def test_weekly_limit_is_ignored_without_a_week_start_and_caps_the_risk_near_the_limit():
+    assert lock_state(S, account(equity=D("90"), peak_equity=D("90"), day_start_equity=D("90")), NOW) is None
+    small = replace(BTC, min_notional=D("1"))
+    a = account(equity=D("96.2"), day_start_equity=D("96.2"), week_start_equity=D("100"))
+    d = approve(proposal(), S, a, small, market(), NOW)
+    assert d.approved and d.risk_amount <= D("0.2")  # 4 % of 100 = 4, already lost 3.8

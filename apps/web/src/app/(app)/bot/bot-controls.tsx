@@ -10,7 +10,7 @@ import { ApiError, api } from "@/lib/api-client";
 import type { BotState, StrategyInfo } from "@/lib/trade-types";
 
 const STATUS_TONE = { RUNNING: "teal", PAUSED: "warn", STOPPED: "neutral", STARTING: "primary", ERROR: "danger", RISK_LOCKED: "danger" } as const;
-const PERCENT_FIELDS = new Set(["risk_per_trade", "daily_loss_limit", "max_drawdown", "reserve", "capital_floor"]);
+const PERCENT_FIELDS = new Set(["risk_per_trade", "daily_loss_limit", "weekly_loss_limit", "max_drawdown", "reserve", "capital_floor"]);
 
 export function BotControls({ initial, strategies, symbols }: { initial: BotState; strategies: StrategyInfo[]; symbols: string[] }) {
   const t = useTranslations("botPage");

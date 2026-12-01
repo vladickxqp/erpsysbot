@@ -214,3 +214,19 @@ def test_emergency_stop_closes_open_positions(user, monkeypatch):
         db.commit()
         pos = db.scalars(select(Position)).one()
         assert bot.status == "STOPPED" and pos.status == "closed" and pos.exit_reason == "emergency_exit"
+
+
+def test_weekly_loss_locks_the_bot_even_when_the_day_is_fine(user):
+    with new_session() as db:
+        setup_market(db)
+        bot, account = running_bot(db, user)
+        iso = NOW.isocalendar()
+        account.day, account.day_start_equity = NOW.date().isoformat(), D("95.5")
+        account.week, account.week_start_equity = f"{iso.year}-W{iso.week:02d}", D("100")
+        account.cash = D("95.5")  # nothing lost today, 4.5 % down this week
+        add_signal(db, created=NOW - timedelta(minutes=5))
+        db.commit()
+        service.tick(db, bot, quote(), now=NOW)
+        db.commit()
+        assert bot.status == "RISK_LOCKED" and bot.status_reason == "weekly_loss"
+        assert db.scalars(select(Position)).all() == []

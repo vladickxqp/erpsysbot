@@ -20,6 +20,7 @@ type Overview = Omit<Dashboard, "open_positions"> & {
   consecutive_losses: number;
   equity_curve: [string, string][];
   day_loss_pct: number;
+  week_loss_pct?: number;
   capital_floor: string;
   health: {
     worker_beat: string | null;
@@ -131,6 +132,7 @@ export default async function DashboardPage() {
   const risk = d.risk;
   const limits = [
     { key: "dayLoss", used: d.day_loss_pct, max: Number(risk.daily_loss_limit) * 100, unit: "%" },
+    { key: "weekLoss", used: d.week_loss_pct ?? 0, max: Number(risk.weekly_loss_limit ?? 0.04) * 100, unit: "%" },
     { key: "drawdown", used: d.drawdown_pct, max: Number(risk.max_drawdown) * 100, unit: "%" },
     { key: "lossStreak", used: d.consecutive_losses, max: Number(risk.max_consecutive_losses), unit: "" },
   ];

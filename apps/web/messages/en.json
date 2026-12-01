@@ -267,6 +267,10 @@
         "Daily loss limit",
         "Bot locks itself for the rest of the UTC day."
       ],
+      "weekly_loss_limit": [
+        "Weekly loss limit",
+        "The bot locks until Monday (UTC)."
+      ],
       "max_drawdown": [
         "Max drawdown",
         "Lock until you reset it after a loss from the peak."
@@ -334,6 +338,7 @@
         "buy_failed": "exchange refused the buy",
         "stop_refused": "exchange refused the stop, sold at once",
         "locked_daily_loss": "daily loss limit",
+        "locked_weekly_loss": "weekly loss limit",
         "locked_drawdown": "maximum drawdown",
         "locked_cooldown": "pause after a losing streak"
       }
@@ -616,6 +621,7 @@
     "protection": "Protection",
     "limits": {
       "dayLoss": "Daily loss",
+      "weekLoss": "Weekly loss",
       "drawdown": "Drawdown",
       "lossStreak": "Losses in a row"
     },

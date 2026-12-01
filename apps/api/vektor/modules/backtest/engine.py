@@ -156,6 +156,7 @@ def run(
 
     cash, qty, pos = initial, 0.0, None
     peak, day, day_start = initial, None, initial
+    week, week_start = None, initial
     losses_in_row, last_loss = 0, None
     res = Result(initial=initial, final=initial)
     fee, slip = params.fee_rate, params.slippage_rate
@@ -208,6 +209,8 @@ def run(
         peak = max(peak, equity)
         if day != close_time.date():
             day, day_start = close_time.date(), equity
+        if week != close_time.isocalendar()[:2]:
+            week, week_start = close_time.isocalendar()[:2], equity
         res.equity.append((str(close_time), equity))
 
         # 2) strategy invalidation or time limit at the hour close -> sell at the next open
@@ -235,6 +238,7 @@ def run(
             available=D(str(round(cash, 8))),
             peak_equity=D(str(round(peak, 8))),
             day_start_equity=D(str(round(day_start, 8))),
+            week_start_equity=D(str(round(week_start, 8))),
             consecutive_losses=losses_in_row,
             last_loss_at=last_loss,
         )

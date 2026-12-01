@@ -52,6 +52,8 @@ class PaperAccount(IdMixin, UpdatedMixin, Base):
     peak_equity: Mapped[Decimal] = mapped_column(Numeric(28, 8), nullable=False)
     day: Mapped[str | None] = mapped_column(String(10))  # UTC date of day_start_equity
     day_start_equity: Mapped[Decimal] = mapped_column(Numeric(28, 8), nullable=False)
+    week: Mapped[str | None] = mapped_column(String(10))  # ISO week of week_start_equity, e.g. 2026-W49
+    week_start_equity: Mapped[Decimal | None] = mapped_column(Numeric(28, 8))
     consecutive_losses: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     last_loss_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 

@@ -131,6 +131,9 @@ def dashboard(auth: Authenticated = Depends(current), db: Session = Depends(get_
     start = account.day_start_equity or account.initial_balance
     loss = max(Decimal(0), start - Decimal(data["equity"]))
     data["day_loss_pct"] = float(loss / start * 100) if start else 0.0
+    week_start = account.week_start_equity or start
+    week_loss = max(Decimal(0), week_start - Decimal(data["equity"]))
+    data["week_loss_pct"] = float(week_loss / week_start * 100) if week_start else 0.0
     data["capital_floor"] = str(service.capital_floor(bot, account))
     data["health"] = _health(db, auth.user.id, bot)
     from vektor.modules.signals.service import readiness
