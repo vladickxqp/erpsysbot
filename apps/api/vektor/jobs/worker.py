@@ -35,6 +35,55 @@ def schedule_market_sync() -> None:
             db.commit()
 
 
+GAP_NOTICE_MINUTES = 20
+
+
+def _active_owners(db) -> list:
+    from sqlalchemy import or_, select
+
+    from vektor.modules.bot.models import Bot, Position
+
+    holding = select(Position.owner_id).where(Position.status.in_(("open", "opening")))
+    return list(
+        db.scalars(
+            select(Bot.owner_id).where(or_(Bot.status.in_(("RUNNING", "RISK_LOCKED")), Bot.owner_id.in_(holding)))
+        )
+    )
+
+
+def lifecycle_notice(event: str) -> None:
+    """Tell active users when the server comes back after a gap or is about to stop."""
+    from vektor.modules.admin.models import Heartbeat
+    from vektor.modules.notify import service as notify
+    from vektor.modules.notify import texts
+
+    try:
+        with new_session() as db:
+            now = datetime.now(UTC)
+            if event == "start":
+                hb = db.get(Heartbeat, "worker")
+                if hb is None or (now - hb.beat_at).total_seconds() < GAP_NOTICE_MINUTES * 60:
+                    return
+                for owner in _active_owners(db):
+                    t = texts.T[texts.locale(db, owner)]
+                    notify.notify(
+                        db,
+                        owner,
+                        "status",
+                        t["backOnline"].format(
+                            minutes=int((now - hb.beat_at).total_seconds() // 60),
+                            start=hb.beat_at.strftime("%d.%m %H:%M"),
+                            end=now.strftime("%d.%m %H:%M"),
+                        ),
+                    )
+            else:
+                for owner in _active_owners(db):
+                    notify.send_now(db, owner, "status", texts.T[texts.locale(db, owner)]["serverStop"])
+            db.commit()
+    except Exception:  # noqa: BLE001 - a notice must never keep the worker from starting or stopping
+        log.warning("lifecycle notice failed", exc_info=True)
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)  # request URLs may contain tokens
@@ -42,6 +91,7 @@ def main() -> None:
     signal.signal(signal.SIGTERM, _handle_stop)
     signal.signal(signal.SIGINT, _handle_stop)
     log.info("worker started, job kinds: %s", sorted(queue.HANDLERS) or "none")
+    lifecycle_notice("start")
     last_housekeeping = 0.0
     last_market_sync = 0.0
     last_poll = 0.0
@@ -98,6 +148,7 @@ def main() -> None:
             busy = False
         if not busy:
             time.sleep(2)
+    lifecycle_notice("stop")
     log.info("worker stopped")
 
 

@@ -252,6 +252,10 @@
       "max_consecutive_losses": [
         "Убытков подряд",
         "После этого пауза на 24 часа."
+      ],
+      "capital_floor": [
+        "Нижняя граница капитала",
+        "Если капитал опустится ниже этой доли от стартового, бот закроет всё и остановится."
       ]
     },
     "statuses": {
@@ -553,7 +557,71 @@
     "events": "Последние события",
     "allHistory": "Вся история",
     "noEvents": "Событий пока нет.",
-    "disclaimer": "VEKTOR не даёт инвестиционных советов. Торговля криптовалютой рискованна; прошлые результаты и бэктесты не гарантируют будущих."
+    "disclaimer": "VEKTOR не даёт инвестиционных советов. Торговля криптовалютой рискованна; прошлые результаты и бэктесты не гарантируют будущих.",
+    "live": "Live",
+    "healthTitle": "Состояние системы",
+    "health": {
+      "server": "Сервер",
+      "data": "Рыночные данные",
+      "exchange": "Биржа",
+      "telegram": "Telegram"
+    },
+    "healthOk": {
+      "server": "работает",
+      "exchange": "ключ работает",
+      "telegram": "привязан"
+    },
+    "healthBad": {
+      "data": "ошибка загрузки",
+      "exchange": "ключ не работает",
+      "telegram": "не настроен"
+    },
+    "healthData": "свеча {time}",
+    "healthPaper": "не нужна (paper)",
+    "healthTgLink": "не привязан — Настройки",
+    "never": "ещё не было",
+    "readinessTitle": "Условия входа сейчас",
+    "readinessNote": "обновляется с каждой закрытой часовой свечой",
+    "conditionsMet": "{met} из {total}",
+    "readinessNone": "Условия пока недоступны.",
+    "yes": "выполнено",
+    "no": "не выполнено",
+    "watchlist": "Пары",
+    "openMarket": "Рынок",
+    "fearGreedShort": "Страх и жадность {value}",
+    "floor": "Нижняя граница капитала",
+    "checks": {
+      "data": "Достаточно данных",
+      "4h close > EMA200": "4h: цена выше EMA200 (рынок растёт)",
+      "4h EMA50 > EMA200": "4h: EMA50 выше EMA200",
+      "4h ADX": "4h: тренд достаточно сильный",
+      "4h ADX (no trend)": "4h: нет сильного тренда",
+      "4h near EMA200": "4h: цена около EMA200",
+      "4h not falling (EMA50 >= EMA200)": "4h: рынок не падает",
+      "1h squeeze before": "1h: было сжатие волатильности",
+      "1h close above upper band": "1h: закрытие выше верхней полосы",
+      "1h volume": "1h: объём выше обычного",
+      "1h close > previous high": "1h: закрытие выше прошлого максимума",
+      "1h RSI turning up": "1h: RSI разворачивается вверх",
+      "1h pullback to EMA20": "1h: откат к EMA20",
+      "1h MACD hist rising": "1h: импульс MACD растёт",
+      "1h MACD hist > 0": "1h: MACD выше нуля",
+      "1h previous close < lower band": "1h: закрытие ниже нижней полосы",
+      "1h previous RSI oversold": "1h: RSI перепродан",
+      "1h close back inside band": "1h: возврат внутрь полос",
+      "1h previous close at or below level": "1h: цена у уровня",
+      "1h close above level": "1h: пробой уровня",
+      "1h strong close": "1h: сильное закрытие",
+      "not overextended": "Не слишком далеко от средней",
+      "target above entry": "Цель выше входа",
+      "R:R after costs": "Прибыль/риск после комиссий",
+      "costs vs risk": "Комиссии малы относительно риска",
+      "1h EMA20 > EMA50": "1h: EMA20 выше EMA50",
+      "1h RSI in range": "1h: RSI в рабочем диапазоне",
+      "1h ATR%": "1h: волатильность в норме",
+      "15m close > EMA20": "15m: цена выше EMA20",
+      "1h close > EMA20": "1h: цена выше EMA20"
+    }
   },
   "strategiesPage": {
     "title": "Стратегии",

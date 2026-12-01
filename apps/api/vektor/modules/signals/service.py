@@ -65,6 +65,38 @@ def scan_symbol(db: Session, exchange: str, symbol: str, now: datetime | None = 
     return created
 
 
+# entry conditions per (symbol, strategy), reused until a new closed 1h candle arrives
+_readiness_cache: dict[tuple, list[dict]] = {}
+
+
+def readiness(db: Session, exchange: str, symbol: str, strategy_ids: list[str]) -> dict[str, list[dict]]:
+    """Which entry conditions each strategy sees right now (the decision inspector for the overview)."""
+    from vektor.modules.marketdata.models import MarketDataMeta
+
+    meta = db.get(MarketDataMeta, (exchange, symbol, "1h"))
+    stamp = meta.last_candle_ts if meta else None
+    out, frames = {}, None
+    for sid in strategy_ids:
+        module = registry.STRATEGIES.get(sid)
+        if module is None:
+            continue
+        key = (exchange, symbol, sid, stamp)
+        if key not in _readiness_cache:
+            if frames is None:
+                h1 = market.candles_frame(db, exchange, symbol, "1h", limit=400)
+                h4 = market.candles_frame(db, exchange, symbol, "4h", limit=400)
+                m15 = market.candles_frame(db, exchange, symbol, "15m", limit=400)
+                if len(h1) < 210 or len(h4) < 210:
+                    return {}
+                frames = (add_all(h4), add_all(h1), add_all(m15) if len(m15) else None)
+            d = module.evaluate(*frames, module.Params())
+            _readiness_cache[key] = [{"name": c.name, "ok": c.ok} for c in d.checks]
+            for old in [k for k in _readiness_cache if k[:3] == key[:3] and k != key]:
+                del _readiness_cache[old]
+        out[sid] = _readiness_cache[key]
+    return out
+
+
 def resolve_open(db: Session, exchange: str, now: datetime | None = None) -> int:
     """Mark open signals as hit_take / hit_stop / expired using the 15m candles after the signal (stop first)."""
     now = now or datetime.now(UTC)

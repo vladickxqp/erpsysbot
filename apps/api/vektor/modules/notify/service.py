@@ -82,6 +82,19 @@ def send_job(db: Session, job: Job) -> None:
         raise
 
 
+def send_now(db: Session, owner_id: uuid.UUID, kind: str, text: str) -> Notification:
+    """Store and send at once, without the queue: for a worker that is about to stop."""
+    n = Notification(owner_id=owner_id, kind=kind, text=text[:3500])
+    db.add(n)
+    db.flush()
+    if configured():
+        try:
+            send_job(db, Job(kind="notify.telegram", payload={"id": str(n.id)}))
+        except Exception:  # noqa: BLE001 - the stop must not hang on Telegram
+            log.warning("telegram send on stop failed")
+    return n
+
+
 def link_code(db: Session, owner_id: uuid.UUID) -> dict:
     if not configured():
         raise AppError("telegram_not_configured", 503)

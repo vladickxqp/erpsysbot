@@ -12,6 +12,7 @@ from vektor.modules.bot.models import BotEvent, PaperAccount, Position
 from vektor.modules.exchange.models import ExchangeCredential
 from vektor.modules.execution.bybit import BybitExecutor, Fill
 from vektor.modules.identity.models import User
+from vektor.modules.signals.models import TradingSignal
 
 
 class FakeExchange:
@@ -24,6 +25,8 @@ class FakeExchange:
         self.found = None  # what a lookup by client id returns after a failed buy
         self.sell_price = D("62600")
         self.resting = 0
+        self.states = {}
+        self.balance = D("50000")
 
     def buy(self, symbol, qty, client_id):
         self.calls.append(("buy", symbol, qty, client_id))
@@ -37,11 +40,18 @@ class FakeExchange:
         if self.fail_stop:
             raise RuntimeError("stop refused")
         self.resting += 1
-        return "S1" if self.resting == 1 else "T1"
+        return {1: "S1", 2: "T1"}.get(self.resting, f"R{self.resting}")
 
     def stop_fill(self, symbol, order_id):
         self.calls.append(("stop_fill", order_id))
         return self.filled.get(order_id)
+
+    def order_state(self, symbol, order_id):
+        self.calls.append(("state", order_id))
+        return self.states.get(order_id, "open")
+
+    def free(self, asset):
+        return self.balance
 
     def find(self, symbol, client_id):
         self.calls.append(("find", client_id))
@@ -304,3 +314,110 @@ def test_bybit_executor_finds_orders_by_client_id():
     found = ex.find("SOL/USDT", "known")
     assert found.order_id == "O9" and found.qty == D("0.2") - D("0.0002")
     assert ex.find("SOL/USDT", "unknown") is None
+
+
+def test_missing_stop_is_placed_again(demo):
+    fake, owner = demo
+    open_one(owner)
+    fake.states["S1"] = "gone"  # cancelled by hand on the exchange
+    with new_session() as db:
+        bot, _ = service.get_or_create(db, owner)
+        service.tick(db, bot, quote(), now=NOW + timedelta(minutes=15))
+        db.commit()
+        pos = db.scalars(select(Position)).one()
+        assert pos.status == "open" and pos.stop_order_id == "R3"
+        assert db.scalar(select(BotEvent.id).where(BotEvent.message.like("%placed again%")))
+
+
+def test_missing_stop_that_cannot_be_replaced_closes_the_position(demo):
+    fake, owner = demo
+    open_one(owner)
+    fake.states["S1"] = "gone"
+    fake.fail_stop = True
+    with new_session() as db:
+        bot, _ = service.get_or_create(db, owner)
+        service.tick(db, bot, quote(), now=NOW + timedelta(minutes=15))
+        db.commit()
+        pos = db.scalars(select(Position)).one()
+        assert pos.status == "closed" and pos.exit_reason == "stop_order_failed"
+
+
+def test_low_exchange_balance_blocks_the_buy(demo):
+    fake, owner = demo
+    fake.balance = D("1")
+    open_one(owner)
+    with new_session() as db:
+        assert db.scalars(select(Position)).first() is None
+        assert db.scalar(select(BotEvent.id).where(BotEvent.message.like("%balance too low%")))
+    assert "buy" not in [c[0] for c in fake.calls]
+
+
+def test_old_signal_is_not_traded(client):
+    uid = register(client).json()["id"]
+    with new_session() as db:
+        owner = db.get(User, uid).id
+        setup_market(db)
+        running_bot(db, owner)
+        add_signal(db, created=NOW - timedelta(hours=3))
+        db.commit()
+    with new_session() as db:
+        bot, _ = service.get_or_create(db, owner)
+        bot.last_tick_at = NOW - timedelta(days=3)  # restarted after a long pause
+        sig = db.scalars(select(TradingSignal)).one()
+        sig.created_at = NOW - timedelta(minutes=30)
+        service.tick(db, bot, quote(), now=NOW)
+        db.commit()
+        assert db.scalars(select(Position)).first() is None
+        assert db.scalar(select(BotEvent.id).where(BotEvent.message.like("%signal too old%")))
+
+
+def test_capital_floor_closes_everything_and_stops(client):
+    uid = register(client).json()["id"]
+    with new_session() as db:
+        owner = db.get(User, uid).id
+        setup_market(db)
+        bot, account = running_bot(db, owner)
+        account.cash = D("79")  # below 80 % of the 100 start
+        db.commit()
+    with new_session() as db:
+        bot, _ = service.get_or_create(db, owner)
+        service.tick(db, bot, quote(), now=NOW)
+        db.commit()
+        assert bot.status == "STOPPED" and bot.status_reason == "capital floor reached"
+        assert db.scalar(select(BotEvent.id).where(BotEvent.message.like("capital floor reached%")))
+
+
+def test_paused_bot_still_protects_its_open_position(client):
+    uid = register(client).json()["id"]
+    with new_session() as db:
+        owner = db.get(User, uid).id
+        setup_market(db)
+        running_bot(db, owner)
+        add_signal(db)
+        db.commit()
+    with new_session() as db:
+        bot, _ = service.get_or_create(db, owner)
+        service.tick(db, bot, quote(), now=NOW)
+        service.set_status(db, bot, "pause")
+        candle(db, NOW, 58500, 60100)
+        db.commit()
+    with new_session() as db:
+        bot, _ = service.get_or_create(db, owner)
+        service.tick(db, bot, quote(), now=NOW + timedelta(minutes=20))
+        db.commit()
+        pos = db.scalars(select(Position)).one()
+        assert pos.status == "closed" and pos.exit_reason == "stop_loss"
+
+
+def test_repeated_error_is_sent_once_an_hour(client):
+    from vektor.modules.notify.models import Notification
+
+    uid = register(client).json()["id"]
+    with new_session() as db:
+        owner = db.get(User, uid).id
+        for _ in range(3):
+            service.event(db, owner, "error", "no live price for SOL/USDT")
+            db.flush()
+        db.commit()
+        assert len(db.scalars(select(Notification).where(Notification.kind == "error")).all()) == 1
+        assert len(db.scalars(select(BotEvent).where(BotEvent.kind == "error")).all()) == 3

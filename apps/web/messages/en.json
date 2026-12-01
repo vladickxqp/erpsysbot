@@ -252,6 +252,10 @@
       "max_consecutive_losses": [
         "Losses in a row",
         "Pause for 24 h after this many losses."
+      ],
+      "capital_floor": [
+        "Capital floor",
+        "If capital falls below this share of the start, the bot closes everything and stops."
       ]
     },
     "statuses": {
@@ -553,7 +557,71 @@
     "events": "Recent events",
     "allHistory": "Full history",
     "noEvents": "No events yet.",
-    "disclaimer": "VEKTOR gives no investment advice. Crypto trading is risky; past results and backtests do not guarantee future ones."
+    "disclaimer": "VEKTOR gives no investment advice. Crypto trading is risky; past results and backtests do not guarantee future ones.",
+    "live": "Live",
+    "healthTitle": "System health",
+    "health": {
+      "server": "Server",
+      "data": "Market data",
+      "exchange": "Exchange",
+      "telegram": "Telegram"
+    },
+    "healthOk": {
+      "server": "running",
+      "exchange": "key works",
+      "telegram": "linked"
+    },
+    "healthBad": {
+      "data": "loading error",
+      "exchange": "key not working",
+      "telegram": "not set up"
+    },
+    "healthData": "candle {time}",
+    "healthPaper": "not needed (paper)",
+    "healthTgLink": "not linked — Settings",
+    "never": "never",
+    "readinessTitle": "Entry conditions now",
+    "readinessNote": "updates with every closed hourly candle",
+    "conditionsMet": "{met} of {total}",
+    "readinessNone": "Conditions not available yet.",
+    "yes": "met",
+    "no": "not met",
+    "watchlist": "Pairs",
+    "openMarket": "Market",
+    "fearGreedShort": "Fear & Greed {value}",
+    "floor": "Capital floor",
+    "checks": {
+      "data": "Enough data",
+      "4h close > EMA200": "4h: price above EMA200 (market rising)",
+      "4h EMA50 > EMA200": "4h: EMA50 above EMA200",
+      "4h ADX": "4h: trend strong enough",
+      "4h ADX (no trend)": "4h: no strong trend",
+      "4h near EMA200": "4h: price near EMA200",
+      "4h not falling (EMA50 >= EMA200)": "4h: market not falling",
+      "1h squeeze before": "1h: volatility squeeze before",
+      "1h close above upper band": "1h: close above upper band",
+      "1h volume": "1h: volume above normal",
+      "1h close > previous high": "1h: close above previous high",
+      "1h RSI turning up": "1h: RSI turning up",
+      "1h pullback to EMA20": "1h: pullback to EMA20",
+      "1h MACD hist rising": "1h: MACD momentum rising",
+      "1h MACD hist > 0": "1h: MACD above zero",
+      "1h previous close < lower band": "1h: close below lower band",
+      "1h previous RSI oversold": "1h: RSI oversold",
+      "1h close back inside band": "1h: back inside the bands",
+      "1h previous close at or below level": "1h: price at the level",
+      "1h close above level": "1h: break above the level",
+      "1h strong close": "1h: strong close",
+      "not overextended": "Not too far from the mean",
+      "target above entry": "Target above entry",
+      "R:R after costs": "Reward/risk after costs",
+      "costs vs risk": "Costs small versus risk",
+      "1h EMA20 > EMA50": "1h: EMA20 above EMA50",
+      "1h RSI in range": "1h: RSI in working range",
+      "1h ATR%": "1h: volatility normal",
+      "15m close > EMA20": "15m: price above EMA20",
+      "1h close > EMA20": "1h: price above EMA20"
+    }
   },
   "strategiesPage": {
     "title": "Strategies",

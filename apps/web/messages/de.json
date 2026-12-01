@@ -252,6 +252,10 @@
       "max_consecutive_losses": [
         "Verluste in Folge",
         "Danach 24 h Pause."
+      ],
+      "capital_floor": [
+        "Kapitaluntergrenze",
+        "Fällt das Kapital unter diesen Anteil des Startkapitals, schließt der Bot alles und stoppt."
       ]
     },
     "statuses": {
@@ -553,7 +557,71 @@
     "events": "Letzte Ereignisse",
     "allHistory": "Gesamter Verlauf",
     "noEvents": "Noch keine Ereignisse.",
-    "disclaimer": "VEKTOR gibt keine Anlageberatung. Kryptohandel ist riskant; vergangene Ergebnisse und Backtests garantieren keine künftigen."
+    "disclaimer": "VEKTOR gibt keine Anlageberatung. Kryptohandel ist riskant; vergangene Ergebnisse und Backtests garantieren keine künftigen.",
+    "live": "Live",
+    "healthTitle": "Systemzustand",
+    "health": {
+      "server": "Server",
+      "data": "Marktdaten",
+      "exchange": "Börse",
+      "telegram": "Telegram"
+    },
+    "healthOk": {
+      "server": "läuft",
+      "exchange": "Schlüssel funktioniert",
+      "telegram": "verknüpft"
+    },
+    "healthBad": {
+      "data": "Ladefehler",
+      "exchange": "Schlüssel funktioniert nicht",
+      "telegram": "nicht eingerichtet"
+    },
+    "healthData": "Kerze {time}",
+    "healthPaper": "nicht nötig (Paper)",
+    "healthTgLink": "nicht verknüpft — Einstellungen",
+    "never": "noch nie",
+    "readinessTitle": "Einstiegsbedingungen jetzt",
+    "readinessNote": "aktualisiert mit jeder geschlossenen Stundenkerze",
+    "conditionsMet": "{met} von {total}",
+    "readinessNone": "Bedingungen noch nicht verfügbar.",
+    "yes": "erfüllt",
+    "no": "nicht erfüllt",
+    "watchlist": "Paare",
+    "openMarket": "Markt",
+    "fearGreedShort": "Fear & Greed {value}",
+    "floor": "Kapitaluntergrenze",
+    "checks": {
+      "data": "Genug Daten",
+      "4h close > EMA200": "4h: Kurs über EMA200 (Markt steigt)",
+      "4h EMA50 > EMA200": "4h: EMA50 über EMA200",
+      "4h ADX": "4h: Trend stark genug",
+      "4h ADX (no trend)": "4h: kein starker Trend",
+      "4h near EMA200": "4h: Kurs nahe EMA200",
+      "4h not falling (EMA50 >= EMA200)": "4h: Markt fällt nicht",
+      "1h squeeze before": "1h: vorher Volatilitätsenge",
+      "1h close above upper band": "1h: Schluss über oberem Band",
+      "1h volume": "1h: Volumen über normal",
+      "1h close > previous high": "1h: Schluss über letztem Hoch",
+      "1h RSI turning up": "1h: RSI dreht nach oben",
+      "1h pullback to EMA20": "1h: Rücksetzer zur EMA20",
+      "1h MACD hist rising": "1h: MACD-Impuls steigt",
+      "1h MACD hist > 0": "1h: MACD über null",
+      "1h previous close < lower band": "1h: Schluss unter unterem Band",
+      "1h previous RSI oversold": "1h: RSI überverkauft",
+      "1h close back inside band": "1h: zurück ins Band",
+      "1h previous close at or below level": "1h: Kurs am Niveau",
+      "1h close above level": "1h: Ausbruch über Niveau",
+      "1h strong close": "1h: starker Schluss",
+      "not overextended": "Nicht zu weit vom Mittel",
+      "target above entry": "Ziel über Einstieg",
+      "R:R after costs": "Chance/Risiko nach Kosten",
+      "costs vs risk": "Kosten klein gegenüber Risiko",
+      "1h EMA20 > EMA50": "1h: EMA20 über EMA50",
+      "1h RSI in range": "1h: RSI im Arbeitsbereich",
+      "1h ATR%": "1h: Volatilität normal",
+      "15m close > EMA20": "15m: Kurs über EMA20",
+      "1h close > EMA20": "1h: Kurs über EMA20"
+    }
   },
   "strategiesPage": {
     "title": "Strategien",

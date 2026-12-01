@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from vektor.core.config import get_settings
 from vektor.core.db import get_db
 from vektor.core.errors import AppError
 from vektor.modules.bot import service
@@ -109,6 +110,18 @@ def dashboard(auth: Authenticated = Depends(current), db: Session = Depends(get_
     start = account.day_start_equity or account.initial_balance
     loss = max(Decimal(0), start - Decimal(data["equity"]))
     data["day_loss_pct"] = float(loss / start * 100) if start else 0.0
+    data["capital_floor"] = str(service.capital_floor(bot, account))
+    data["health"] = _health(db, auth.user.id, bot)
+    from vektor.modules.signals.service import readiness
+
+    data["readiness"] = []
+    for symbol in bot.symbols[:3]:
+        try:
+            per = readiness(db, get_settings().exchange, symbol, bot.strategies[:3])
+        except Exception:  # noqa: BLE001 - the card then says the conditions are unavailable
+            per = {}
+        for sid, checks in per.items():
+            data["readiness"].append({"symbol": symbol, "strategy": sid, "checks": checks})
     data["events"] = [
         {"time": e.created_at.isoformat(), "kind": e.kind, "message": e.message, "data": e.data}
         for e in db.scalars(
@@ -132,6 +145,33 @@ def events(
         {"time": e.created_at.isoformat(), "kind": e.kind, "message": e.message, "data": e.data}
         for e in db.scalars(q.order_by(BotEvent.created_at.desc()).limit(limit))
     ]
+
+
+def _health(db: Session, owner_id, bot) -> dict:
+    """Signs of life for the overview: worker heartbeat, freshness of the data, exchange key, Telegram."""
+    from vektor.modules.admin.models import Heartbeat
+    from vektor.modules.exchange.models import ExchangeCredential
+    from vektor.modules.marketdata.models import MarketDataMeta
+    from vektor.modules.notify.models import TelegramLink
+    from vektor.modules.notify.service import configured
+
+    hb = db.get(Heartbeat, "worker")
+    exchange = get_settings().exchange
+    meta = db.get(MarketDataMeta, (exchange, bot.symbols[0], "15m")) if bot.symbols else None
+    key = db.get(ExchangeCredential, (owner_id, "demo")) if bot.mode == "demo" else None
+    return {
+        "worker_beat": hb.beat_at.isoformat() if hb else None,
+        "data_candle": meta.last_candle_ts.isoformat() if meta and meta.last_candle_ts else None,
+        "data_error": meta.last_error if meta else None,
+        "exchange": None
+        if bot.mode == "paper"
+        else {
+            "connected": key is not None and not key.last_error,
+            "verified_at": key.verified_at.isoformat() if key and key.verified_at else None,
+            "error": key.last_error if key else "missing",
+        },
+        "telegram": {"configured": configured(), "linked": db.get(TelegramLink, owner_id) is not None},
+    }
 
 
 def _position(p: Position) -> dict:

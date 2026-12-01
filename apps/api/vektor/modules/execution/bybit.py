@@ -109,6 +109,23 @@ class BybitExecutor:
                     return "pending"
         return None
 
+    def order_state(self, symbol: str, order_id: str) -> str:
+        """open (resting), filled, or gone (cancelled, rejected, expired or unknown)."""
+        import ccxt
+
+        try:
+            o = self._fetch(order_id, symbol, stop=True)
+        except ccxt.OrderNotFound:
+            return "gone"
+        if o.get("status") == "open":
+            return "open"
+        if o.get("status") == "closed" and _d(o.get("filled")) > 0:
+            return "filled"
+        return "gone"
+
+    def free(self, asset: str) -> Decimal:
+        return _d(self.ex.fetch_balance()["free"].get(asset))
+
     def stop_fill(self, symbol: str, order_id: str) -> Fill | None:
         """The stop's fill if the exchange executed it, else None (still waiting)."""
         o = self._fetch(order_id, symbol, stop=True)

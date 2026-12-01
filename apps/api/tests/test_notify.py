@@ -177,3 +177,25 @@ def test_entry_and_exit_texts_are_complete():
     assert "Риск 0.50 USDT" in entry and "Volatility Breakout" in entry
     out = texts.exit_(pos, "ru")
     assert "цель достигнута" in out and "+0.88 USDT" in out and "(+1.8 R)" in out
+
+
+def test_server_gap_and_stop_are_reported(client, tg):
+    from datetime import UTC, datetime, timedelta
+
+    from vektor.jobs import worker
+    from vektor.modules.admin.models import Heartbeat
+
+    uid = register(client, interface_locale="ru").json()["id"]
+    with new_session() as db:
+        owner = db.get(User, uid).id
+        db.add(TelegramLink(owner_id=owner, chat_id=77))
+        bot, _ = bot_service.get_or_create(db, owner)
+        bot.status = "RUNNING"
+        db.add(Heartbeat(name="worker", beat_at=datetime.now(UTC) - timedelta(hours=3), info={}))
+        db.commit()
+    worker.lifecycle_notice("start")
+    while queue.run_one():
+        pass
+    assert any("снова на связи" in text and "180 мин" in text for chat, text in tg.sent if chat == 77)
+    worker.lifecycle_notice("stop")
+    assert any("останавливается" in text for chat, text in tg.sent if chat == 77)

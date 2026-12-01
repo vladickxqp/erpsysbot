@@ -6,6 +6,7 @@ import type { Sentiment } from "@/components/fear-greed";
 import { apiGet } from "@/lib/api-server";
 import type { BotEvent, Dashboard, MarketRow, PositionRow } from "@/lib/trade-types";
 import { num } from "@/lib/trade-types";
+import { LiveRefresh } from "@/components/live-refresh";
 import { EmergencyButton } from "./emergency-button";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -19,6 +20,15 @@ type Overview = Omit<Dashboard, "open_positions"> & {
   consecutive_losses: number;
   equity_curve: [string, string][];
   day_loss_pct: number;
+  capital_floor: string;
+  health: {
+    worker_beat: string | null;
+    data_candle: string | null;
+    data_error: string | null;
+    exchange: { connected: boolean; verified_at: string | null; error: string | null } | null;
+    telegram: { configured: boolean; linked: boolean };
+  };
+  readiness: { symbol: string; strategy: string; checks: { name: string; ok: boolean }[] }[];
   open_positions: (PositionRow & { price: string | null; stop_on_exchange: boolean; take_on_exchange: boolean })[];
 };
 
@@ -119,15 +129,55 @@ export default async function DashboardPage() {
     { key: "drawdown", used: d.drawdown_pct, max: Number(risk.max_drawdown) * 100, unit: "%" },
     { key: "lossStreak", used: d.consecutive_losses, max: Number(risk.max_consecutive_losses), unit: "" },
   ];
+  const floor = num(d.capital_floor) ?? 0;
+  const equityNow = num(d.equity) ?? 0;
+  const initial = num(d.initial_balance) ?? 0;
+  const floorShare = initial > floor ? Math.min(100, Math.max(0, ((initial - equityNow) / (initial - floor)) * 100)) : 0;
   const riskAmount = (num(d.equity) ?? 0) * Number(risk.risk_per_trade);
   const strategyName = (id: string) => t.has(`strategyNames.${id}`) ? t(`strategyNames.${id}`) : id;
+  const minutesAgo = (iso: string | null) => (iso ? Math.max(0, Math.round((now - Date.parse(iso)) / 60000)) : null);
+  const ago = (iso: string | null) => (iso ? f.relativeTime(new Date(iso), new Date(now)) : t("never"));
+  const hb = minutesAgo(d.health.worker_beat);
+  const candle = minutesAgo(d.health.data_candle);
+  const health: { key: string; ok: boolean | null; text: string }[] = [
+    { key: "server", ok: hb !== null && hb <= 3, text: hb !== null && hb <= 3 ? t("healthOk.server") : ago(d.health.worker_beat) },
+    {
+      key: "data",
+      ok: d.health.data_error ? false : candle !== null && candle <= 45,
+      text: d.health.data_error ? t("healthBad.data") : candle !== null ? t("healthData", { time: ago(d.health.data_candle) }) : t("never"),
+    },
+    d.health.exchange
+      ? { key: "exchange", ok: d.health.exchange.connected, text: d.health.exchange.connected ? t("healthOk.exchange") : t("healthBad.exchange") }
+      : { key: "exchange", ok: true, text: t("healthPaper") },
+    {
+      key: "telegram",
+      ok: d.health.telegram.linked ? true : d.health.telegram.configured ? null : false,
+      text: d.health.telegram.linked ? t("healthOk.telegram") : d.health.telegram.configured ? t("healthTgLink") : t("healthBad.telegram"),
+    },
+  ];
+  const checkName = (name: string) => (t.has(`checks.${name}`) ? t(`checks.${name}`) : name);
 
   return (
     <div className="space-y-5">
-      <header className="flex flex-col gap-1.5">
-        <span className="text-[13px] text-text-2">{f.dateTime(new Date(now), { weekday: "long", day: "numeric", month: "long" })}</span>
-        <h1 className="text-[30px] font-semibold tracking-[-0.02em]">{t("title")}</h1>
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div className="flex flex-col gap-1.5">
+          <span className="text-[13px] text-text-2">{f.dateTime(new Date(now), { weekday: "long", day: "numeric", month: "long" })}</span>
+          <h1 className="text-[30px] font-semibold tracking-[-0.02em]">{t("title")}</h1>
+        </div>
+        <LiveRefresh seconds={15} />
       </header>
+
+      <section aria-label={t("healthTitle")} className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {health.map((h) => (
+          <div key={h.key} className="card flex items-center gap-3 px-4 py-3">
+            <span className={`size-2.5 shrink-0 rounded-full ${h.ok === true ? "bg-teal" : h.ok === false ? "bg-danger" : "bg-warn"}`} />
+            <div className="flex min-w-0 flex-col">
+              <span className="text-[12px] text-text-2">{t(`health.${h.key}`)}</span>
+              <span className="truncate text-[13px] font-medium">{h.text}</span>
+            </div>
+          </div>
+        ))}
+      </section>
 
       <section className="grid gap-4 lg:grid-cols-3">
         <article className="card flex flex-col gap-5 p-6 sm:p-7 lg:col-span-2">
@@ -377,9 +427,97 @@ export default async function DashboardPage() {
               </div>
             );
           })}
+          <div className="flex flex-col gap-2">
+            <div className="flex justify-between text-[13px]">
+              <span className="text-text-2">{t("floor")}</span>
+              <span className="font-mono tabular">{money(floor)} {cur}</span>
+            </div>
+            <div className="h-1.5 rounded-full bg-white/[0.06]">
+              <div
+                className={`h-1.5 rounded-full ${floorShare >= 80 ? "bg-danger" : floorShare >= 50 ? "bg-warn" : "bg-teal"}`}
+                style={{ width: `${Math.max(2, floorShare)}%` }}
+              />
+            </div>
+          </div>
           <div className="mt-auto">
             <EmergencyButton disabled={d.status === "STOPPED" && !d.open_positions.length} />
           </div>
+        </article>
+      </section>
+
+      <section className="grid gap-4 lg:grid-cols-3">
+        <article className="card flex flex-col gap-4 p-6 sm:p-7 lg:col-span-2">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-[17px] font-semibold">{t("readinessTitle")}</h2>
+            <span className="text-[12px] text-text-2">{t("readinessNote")}</span>
+          </div>
+          {d.readiness.length ? (
+            d.readiness.map((r) => {
+              const met = r.checks.filter((c) => c.ok).length;
+              return (
+                <div key={`${r.symbol}-${r.strategy}`} className="flex flex-col gap-3 rounded-2xl border border-line bg-bg-2 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[14px] font-medium">
+                      {r.symbol.replace("/", " / ")} · {strategyName(r.strategy)}
+                    </span>
+                    <span className={`font-mono text-[13px] tabular ${met === r.checks.length ? "text-teal" : "text-text-2"}`}>
+                      {t("conditionsMet", { met, total: r.checks.length })}
+                    </span>
+                  </div>
+                  <div className="flex gap-1" aria-hidden>
+                    {r.checks.map((c, i) => (
+                      <span key={i} className={`h-1.5 flex-1 rounded-full ${c.ok ? "bg-teal" : "bg-white/[0.08]"}`} />
+                    ))}
+                  </div>
+                  <ul className="grid gap-x-6 gap-y-1.5 text-[13px] sm:grid-cols-2">
+                    {r.checks.map((c, i) => (
+                      <li key={i} className={`flex items-center gap-2 ${c.ok ? "text-text" : "text-text-2"}`}>
+                        <span className={`text-[12px] ${c.ok ? "text-teal" : "text-danger/80"}`} aria-label={c.ok ? t("yes") : t("no")}>
+                          {c.ok ? "✓" : "✕"}
+                        </span>
+                        {checkName(c.name)}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              );
+            })
+          ) : (
+            <p className="text-sm text-text-2">{t("readinessNone")}</p>
+          )}
+        </article>
+
+        <article className="card flex flex-col gap-3 p-6 sm:p-7">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-[17px] font-semibold">{t("watchlist")}</h2>
+            <Link href="/market" className="text-[13px] text-primary hover:text-[#f0cd8a]">
+              {t("openMarket")}
+            </Link>
+          </div>
+          <ul className="flex flex-col">
+            {(market.ok ? market.data : []).map((m) => (
+              <li key={m.symbol} className="flex items-center justify-between gap-3 border-b border-line/70 py-3 last:border-0">
+                <div className="flex min-w-0 flex-col">
+                  <span className="text-[14px] font-medium">{m.symbol.split("/")[0]}</span>
+                  <span className="truncate text-[12px] text-text-2">{m.h1.regime ? tr(m.h1.regime.label) : "—"}</span>
+                </div>
+                <div className="flex flex-col items-end">
+                  <span className="font-mono text-[14px] tabular">{m.ticker ? f.number(m.ticker.last, { maximumSignificantDigits: 6 }) : "—"}</span>
+                  {m.ticker?.change_pct != null && (
+                    <span className={`font-mono text-[12px] tabular ${m.ticker.change_pct >= 0 ? "text-teal" : "text-danger"}`}>
+                      {m.ticker.change_pct >= 0 ? "+" : ""}
+                      {f.number(m.ticker.change_pct, { maximumFractionDigits: 2 })} %
+                    </span>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+          {fg && (
+            <p className="mt-auto text-[12px] text-text-2">
+              {t("fearGreedShort", { value: fg.value })} · {t.has(`fg.${fg.label}`) ? t(`fg.${fg.label}`) : fg.label}
+            </p>
+          )}
         </article>
       </section>
 

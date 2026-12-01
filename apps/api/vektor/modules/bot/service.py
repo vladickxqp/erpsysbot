@@ -50,6 +50,7 @@ RISK_LIMITS = {  # name: (min, max) — what the interface lets a user choose
     "max_drawdown": (D("0.02"), D("0.30")),
     "reserve": (D("0.10"), D("0.90")),
     "max_consecutive_losses": (1, 10),
+    "capital_floor": (D("0.50"), D("0.95")),
 }
 DEFAULT_RISK = {
     "risk_per_trade": "0.005",
@@ -58,7 +59,10 @@ DEFAULT_RISK = {
     "max_drawdown": "0.10",
     "reserve": "0.30",
     "max_consecutive_losses": 3,
+    "capital_floor": "0.80",
 }
+SIGNAL_MAX_AGE = timedelta(minutes=90)
+ERROR_REPEAT = timedelta(hours=1)
 
 Quote = Callable[[str], dict]  # symbol -> {"bid", "ask", "last", "quote_volume"}
 
@@ -95,6 +99,19 @@ def telegram_text(db: Session, owner_id: uuid.UUID, kind: str, message: str, dat
 
 def event(db: Session, owner_id: uuid.UUID, kind: str, message: str, **data) -> None:
     db.add(BotEvent(owner_id=owner_id, kind=kind, message=message, data=data))
+    if kind == "error":
+        from vektor.modules.notify.models import Notification
+
+        text = telegram_text(db, owner_id, kind, message, data)
+        recent = db.scalar(
+            select(Notification.id).where(
+                Notification.owner_id == owner_id,
+                Notification.text == text[:3500],
+                Notification.created_at > datetime.now(UTC) - ERROR_REPEAT,
+            )
+        )
+        if recent is not None:
+            return  # the same problem was reported less than an hour ago
     if kind in NOTIFIED:
         from vektor.modules.notify.service import notify  # imported late: notify uses the bot for commands
 
@@ -147,6 +164,8 @@ def get_or_create(db: Session, owner_id: uuid.UUID) -> tuple[Bot, PaperAccount]:
             risk=dict(DEFAULT_RISK),
         )
         db.add(bot)
+    elif any(k not in bot.risk for k in DEFAULT_RISK):
+        bot.risk = {**DEFAULT_RISK, **bot.risk}  # settings added in later versions get their defaults
     if account is None:
         start = D("100")
         account = PaperAccount(
@@ -187,6 +206,8 @@ def update_settings(
     if risk is not None:
         merged = dict(bot.risk)
         for key, value in risk.items():
+            if key == "capital_floor_base":
+                continue  # set only by a risk-lock reset, never from the form
             if key not in RISK_LIMITS:
                 raise AppError("invalid_risk", 422, extra={"field": key})
             lo, hi = RISK_LIMITS[key]
@@ -241,6 +262,7 @@ def reset_risk_lock(db: Session, bot: Bot, account: PaperAccount, equity: Decima
     """Drawdown locks need a human decision: the user accepts the loss and starts measuring from here."""
     account.peak_equity = equity
     account.consecutive_losses = 0
+    bot.risk = {**bot.risk, "capital_floor_base": str(equity)}
     if bot.status == "RISK_LOCKED":
         bot.status, bot.status_reason = "STOPPED", "risk lock reset by user"
     event(db, bot.owner_id, "risk", "risk lock reset by user", equity=str(equity))
@@ -326,6 +348,8 @@ def manage(db: Session, pos: Position, now: datetime, ex=None) -> None:
     """
     if ex is not None and _fired_on_exchange(db, pos, ex, now):
         return
+    if ex is not None and not ensure_stop(db, pos, ex, now):
+        return
     bars = market.candles_frame(db, pos.exchange, pos.symbol, "15m", start=pos.checked_until)
     for ts, bar in bars.iterrows():
         end = (ts + M15).to_pydatetime()
@@ -365,6 +389,38 @@ def manage(db: Session, pos: Position, now: datetime, ex=None) -> None:
         last = market.candles_frame(db, pos.exchange, pos.symbol, "15m", limit=1)
         if len(last):
             close_position(db, pos, D(str(last["close"].iloc[-1])) * (1 - SLIP), reason, now)
+
+
+def ensure_stop(db: Session, pos: Position, ex, now: datetime) -> bool:
+    """The stop must rest on the exchange. Cancelled by hand or lost: place it again, else close the position."""
+    if pos.stop_order_id and ex.order_state(pos.symbol, pos.stop_order_id) != "gone":
+        return True
+    try:
+        pos.stop_order_id = ex.place_stop(pos.symbol, pos.qty, pos.stop)
+        event(
+            db,
+            pos.owner_id,
+            "risk",
+            f"{pos.symbol}: stop order was missing on the exchange and was placed again",
+            position=str(pos.id),
+        )
+        return True
+    except Exception as exc:  # noqa: BLE001 - without a stop the position is closed
+        event(
+            db,
+            pos.owner_id,
+            "error",
+            f"{pos.symbol} stop order missing and refused ({type(exc).__name__}); selling",
+            position=str(pos.id),
+        )
+        pos.stop_order_id = None
+        exit_on_exchange(db, pos, ex, "stop_order_failed", now)
+        return False
+
+
+def capital_floor(bot: Bot, account: PaperAccount) -> Decimal:
+    base = D(str(bot.risk.get("capital_floor_base") or account.initial_balance))
+    return base * D(str(bot.risk.get("capital_floor", DEFAULT_RISK["capital_floor"])))
 
 
 def complete_entry(db: Session, pos: Position, fill, ex, account: PaperAccount, now: datetime) -> bool:
@@ -453,6 +509,24 @@ def tick(db: Session, bot: Bot, quote: Quote = live_quote, now: datetime | None 
     if account.day != today:
         account.day, account.day_start_equity = today, eq
     account.peak_equity = max(account.peak_equity, eq)
+    floor = capital_floor(bot, account)
+    if eq <= floor and bot.status != "STOPPED":
+        # last line of defence: everything is closed and the bot waits for a human decision
+        event(
+            db,
+            bot.owner_id,
+            "risk",
+            f"capital floor reached: equity {eq:.2f} <= {floor:.2f}",
+            lock="capital_floor",
+            equity=str(eq),
+        )
+        set_status(db, bot, "emergency_stop")
+        bot.status_reason = "capital floor reached"
+        bot.last_tick_at = now
+        return
+    if bot.status not in ("RUNNING", "RISK_LOCKED"):
+        bot.last_tick_at = now  # paused or stopped: open positions were managed above, no new entries
+        return
 
     state = AccountState(
         equity=eq,
@@ -475,7 +549,7 @@ def tick(db: Session, bot: Bot, quote: Quote = live_quote, now: datetime | None 
         bot.status, bot.status_reason = "RUNNING", None
         event(db, bot.owner_id, "risk", "risk lock lifted", equity=str(eq))
 
-    since = bot.last_tick_at or now - timedelta(hours=2)
+    since = max(bot.last_tick_at or now - timedelta(hours=2), now - timedelta(hours=2))
     signals = db.scalars(
         select(TradingSignal)
         .where(
@@ -489,6 +563,16 @@ def tick(db: Session, bot: Bot, quote: Quote = live_quote, now: datetime | None 
     for sig in signals:
         coid = client_order_id(bot.owner_id, sig.id)
         if db.scalar(select(Position.id).where(Position.client_order_id == coid)):
+            continue
+        if now - sig.candle_time > SIGNAL_MAX_AGE:
+            event(
+                db,
+                bot.owner_id,
+                "rejected",
+                f"{sig.symbol} {sig.strategy_id}: signal too old",
+                signal=str(sig.id),
+                reasons=["signal_too_old"],
+            )
             continue
         q = quotes.get(sig.symbol)
         inst_row = db.get(InstrumentRow, (sig.exchange, sig.symbol))
@@ -506,7 +590,7 @@ def tick(db: Session, bot: Bot, quote: Quote = live_quote, now: datetime | None 
         mkt = Market(
             bid=D(str(q["bid"])),
             ask=D(str(q["ask"])),
-            data_time=now,
+            data_time=datetime.fromisoformat(q["time"]) if q.get("time") else now,
             quote_volume_24h=D(str(q.get("quote_volume") or 0)),
         )
         prop = Proposal(sig.symbol, sig.entry, sig.stop, sig.take, str(sig.id))
@@ -547,6 +631,21 @@ def tick(db: Session, bot: Bot, quote: Quote = live_quote, now: datetime | None 
         db.add(pos)
         db.flush()
         if ex is not None:
+            try:
+                enough = ex.free(sig.symbol.split("/")[1]) >= verdict.qty * verdict.entry * D("1.01")
+            except Exception:  # noqa: BLE001 - balance unknown: do not buy blind
+                enough = False
+            if not enough:
+                db.delete(pos)
+                event(
+                    db,
+                    bot.owner_id,
+                    "rejected",
+                    f"{sig.symbol} {sig.strategy_id}: exchange balance too low",
+                    signal=str(sig.id),
+                    reasons=["exchange_balance"],
+                )
+                continue
             db.commit()  # the intent is stored before the order leaves: a crash cannot hide a real position
             try:
                 fill = ex.buy(sig.symbol, verdict.qty, coid)
@@ -644,7 +743,14 @@ def stats(db: Session, owner_id: uuid.UUID, quote: Quote | None = None) -> dict:
 
 @queue.handler("bot.tick")
 def tick_job(db: Session, job: Job) -> None:
-    for bot in db.scalars(select(Bot).where(Bot.status.in_(("RUNNING", "RISK_LOCKED")), Bot.mode.in_(MODES))):
+    for bot in db.scalars(select(Bot).where(Bot.mode.in_(MODES))):
+        holding = db.scalar(
+            select(Position.id)
+            .where(Position.owner_id == bot.owner_id, Position.status.in_(("open", "opening")))
+            .limit(1)
+        )
+        if bot.status not in ("RUNNING", "RISK_LOCKED") and holding is None:
+            continue
         try:
             tick(db, bot)
             db.commit()
