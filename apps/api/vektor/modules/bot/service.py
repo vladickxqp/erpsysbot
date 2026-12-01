@@ -12,6 +12,7 @@ Live trading is not available in this release.
 import hashlib
 import uuid
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
@@ -66,6 +67,9 @@ ERROR_REPEAT = timedelta(hours=1)
 HALTED = ("emergency stop", "capital floor reached")  # stop reasons after which nothing may stay open
 SLIPPAGE_WARN = D("1.5")  # actual risk after the fill above 1.5x the planned risk is reported
 EXIT_MARK = "cid:"  # exit_order_id holds our client id while a market sell is on its way
+TEST = "test"  # strategy id of a check trade started by hand
+TEST_HOLD = timedelta(minutes=15)
+TEST_STOP, TEST_TAKE, TEST_RISK = D("0.01"), D("0.02"), D("0.001")
 
 Quote = Callable[[str], dict]  # symbol -> {"bid", "ask", "last", "quote_volume"}
 
@@ -448,18 +452,21 @@ def manage(db: Session, pos: Position, now: datetime, ex=None) -> None:
                 close_position(db, pos, max(pos.take, opn), "take_profit", end)
             return
         pos.checked_until = end
-    module = registry.STRATEGIES.get(pos.strategy_id)
-    if module is None:
-        return
-    params = module.Params()
-    max_hold = getattr(params, "max_hold_hours", 0) or 0
     reason = None
-    h4 = market.candles_frame(db, pos.exchange, pos.symbol, "4h", limit=300)
-    h1 = market.candles_frame(db, pos.exchange, pos.symbol, "1h", limit=300)
-    if len(h4) >= 30 and len(h1) >= 30:
-        reason = module.exit_signal(add_all(h4), add_all(h1), params)
-    if reason is None and max_hold and now - pos.opened_at >= timedelta(hours=max_hold):
-        reason = "time_exit"
+    if pos.strategy_id == TEST:
+        reason = "test_done" if now - pos.opened_at >= TEST_HOLD else None
+    else:
+        module = registry.STRATEGIES.get(pos.strategy_id)
+        if module is None:
+            return
+        params = module.Params()
+        max_hold = getattr(params, "max_hold_hours", 0) or 0
+        h4 = market.candles_frame(db, pos.exchange, pos.symbol, "4h", limit=300)
+        h1 = market.candles_frame(db, pos.exchange, pos.symbol, "1h", limit=300)
+        if len(h4) >= 30 and len(h1) >= 30:
+            reason = module.exit_signal(add_all(h4), add_all(h1), params)
+        if reason is None and max_hold and now - pos.opened_at >= timedelta(hours=max_hold):
+            reason = "time_exit"
     if reason and ex is not None:
         exit_on_exchange(db, pos, ex, reason, now)
     elif reason:
@@ -589,6 +596,215 @@ def client_order_id(owner_id: uuid.UUID, signal_id: uuid.UUID) -> str:
     return hashlib.sha256(f"{owner_id}:{signal_id}".encode()).hexdigest()[:32]
 
 
+def account_state(db: Session, bot: Bot, account: PaperAccount, eq: Decimal) -> AccountState:
+    return AccountState(
+        equity=eq,
+        available=account.cash,
+        peak_equity=account.peak_equity,
+        day_start_equity=account.day_start_equity,
+        open_positions=len(open_positions(db, bot.owner_id)) + _opening(db, bot.owner_id),
+        consecutive_losses=account.consecutive_losses,
+        last_loss_at=account.last_loss_at,
+        open_symbols=frozenset(
+            db.scalars(
+                select(Position.symbol).where(
+                    Position.owner_id == bot.owner_id, Position.status.in_(("open", "opening"))
+                )
+            )
+        ),
+    )
+
+
+def test_trade(db: Session, bot: Bot, quote: Quote | None = None, now: datetime | None = None) -> Position:
+    """A small trade the user starts by hand to check the whole chain without waiting for a market signal.
+
+    It takes the same path as a strategy signal: Risk Manager (all limits and locks apply, risk 0.1 % of capital),
+    exchange balance check, market buy, stop resting on the exchange, Telegram messages. The bot sells it after
+    TEST_HOLD; the stop and the target stay active meanwhile.
+    """
+    now = now or datetime.now(UTC)
+    if bot.mode not in MODES:
+        raise AppError("live_not_available", 403)
+    if open_positions(db, bot.owner_id) or _opening(db, bot.owner_id):
+        raise AppError("close_positions_first", 409)
+    _, account = get_or_create(db, bot.owner_id)
+    symbol = bot.symbols[0]
+    try:
+        q = (quote or live_quote)(symbol)
+        ask = D(str(q["ask"]))
+    except Exception as exc:  # noqa: BLE001 - reported to the user
+        raise AppError("no_market_data", 503) from exc
+    sig = TradingSignal(
+        exchange=get_settings().exchange,
+        symbol=symbol,
+        strategy_id=TEST,
+        strategy_version="1",
+        timeframe="test",
+        candle_time=now,
+        entry=ask,
+        stop=ask * (1 - TEST_STOP),
+        take=ask * (1 + TEST_TAKE),
+        rr_after_costs=float(TEST_TAKE / TEST_STOP),
+        regime="test",
+        regime_confidence=0.0,
+        checks=[],
+    )
+    sig.created_at = now
+    db.add(sig)
+    db.flush()
+    settings = replace(risk_settings(bot), risk_per_trade=TEST_RISK)
+    state = account_state(db, bot, account, equity(db, account, {}))
+    event(db, bot.owner_id, "test", f"test trade requested on {symbol}", symbol=symbol)
+    pos, reasons = _enter(db, bot, sig, settings, state, {symbol: q}, executor_for(db, bot), account, now)
+    if pos is None:
+        raise AppError("test_trade_refused", 409, extra={"reasons": reasons})
+    return pos
+
+
+def _enter(
+    db: Session,
+    bot: Bot,
+    sig: TradingSignal,
+    settings: RiskSettings,
+    state: AccountState,
+    quotes: dict[str, dict],
+    ex,
+    account: PaperAccount,
+    now: datetime,
+) -> tuple[Position | None, list[str]]:
+    """One signal -> Risk Manager -> fill. Returns the position (None if refused) and the reasons."""
+    coid = client_order_id(bot.owner_id, sig.id)
+    if db.scalar(select(Position.id).where(Position.client_order_id == coid)):
+        return None, ["duplicate"]
+    if now - sig.candle_time > SIGNAL_MAX_AGE:
+        event(
+            db,
+            bot.owner_id,
+            "rejected",
+            f"{sig.symbol} {sig.strategy_id}: signal too old",
+            signal=str(sig.id),
+            reasons=["signal_too_old"],
+        )
+        return None, ["signal_too_old"]
+    q = quotes.get(sig.symbol)
+    inst_row = db.get(InstrumentRow, (sig.exchange, sig.symbol))
+    if q is None or inst_row is None or not q.get("bid") or not q.get("ask"):
+        event(
+            db,
+            bot.owner_id,
+            "rejected",
+            f"{sig.symbol} {sig.strategy_id}: no market data",
+            signal=str(sig.id),
+            reasons=["no_market_data"],
+        )
+        return None, ["no_market_data"]
+    inst = Instrument(sig.symbol, inst_row.qty_step, inst_row.min_qty, inst_row.min_notional, inst_row.price_tick)
+    mkt = Market(
+        bid=D(str(q["bid"])),
+        ask=D(str(q["ask"])),
+        data_time=datetime.fromisoformat(q["time"]) if q.get("time") else now,
+        quote_volume_24h=D(str(q.get("quote_volume") or 0)),
+    )
+    prop = Proposal(sig.symbol, sig.entry, sig.stop, sig.take, str(sig.id))
+    verdict = approve(prop, settings, state, inst, mkt, now)
+    if not verdict.approved:
+        event(
+            db,
+            bot.owner_id,
+            "rejected",
+            f"{sig.symbol} {sig.strategy_id}: {', '.join(verdict.reasons)}",
+            signal=str(sig.id),
+            reasons=verdict.reasons,
+        )
+        return None, verdict.reasons
+    qty, entry, fee = verdict.qty, verdict.entry, verdict.qty * verdict.entry * FEE
+    if ex is None:
+        account.cash -= qty * entry + fee
+    pos = Position(
+        owner_id=bot.owner_id,
+        mode=bot.mode,
+        status="open" if ex is None else "opening",
+        exchange=sig.exchange,
+        symbol=sig.symbol,
+        strategy_id=sig.strategy_id,
+        strategy_version=sig.strategy_version,
+        signal_id=sig.id,
+        client_order_id=coid,
+        qty=qty,
+        entry_price=entry,
+        entry_fee=fee if ex is None else D(0),
+        stop=verdict.stop,
+        take=verdict.take,
+        initial_risk=verdict.risk_amount,
+        opened_at=now,
+        checked_until=now,
+        regime=sig.regime,
+    )
+    db.add(pos)
+    db.flush()
+    if ex is not None:
+        try:
+            enough = ex.free(sig.symbol.split("/")[1]) >= verdict.qty * verdict.entry * D("1.01")
+        except Exception:  # noqa: BLE001 - balance unknown: do not buy blind
+            enough = False
+        if not enough:
+            db.delete(pos)
+            event(
+                db,
+                bot.owner_id,
+                "rejected",
+                f"{sig.symbol} {sig.strategy_id}: exchange balance too low",
+                signal=str(sig.id),
+                reasons=["exchange_balance"],
+            )
+            return None, ["exchange_balance"]
+        db.commit()  # the intent is stored before the order leaves: a crash cannot hide a real position
+        try:
+            fill = ex.buy(sig.symbol, verdict.qty, coid)
+        except Exception as exc:  # noqa: BLE001 - maybe filled despite the error: ask by client id
+            try:
+                found = ex.find(sig.symbol, coid)
+            except Exception:  # noqa: BLE001 - unknown: reconcile() asks again on the next tick
+                found = "pending"
+            if found == "pending":
+                event(
+                    db,
+                    bot.owner_id,
+                    "error",
+                    f"{sig.symbol} buy unconfirmed ({type(exc).__name__}); will check",
+                    position=str(pos.id),
+                )
+                return None, ["buy_unconfirmed"]
+            if found is None:
+                # the exchange's history can lag: reconcile() drops the entry if it is still unknown later
+                event(
+                    db,
+                    bot.owner_id,
+                    "error",
+                    f"{sig.symbol} buy failed: {type(exc).__name__}: {str(exc)[:120]}",
+                    signal=str(sig.id),
+                    position=str(pos.id),
+                )
+                return None, ["buy_failed"]
+            fill = found
+        if not complete_entry(db, pos, fill, ex, account, now):
+            return None, ["stop_refused"]
+        qty, entry = pos.qty, pos.entry_price
+    state.open_positions += 1
+    state.available = account.cash
+    state.open_symbols = state.open_symbols | {sig.symbol}
+    event(
+        db,
+        bot.owner_id,
+        "entry",
+        f"{sig.symbol} bought {qty} at {entry:.6f} ({sig.strategy_id}, {bot.mode})",
+        position=str(pos.id),
+        signal=str(sig.id),
+        risk=str(verdict.risk_amount),
+    )
+    return pos, []
+
+
 def tick(db: Session, bot: Bot, quote: Quote = live_quote, now: datetime | None = None) -> None:
     now = now or datetime.now(UTC)
     _, account = get_or_create(db, bot.owner_id)
@@ -639,22 +855,7 @@ def tick(db: Session, bot: Bot, quote: Quote = live_quote, now: datetime | None 
         bot.last_tick_at = now  # paused or stopped: open positions were managed above, no new entries
         return
 
-    state = AccountState(
-        equity=eq,
-        available=account.cash,
-        peak_equity=account.peak_equity,
-        day_start_equity=account.day_start_equity,
-        open_positions=len(open_positions(db, bot.owner_id)) + _opening(db, bot.owner_id),
-        consecutive_losses=account.consecutive_losses,
-        last_loss_at=account.last_loss_at,
-        open_symbols=frozenset(
-            db.scalars(
-                select(Position.symbol).where(
-                    Position.owner_id == bot.owner_id, Position.status.in_(("open", "opening"))
-                )
-            )
-        ),
-    )
+    state = account_state(db, bot, account, eq)
     lock = lock_state(settings, state, now)
     if lock:
         if bot.status != "RISK_LOCKED":
@@ -678,135 +879,7 @@ def tick(db: Session, bot: Bot, quote: Quote = live_quote, now: datetime | None 
         .order_by(TradingSignal.created_at)
     ).all()
     for sig in signals:
-        coid = client_order_id(bot.owner_id, sig.id)
-        if db.scalar(select(Position.id).where(Position.client_order_id == coid)):
-            continue
-        if now - sig.candle_time > SIGNAL_MAX_AGE:
-            event(
-                db,
-                bot.owner_id,
-                "rejected",
-                f"{sig.symbol} {sig.strategy_id}: signal too old",
-                signal=str(sig.id),
-                reasons=["signal_too_old"],
-            )
-            continue
-        q = quotes.get(sig.symbol)
-        inst_row = db.get(InstrumentRow, (sig.exchange, sig.symbol))
-        if q is None or inst_row is None or not q.get("bid") or not q.get("ask"):
-            event(
-                db,
-                bot.owner_id,
-                "rejected",
-                f"{sig.symbol} {sig.strategy_id}: no market data",
-                signal=str(sig.id),
-                reasons=["no_market_data"],
-            )
-            continue
-        inst = Instrument(sig.symbol, inst_row.qty_step, inst_row.min_qty, inst_row.min_notional, inst_row.price_tick)
-        mkt = Market(
-            bid=D(str(q["bid"])),
-            ask=D(str(q["ask"])),
-            data_time=datetime.fromisoformat(q["time"]) if q.get("time") else now,
-            quote_volume_24h=D(str(q.get("quote_volume") or 0)),
-        )
-        prop = Proposal(sig.symbol, sig.entry, sig.stop, sig.take, str(sig.id))
-        verdict = approve(prop, settings, state, inst, mkt, now)
-        if not verdict.approved:
-            event(
-                db,
-                bot.owner_id,
-                "rejected",
-                f"{sig.symbol} {sig.strategy_id}: {', '.join(verdict.reasons)}",
-                signal=str(sig.id),
-                reasons=verdict.reasons,
-            )
-            continue
-        qty, entry, fee = verdict.qty, verdict.entry, verdict.qty * verdict.entry * FEE
-        if ex is None:
-            account.cash -= qty * entry + fee
-        pos = Position(
-            owner_id=bot.owner_id,
-            mode=bot.mode,
-            status="open" if ex is None else "opening",
-            exchange=sig.exchange,
-            symbol=sig.symbol,
-            strategy_id=sig.strategy_id,
-            strategy_version=sig.strategy_version,
-            signal_id=sig.id,
-            client_order_id=coid,
-            qty=qty,
-            entry_price=entry,
-            entry_fee=fee if ex is None else D(0),
-            stop=verdict.stop,
-            take=verdict.take,
-            initial_risk=verdict.risk_amount,
-            opened_at=now,
-            checked_until=now,
-            regime=sig.regime,
-        )
-        db.add(pos)
-        db.flush()
-        if ex is not None:
-            try:
-                enough = ex.free(sig.symbol.split("/")[1]) >= verdict.qty * verdict.entry * D("1.01")
-            except Exception:  # noqa: BLE001 - balance unknown: do not buy blind
-                enough = False
-            if not enough:
-                db.delete(pos)
-                event(
-                    db,
-                    bot.owner_id,
-                    "rejected",
-                    f"{sig.symbol} {sig.strategy_id}: exchange balance too low",
-                    signal=str(sig.id),
-                    reasons=["exchange_balance"],
-                )
-                continue
-            db.commit()  # the intent is stored before the order leaves: a crash cannot hide a real position
-            try:
-                fill = ex.buy(sig.symbol, verdict.qty, coid)
-            except Exception as exc:  # noqa: BLE001 - maybe filled despite the error: ask by client id
-                try:
-                    found = ex.find(sig.symbol, coid)
-                except Exception:  # noqa: BLE001 - unknown: reconcile() asks again on the next tick
-                    found = "pending"
-                if found == "pending":
-                    event(
-                        db,
-                        bot.owner_id,
-                        "error",
-                        f"{sig.symbol} buy unconfirmed ({type(exc).__name__}); will check",
-                        position=str(pos.id),
-                    )
-                    continue
-                if found is None:
-                    # the exchange's history can lag: reconcile() drops the entry if it is still unknown later
-                    event(
-                        db,
-                        bot.owner_id,
-                        "error",
-                        f"{sig.symbol} buy failed: {type(exc).__name__}: {str(exc)[:120]}",
-                        signal=str(sig.id),
-                        position=str(pos.id),
-                    )
-                    continue
-                fill = found
-            if not complete_entry(db, pos, fill, ex, account, now):
-                continue
-            qty, entry = pos.qty, pos.entry_price
-        state.open_positions += 1
-        state.available = account.cash
-        state.open_symbols = state.open_symbols | {sig.symbol}
-        event(
-            db,
-            bot.owner_id,
-            "entry",
-            f"{sig.symbol} bought {qty} at {entry:.6f} ({sig.strategy_id}, {bot.mode})",
-            position=str(pos.id),
-            signal=str(sig.id),
-            risk=str(verdict.risk_amount),
-        )
+        _enter(db, bot, sig, settings, state, quotes, ex, account, now)
     bot.last_tick_at = now
 
 

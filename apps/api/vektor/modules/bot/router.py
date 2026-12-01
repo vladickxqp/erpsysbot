@@ -55,6 +55,15 @@ def put_bot(data: SettingsIn, auth: Authenticated = Depends(current), db: Sessio
     return _bot(auth, db)
 
 
+@router.post("/bot/test-trade")
+def test_trade(auth: Authenticated = Depends(current), db: Session = Depends(get_db)):
+    """A small check trade started by hand (paper or demo): the whole chain without waiting for a signal."""
+    bot, _ = service.get_or_create(db, auth.user.id)
+    pos = service.test_trade(db, bot)
+    audit(db, auth.user.id, "bot_test_trade", None)
+    return _position(pos)
+
+
 @router.post("/bot/{action}")
 def bot_action(
     action: Literal["start", "pause", "stop", "emergency_stop", "reset_risk_lock", "go_live"],

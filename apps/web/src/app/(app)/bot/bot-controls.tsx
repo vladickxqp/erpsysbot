@@ -1,6 +1,6 @@
 "use client";
 
-import { Lock, OctagonX, Pause, Play, RotateCcw, Square } from "lucide-react";
+import { FlaskConical, Lock, OctagonX, Pause, Play, RotateCcw, Square } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
@@ -24,6 +24,7 @@ export function BotControls({ initial, strategies, symbols }: { initial: BotStat
   const [chosen, setChosen] = useState(new Set(initial.strategies));
   const [pairs, setPairs] = useState(new Set(initial.symbols));
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [testMessage, setTestMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, startTransition] = useTransition();
   const fields = t.raw("riskFields") as Record<string, [string, string]>;
 
@@ -48,6 +49,29 @@ export function BotControls({ initial, strategies, symbols }: { initial: BotStat
         setMessage({ ok: false, text: t.has(`modeErrors.${code}`) ? t(`modeErrors.${code}`) : code });
       }
     });
+
+  const testTrade = () => {
+    if (!window.confirm(t("testTrade.confirm", { mode: t(`modes.${bot.mode}`) }))) return;
+    startTransition(async () => {
+      setTestMessage(null);
+      try {
+        const p = await api<{ symbol: string; qty: string; entry_price: string }>("/bot/test-trade", { method: "POST" });
+        setTestMessage({ ok: true, text: t("testTrade.done", { qty: Number(p.qty), symbol: p.symbol, price: Number(p.entry_price) }) });
+      } catch (e) {
+        if (!(e instanceof ApiError)) return setTestMessage({ ok: false, text: te("unknown") });
+        const reasons = Array.isArray(e.detail.reasons) ? (e.detail.reasons as string[]) : [];
+        const name = (r: string) => {
+          const key = `testTrade.reasons.${r.replace(":", "_")}`;
+          return t.has(key) ? t(key) : r;
+        };
+        const known = `testTrade.errors.${e.code}`;
+        setTestMessage({
+          ok: false,
+          text: reasons.length ? t("testTrade.refused", { reasons: reasons.map(name).join(", ") }) : t.has(known) ? t(known) : e.code,
+        });
+      }
+    });
+  };
 
   const save = () =>
     startTransition(async () => {
@@ -123,6 +147,17 @@ export function BotControls({ initial, strategies, symbols }: { initial: BotStat
             <span className="font-semibold text-text">{t("live")}: </span>
             {t("liveLocked")}
           </p>
+        </div>
+      </Panel>
+
+      <Panel title={t("testTrade.title")}>
+        <p className="max-w-3xl text-[13px] text-text-2">{t("testTrade.text")}</p>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <Button variant="secondary" onClick={testTrade} disabled={pending}>
+            <FlaskConical className="size-4" />
+            {t("testTrade.button")}
+          </Button>
+          {testMessage && <p className={`text-sm ${testMessage.ok ? "text-teal" : "text-danger"}`}>{testMessage.text}</p>}
         </div>
       </Panel>
 

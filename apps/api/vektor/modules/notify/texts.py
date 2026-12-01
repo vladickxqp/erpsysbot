@@ -30,6 +30,7 @@ T = {
             "trend_end": "тренд закончился",
             "strategy_exit": "сигнал стратегии на выход",
             "closed_outside": "монеты проданы вне бота",
+            "test_done": "проверка завершена",
         },
         "status": {
             "RUNNING": "Бот запущен",
@@ -131,6 +132,7 @@ T = {
             "/stop — экстренная остановка: продать всё\n\nКнопки внизу делают то же в одно касание."
         ),
         "helpTitle": "Команды",
+        "testTrade": "Проверочная сделка",
         "buttons": {
             "stats": "📊 Статистика",
             "position": "💼 Позиции",
@@ -155,6 +157,7 @@ T = {
             "trend_end": "Trend beendet",
             "strategy_exit": "Ausstiegssignal der Strategie",
             "closed_outside": "außerhalb des Bots verkauft",
+            "test_done": "Test beendet",
         },
         "status": {
             "RUNNING": "Bot gestartet",
@@ -256,6 +259,7 @@ T = {
             "/stop — Notstopp: alles verkaufen\n\nDie Knöpfe unten tun dasselbe mit einem Tipp."
         ),
         "helpTitle": "Befehle",
+        "testTrade": "Testtrade",
         "buttons": {
             "stats": "📊 Statistik",
             "position": "💼 Positionen",
@@ -280,6 +284,7 @@ T = {
             "trend_end": "trend ended",
             "strategy_exit": "strategy exit signal",
             "closed_outside": "sold outside the bot",
+            "test_done": "check finished",
         },
         "status": {
             "RUNNING": "Bot started",
@@ -381,6 +386,7 @@ T = {
             "/stop — emergency stop: sell everything\n\nThe buttons below do the same with one tap."
         ),
         "helpTitle": "Commands",
+        "testTrade": "Check trade",
         "buttons": {
             "stats": "📊 Statistics",
             "position": "💼 Positions",
@@ -484,7 +490,9 @@ def spark(values) -> str:
     return "".join(blocks[round((v - lo) / (hi - lo) * 7)] for v in vals)
 
 
-def strategy(sid: str) -> str:
+def strategy(sid: str, loc: str = "en") -> str:
+    if sid == "test":
+        return T[loc]["testTrade"]
     return STRATEGY_NAMES.get(sid, sid)
 
 
@@ -503,7 +511,7 @@ def entry(pos, loc: str, cur: str = CUR) -> str:
             (lab["risk"], f"{p(pos.initial_risk)} {cur}"),
         ]
     )
-    sub = f"{t['mode'].get(pos.mode, pos.mode)} · {strategy(pos.strategy_id)}"
+    sub = f"{t['mode'].get(pos.mode, pos.mode)} · {strategy(pos.strategy_id, loc)}"
     title = f"{t['buy']} · {pos.symbol}"
     return f"{head('🟢', title, sub)}\n{body}"
 
@@ -579,7 +587,7 @@ def status_card(loc: str, bot, last: datetime | None) -> str:
     t, lab = T[loc], T[loc]["l"]
     rows = [
         (lab["mode"], t["mode"].get(bot.mode, bot.mode)),
-        (lab["strategies"], ", ".join(strategy(s) for s in bot.strategies)),
+        (lab["strategies"], ", ".join(strategy(s, loc) for s in bot.strategies)),
         (lab["pairs"], ", ".join(bot.symbols)),
         (lab["checked"], last.strftime("%d.%m %H:%M UTC") if last else t["never"]),
     ]
@@ -612,7 +620,7 @@ def position_card(loc: str, pos, now_price, cur: str = CUR) -> str:
         (lab["take"], price(pos.take)),
         (lab["qty"], price(pos.qty)),
     ]
-    title = f"{pos.symbol} · {strategy(pos.strategy_id)}"
+    title = f"{pos.symbol} · {strategy(pos.strategy_id, loc)}"
     return f"{head(icon, title)}\n{card(rows)}"
 
 
@@ -638,7 +646,7 @@ def signals_msg(loc: str, rows) -> str:
         return plain(loc, "noSignals", "📡")
     lines = [
         f"{SIGNAL_ICON.get(r.status, '•')} <code>{r.candle_time:%d.%m %H:%M}</code> <b>{esc(r.symbol)}</b> · "
-        f"{esc(strategy(r.strategy_id))} · {esc(t['signalStatus'].get(r.status, r.status))}"
+        f"{esc(strategy(r.strategy_id, loc))} · {esc(t['signalStatus'].get(r.status, r.status))}"
         for r in rows
     ]
     return f"{head('📡', t['signals'])}\n\n" + "\n".join(lines)

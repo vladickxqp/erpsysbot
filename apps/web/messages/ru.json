@@ -278,6 +278,39 @@
       "demo_key_missing": "Сначала подключи демо-ключ в Настройках.",
       "close_positions_first": "Сначала закрой все открытые позиции.",
       "live_not_available": "Live-торговля закрыта."
+    },
+    "testTrade": {
+      "title": "Проверочная сделка",
+      "text": "Маленькая сделка по первой выбранной паре, чтобы проверить всю цепочку, не дожидаясь сигнала: риск-менеджер, покупка, стоп на бирже, сообщения в Telegram. Риск 0,1 % капитала, стоп −1 %, цель +2 %; через 15 минут бот продаёт сам.",
+      "button": "Открыть проверочную сделку",
+      "confirm": "Открыть проверочную сделку на {mode}? Это настоящая сделка в выбранном режиме.",
+      "done": "Сделка открыта: {qty} {symbol} по {price}. Бот закроет её примерно через 15 минут.",
+      "refused": "Сделка не открыта: {reasons}",
+      "errors": {
+        "close_positions_first": "Сначала дождись закрытия открытой позиции.",
+        "no_market_data": "Нет свежей цены с биржи, попробуй через минуту.",
+        "demo_key_missing": "Для демо-режима нужен демо-ключ Bybit в настройках."
+      },
+      "reasons": {
+        "below_min_order": "сумма меньше минимального ордера биржи",
+        "insufficient_balance": "мало свободных средств",
+        "exchange_balance": "мало средств на бирже",
+        "max_open_positions": "достигнут лимит позиций",
+        "duplicate_position": "по этой паре уже есть позиция",
+        "stale_data": "данные устарели",
+        "spread_too_wide": "слишком большой спред",
+        "invalid_quote": "некорректная котировка",
+        "low_liquidity": "мало ликвидности",
+        "reward_too_small": "цель не окупает риск",
+        "target_already_reached": "цель уже достигнута",
+        "daily_budget_used": "дневной лимит риска исчерпан",
+        "buy_unconfirmed": "покупка не подтверждена, бот проверит позже",
+        "buy_failed": "биржа отклонила покупку",
+        "stop_refused": "биржа не приняла стоп, позиция сразу продана",
+        "locked_daily_loss": "дневной лимит убытка",
+        "locked_drawdown": "максимальная просадка",
+        "locked_cooldown": "пауза после серии убытков"
+      }
     }
   },
   "history": {
@@ -543,7 +576,8 @@
       "breakout": "Breakout",
       "mean_reversion": "Mean Reversion",
       "trend_momentum": "Trend Momentum",
-      "volatility_breakout": "Volatility Breakout"
+      "volatility_breakout": "Volatility Breakout",
+      "test": "Проверочная сделка"
     },
     "protection": "Защита",
     "limits": {

@@ -278,6 +278,39 @@
       "demo_key_missing": "Connect a demo key in Settings first.",
       "close_positions_first": "Close all open positions first.",
       "live_not_available": "Live trading is closed."
+    },
+    "testTrade": {
+      "title": "Check trade",
+      "text": "A small trade on the first selected pair to check the whole chain without waiting for a signal: Risk Manager, buy, stop on the exchange, Telegram messages. Risk 0.1 % of capital, stop −1 %, target +2 %; the bot sells it after 15 minutes.",
+      "button": "Open check trade",
+      "confirm": "Open a check trade in {mode}? It is a real trade in the selected mode.",
+      "done": "Trade opened: {qty} {symbol} at {price}. The bot closes it after about 15 minutes.",
+      "refused": "No trade: {reasons}",
+      "errors": {
+        "close_positions_first": "Wait until the open position is closed.",
+        "no_market_data": "No fresh price from the exchange, try again in a minute.",
+        "demo_key_missing": "Demo mode needs the Bybit demo key in the settings."
+      },
+      "reasons": {
+        "below_min_order": "amount below the exchange's minimum order",
+        "insufficient_balance": "not enough free money",
+        "exchange_balance": "not enough balance on the exchange",
+        "max_open_positions": "position limit reached",
+        "duplicate_position": "a position on this pair already exists",
+        "stale_data": "data is stale",
+        "spread_too_wide": "spread too wide",
+        "invalid_quote": "invalid quote",
+        "low_liquidity": "low liquidity",
+        "reward_too_small": "target does not pay for the risk",
+        "target_already_reached": "target already reached",
+        "daily_budget_used": "daily risk budget used",
+        "buy_unconfirmed": "buy unconfirmed, the bot checks later",
+        "buy_failed": "exchange refused the buy",
+        "stop_refused": "exchange refused the stop, sold at once",
+        "locked_daily_loss": "daily loss limit",
+        "locked_drawdown": "maximum drawdown",
+        "locked_cooldown": "pause after a losing streak"
+      }
     }
   },
   "history": {
@@ -543,7 +576,8 @@
       "breakout": "Breakout",
       "mean_reversion": "Mean Reversion",
       "trend_momentum": "Trend Momentum",
-      "volatility_breakout": "Volatility Breakout"
+      "volatility_breakout": "Volatility Breakout",
+      "test": "Check trade"
     },
     "protection": "Protection",
     "limits": {

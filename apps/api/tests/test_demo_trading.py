@@ -617,3 +617,53 @@ def test_partly_filled_then_cancelled_buy_counts_as_bought():
 
     fill = BybitExecutor(Partial(), wait_seconds=0).buy("SOL/USDT", D("0.2"), "abc")
     assert fill.qty == D("0.1")
+
+
+def test_check_trade_runs_the_whole_chain_and_closes_itself(demo):
+    fake, owner = demo
+    with new_session() as db:
+        bot, _ = service.get_or_create(db, owner)
+        pos = service.test_trade(db, bot, quote(), now=NOW)
+        db.commit()
+        assert pos.status == "open" and pos.strategy_id == service.TEST and pos.stop_order_id == "S1"
+        assert pos.qty * pos.entry_price < D("10")  # risk 0.1 % of 100: a few USDT
+        assert pos.stop < pos.entry_price < pos.take
+        assert db.scalar(select(BotEvent.id).where(BotEvent.kind == "entry"))
+    assert [c[0] for c in fake.calls] == ["buy", "stop"]
+    tick_at(owner, 10)
+    with new_session() as db:
+        assert db.scalars(select(Position).where(Position.strategy_id == service.TEST)).one().status == "open"
+    tick_at(owner, 16)
+    with new_session() as db:
+        pos = db.scalars(select(Position).where(Position.strategy_id == service.TEST)).one()
+        assert pos.status == "closed" and pos.exit_reason == "test_done" and pos.exit_order_id == "X1"
+
+
+def test_check_trade_obeys_the_rules(demo):
+    fake, owner = demo
+    open_one(owner)  # a strategy position is open
+    with new_session() as db:
+        bot, _ = service.get_or_create(db, owner)
+        with pytest.raises(Exception, match="close_positions_first"):
+            service.test_trade(db, bot, quote(), now=NOW)
+
+
+def test_check_trade_refused_by_the_risk_manager_says_why(client, monkeypatch):
+    monkeypatch.setattr(service, "live_quote", quote(bid="59000", ask="60010"))  # spread far too wide
+    register(client)
+    with new_session() as db:
+        setup_market(db)
+        db.commit()
+    r = client.post("/api/bot/test-trade")
+    assert r.status_code == 409 and r.json()["error"]["code"] == "test_trade_refused"
+    assert "spread_too_wide" in r.json()["error"]["reasons"]
+
+
+def test_check_trade_in_paper_mode_through_the_api(client, monkeypatch):
+    monkeypatch.setattr(service, "live_quote", quote())
+    register(client)
+    with new_session() as db:
+        setup_market(db)
+        db.commit()
+    r = client.post("/api/bot/test-trade")
+    assert r.status_code == 200 and r.json()["strategy"] == "test" and r.json()["status"] == "open"

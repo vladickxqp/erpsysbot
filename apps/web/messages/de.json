@@ -278,6 +278,39 @@
       "demo_key_missing": "Zuerst in den Einstellungen einen Demo-Schlüssel verbinden.",
       "close_positions_first": "Erst alle offenen Positionen schließen.",
       "live_not_available": "Live-Handel ist gesperrt."
+    },
+    "testTrade": {
+      "title": "Testtrade",
+      "text": "Ein kleiner Trade auf dem ersten gewählten Paar, um die ganze Kette ohne Signal zu prüfen: Risikomanager, Kauf, Stop auf der Börse, Telegram-Nachrichten. Risiko 0,1 % des Kapitals, Stop −1 %, Ziel +2 %; nach 15 Minuten verkauft der Bot selbst.",
+      "button": "Testtrade öffnen",
+      "confirm": "Testtrade im Modus {mode} öffnen? Das ist ein echter Trade im gewählten Modus.",
+      "done": "Trade eröffnet: {qty} {symbol} zu {price}. Der Bot schließt ihn nach etwa 15 Minuten.",
+      "refused": "Kein Trade: {reasons}",
+      "errors": {
+        "close_positions_first": "Erst muss die offene Position geschlossen sein.",
+        "no_market_data": "Kein aktueller Kurs von der Börse, bitte gleich noch einmal.",
+        "demo_key_missing": "Für den Demo-Modus fehlt der Bybit-Demo-Schlüssel in den Einstellungen."
+      },
+      "reasons": {
+        "below_min_order": "Betrag unter der Mindestorder der Börse",
+        "insufficient_balance": "zu wenig freies Geld",
+        "exchange_balance": "zu wenig Guthaben auf der Börse",
+        "max_open_positions": "Positionslimit erreicht",
+        "duplicate_position": "für dieses Paar gibt es schon eine Position",
+        "stale_data": "Daten veraltet",
+        "spread_too_wide": "Spread zu groß",
+        "invalid_quote": "ungültiger Kurs",
+        "low_liquidity": "zu wenig Liquidität",
+        "reward_too_small": "Ziel lohnt das Risiko nicht",
+        "target_already_reached": "Ziel schon erreicht",
+        "daily_budget_used": "Tagesrisiko aufgebraucht",
+        "buy_unconfirmed": "Kauf unbestätigt, der Bot prüft später",
+        "buy_failed": "Börse lehnte den Kauf ab",
+        "stop_refused": "Börse lehnte den Stop ab, sofort verkauft",
+        "locked_daily_loss": "Tagesverlustlimit",
+        "locked_drawdown": "maximaler Drawdown",
+        "locked_cooldown": "Pause nach Verlustserie"
+      }
     }
   },
   "history": {
@@ -543,7 +576,8 @@
       "breakout": "Breakout",
       "mean_reversion": "Mean Reversion",
       "trend_momentum": "Trend Momentum",
-      "volatility_breakout": "Volatility Breakout"
+      "volatility_breakout": "Volatility Breakout",
+      "test": "Testtrade"
     },
     "protection": "Schutz",
     "limits": {

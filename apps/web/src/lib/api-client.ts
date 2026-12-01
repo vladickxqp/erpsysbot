@@ -7,6 +7,8 @@ export class ApiError extends Error {
     public code: string,
     public status: number,
     public fields: string[] = [],
+    /** the whole error body, for codes that carry details (e.g. refusal reasons) */
+    public detail: Record<string, unknown> = {},
   ) {
     super(code);
   }
@@ -29,7 +31,12 @@ export async function api<T = unknown>(path: string, init: { method?: string; bo
   const data = await res.json().catch(() => null);
   if (!res.ok) {
     const err = (data as ApiErrorBody | null)?.error;
-    throw new ApiError(err?.code ?? "unknown", res.status, err?.fields?.map((f) => f.field) ?? []);
+    throw new ApiError(
+      err?.code ?? "unknown",
+      res.status,
+      err?.fields?.map((f) => f.field) ?? [],
+      (err ?? {}) as Record<string, unknown>,
+    );
   }
   return data as T;
 }
