@@ -857,6 +857,40 @@
         "demo_loss_limit": "Demo-Verlust über dem Limit",
         "re_evaluated_pass": "neue Bewertung wieder PASS"
       }
+    },
+    "discovery": {
+      "title": "Suche nach Einstellungen",
+      "intro": "Pro Lauf: bis zu {targets} Kombinationen nahe an der Schwelle, je {variants} Varianten. Verglichen wird nur auf der Historie; die neuen Daten werden einmal geöffnet — für den Sieger. Der Handel ändert sich dadurch nicht.",
+      "empty": "Die Suche ist noch nicht gelaufen.",
+      "total": "Versuche gesamt: {n}",
+      "cols": {
+        "combo": "Strategie",
+        "params": "Geändert",
+        "inSample": "Historie: PF · Trades",
+        "unseen": "Neue Daten: PF · Trades",
+        "score": "Bewertung / Basis",
+        "verdict": "Ergebnis"
+      },
+      "status": {
+        "CANDIDATE": "Kandidat",
+        "WATCH": "Beobachtung",
+        "REJECT": "Verworfen",
+        "REJECTED_IN_SAMPLE": "Auf der Historie verworfen",
+        "ERROR": "Fehler"
+      },
+      "reason": {
+        "few_is_trades": "zu wenige Trades auf der Historie",
+        "loses_in_sample": "Verlust auf der Historie",
+        "not_the_best_in_sample": "auf der Historie gibt es eine bessere Variante",
+        "loses_out_of_sample": "Verlust auf neuen Daten",
+        "no_oos_trades": "keine Trades auf neuen Daten",
+        "no_is_trades": "keine Trades auf der Historie",
+        "few_oos_trades": "zu wenige Trades auf neuen Daten",
+        "not_significant": "statistisch nicht belastbar",
+        "score_below_pass": "Bewertung unter der Schwelle",
+        "not_significant_after_search": "nicht belastbar nach Korrektur für die Zahl der Versuche",
+        "not_better_than_default": "nicht besser als die Grundeinstellung"
+      }
     }
   }
 }

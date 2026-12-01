@@ -139,6 +139,11 @@ T = {
         "researchTop": "Лучшие по оценке",
         "researchChanges": "Изменения статуса",
         "researchNote": "Настройки бота не менялись.",
+        "discovery": "Поиск настроек",
+        "discoverySub": "{n} вариантов · выбор только по истории",
+        "discoveryCandidates": "Кандидаты",
+        "discoveryNone": "Кандидатов нет: ни один вариант не прошёл проверку на новых данных.",
+        "discoveryNote": "Торговля не менялась. Кандидат — это предложение.",
         "buttons": {
             "stats": "📊 Статистика",
             "position": "💼 Позиции",
@@ -272,6 +277,11 @@ T = {
         "researchTop": "Beste nach Bewertung",
         "researchChanges": "Status geändert",
         "researchNote": "Die Bot-Einstellungen wurden nicht geändert.",
+        "discovery": "Suche nach Einstellungen",
+        "discoverySub": "{n} Varianten · Auswahl nur auf der Historie",
+        "discoveryCandidates": "Kandidaten",
+        "discoveryNone": "Keine Kandidaten: keine Variante hat die Prüfung auf neuen Daten bestanden.",
+        "discoveryNote": "Der Handel wurde nicht geändert. Ein Kandidat ist ein Vorschlag.",
         "buttons": {
             "stats": "📊 Statistik",
             "position": "💼 Positionen",
@@ -405,6 +415,11 @@ T = {
         "researchTop": "Best by score",
         "researchChanges": "Status changes",
         "researchNote": "The bot settings were not changed.",
+        "discovery": "Search for settings",
+        "discoverySub": "{n} variants · chosen on history only",
+        "discoveryCandidates": "Candidates",
+        "discoveryNone": "No candidates: no variant passed the check on unseen data.",
+        "discoveryNote": "Trading was not changed. A candidate is a proposal.",
         "buttons": {
             "stats": "📊 Statistics",
             "position": "💼 Positions",
@@ -745,6 +760,27 @@ def research_done(loc: str, rows: list, changes: list) -> str:
         out.append(esc(t["researchChanges"]))
         out.append(card([(name(ev), f"{old} → {ev.status}") for ev, old in changes]))
     out.append(f"<i>{esc(t['researchNote'])}</i>")
+    return "\n".join(out)
+
+
+def discovery_done(loc: str, rows: list) -> str:
+    """Summary of a search: how many settings were tried, how they ended and which became candidates."""
+    t = T[loc]
+    counts: dict[str, int] = {}
+    for e in rows:
+        counts[e.status] = counts.get(e.status, 0) + 1
+    out = [head("🧪", t["discovery"], t["discoverySub"].format(n=len(rows)))]
+    out.append(card([(k, str(v)) for k, v in sorted(counts.items())]))
+    found = [e for e in rows if e.status == "CANDIDATE"]
+    if found:
+        out.append(esc(t["discoveryCandidates"]))
+        for e in found:
+            name = f"{strategy(e.strategy_id, loc)} {e.symbol.split('/')[0]}"
+            changes = ", ".join(f"{k}={v}" for k, v in e.params.items())
+            out.append(card([(name, f"{e.score:.0f}"), ("", changes)]))
+    else:
+        out.append(esc(t["discoveryNone"]))
+    out.append(f"<i>{esc(t['discoveryNote'])}</i>")
     return "\n".join(out)
 
 

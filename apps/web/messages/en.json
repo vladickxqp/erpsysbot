@@ -857,6 +857,40 @@
         "demo_loss_limit": "demo loss over the limit",
         "re_evaluated_pass": "re-evaluation PASS again"
       }
+    },
+    "discovery": {
+      "title": "Search for settings",
+      "intro": "Per run: up to {targets} combinations close to the bar, {variants} variants each. Variants are compared on history only; unseen data is opened once — for the winner. Trading does not change.",
+      "empty": "The search has not run yet.",
+      "total": "Experiments in total: {n}",
+      "cols": {
+        "combo": "Strategy",
+        "params": "Changed",
+        "inSample": "History: PF · trades",
+        "unseen": "Unseen data: PF · trades",
+        "score": "Score / base",
+        "verdict": "Result"
+      },
+      "status": {
+        "CANDIDATE": "Candidate",
+        "WATCH": "Watch",
+        "REJECT": "Rejected",
+        "REJECTED_IN_SAMPLE": "Rejected on history",
+        "ERROR": "Error"
+      },
+      "reason": {
+        "few_is_trades": "few trades on history",
+        "loses_in_sample": "loses on history",
+        "not_the_best_in_sample": "a better variant exists on history",
+        "loses_out_of_sample": "loses on unseen data",
+        "no_oos_trades": "no trades on unseen data",
+        "no_is_trades": "no trades on history",
+        "few_oos_trades": "few trades on unseen data",
+        "not_significant": "not statistically significant",
+        "score_below_pass": "score below the bar",
+        "not_significant_after_search": "not significant after correcting for the number of tries",
+        "not_better_than_default": "not better than the default settings"
+      }
     }
   }
 }

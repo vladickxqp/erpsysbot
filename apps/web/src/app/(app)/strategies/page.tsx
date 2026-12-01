@@ -5,6 +5,7 @@ import { getFormatter, getTranslations } from "next-intl/server";
 import { apiGet } from "@/lib/api-server";
 import type { Me } from "@/lib/api-types";
 import type { StrategyInfo } from "@/lib/trade-types";
+import { Discovery, type DiscoveryData } from "./discovery";
 import { type Decision, Journal } from "./journal";
 import { type Ranking, RankingTable } from "./ranking";
 
@@ -24,13 +25,14 @@ const VERDICT = {
 const ORDER = ["candidate", "insufficient", "rejected", "untested"];
 
 export default async function StrategiesPage() {
-  const [strategies, stats, bot, ranking, me, decisions] = await Promise.all([
+  const [strategies, stats, bot, ranking, me, decisions, discovery] = await Promise.all([
     apiGet<StrategyInfo[]>("/api/strategies"),
     apiGet<Stats>("/api/signals/stats"),
     apiGet<{ strategies: string[] }>("/api/bot"),
     apiGet<Ranking>("/api/research/ranking"),
     apiGet<Me>("/api/me"),
     apiGet<Decision[]>("/api/research/decisions"),
+    apiGet<DiscoveryData>("/api/research/discovery"),
   ]);
   const t = await getTranslations("strategiesPage");
   const tr = await getTranslations("regimes");
@@ -56,6 +58,7 @@ export default async function StrategiesPage() {
         />
       )}
       {decisions.ok && <Journal rows={decisions.data} names={Object.fromEntries(list.map((s) => [s.id, s.name]))} />}
+      {discovery.ok && <Discovery data={discovery.data} />}
 
       {list.map((s) => {
         const a = s.assessment;

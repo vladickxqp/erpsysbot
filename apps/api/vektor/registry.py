@@ -16,6 +16,7 @@ def load_modules() -> None:
     import vektor.modules.marketdata.models  # noqa: F401
     import vektor.modules.notify.models  # noqa: F401
     import vektor.modules.notify.service  # noqa: F401 - job handler
+    import vektor.modules.research.discovery  # noqa: F401 - job handler
     import vektor.modules.research.manage  # noqa: F401 - job handler
     import vektor.modules.research.models  # noqa: F401
     import vektor.modules.research.service  # noqa: F401 - job handler

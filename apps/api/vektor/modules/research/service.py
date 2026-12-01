@@ -223,6 +223,9 @@ def finish_run(db: Session, run_id: uuid.UUID) -> None:
     from vektor.modules.research.manage import KIND as MANAGE
 
     queue.enqueue(db, MANAGE, {}, max_attempts=1)  # verdicts changed: let the selector act on them
+    from vektor.modules.research import discovery
+
+    discovery.start(db, run_id)  # a small search around the combinations that came close
 
 
 def latest(db: Session) -> list[StrategyEvaluation]:
