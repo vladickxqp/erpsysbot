@@ -128,3 +128,29 @@ def test_analysis_frame_and_api(client, monkeypatch):
     stats = client.get("/api/signals/stats").json()
     assert "trend_pullback" in stats and stats["trend_pullback"]["open"] == 0
     assert {s["id"] for s in client.get("/api/strategies").json()} >= {"trend_pullback", "breakout"}
+
+
+def test_market_state_change_is_reported_once_and_small_shifts_are_not(client, monkeypatch):
+    from sqlalchemy import select
+
+    from vektor.modules.notify.models import Notification
+    from vektor.modules.signals import service as signals
+    from vektor.modules.signals.models import MarketState
+
+    assert signals.worth_reporting("bearish/normal", "sideways/normal")
+    assert signals.worth_reporting("bullish/normal", "bullish/high")
+    assert not signals.worth_reporting("bullish/normal", "bullish/compression")
+    register(client, interface_locale="ru")
+    states = iter(["bearish/normal", "bearish/compression", "sideways/compression", "sideways/compression"])
+    monkeypatch.setattr(signals, "market_state", lambda db, exchange, symbol: next(states))
+    with new_session() as db:
+        assert signals.track_states(db, "bybit", ["SOL/USDT"]) == []  # first look: nothing to compare with
+        assert signals.track_states(db, "bybit", ["SOL/USDT"]) == []  # only volatility shifted
+        assert signals.track_states(db, "bybit", ["SOL/USDT"]) == [
+            ("SOL/USDT", "bearish/compression", "sideways/compression")
+        ]
+        assert signals.track_states(db, "bybit", ["SOL/USDT"]) == []
+        db.commit()
+        notes = [n.text for n in db.scalars(select(Notification).where(Notification.kind == "regime"))]
+        assert len(notes) == 1 and "SOL" in notes[0] and "боковик" in notes[0] and "падение" in notes[0]
+        assert db.get(MarketState, ("bybit", "SOL/USDT")).state == "sideways/compression"

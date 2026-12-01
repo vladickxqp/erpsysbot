@@ -784,6 +784,63 @@ def discovery_done(loc: str, rows: list) -> str:
     return "\n".join(out)
 
 
+REGIME_TEXT = {
+    "ru": {
+        "title": "Смена фазы рынка",
+        "sub": "4-часовые свечи",
+        "bullish": "рост",
+        "bearish": "падение",
+        "sideways": "боковик",
+        "uncertain": "неясно",
+        "high": "высокая волатильность",
+        "low": "низкая волатильность",
+        "expansion": "волатильность растёт",
+        "compression": "волатильность сжимается",
+        "normal": "обычная волатильность",
+    },
+    "de": {
+        "title": "Marktphase gewechselt",
+        "sub": "4-Stunden-Kerzen",
+        "bullish": "Aufwärtstrend",
+        "bearish": "Abwärtstrend",
+        "sideways": "seitwärts",
+        "uncertain": "unklar",
+        "high": "hohe Volatilität",
+        "low": "niedrige Volatilität",
+        "expansion": "Volatilität steigt",
+        "compression": "Volatilität zieht sich zusammen",
+        "normal": "normale Volatilität",
+    },
+    "en": {
+        "title": "Market phase changed",
+        "sub": "4-hour candles",
+        "bullish": "uptrend",
+        "bearish": "downtrend",
+        "sideways": "sideways",
+        "uncertain": "unclear",
+        "high": "high volatility",
+        "low": "low volatility",
+        "expansion": "volatility rising",
+        "compression": "volatility contracting",
+        "normal": "normal volatility",
+    },
+}
+
+
+def regime_changed(loc: str, changes: list[tuple]) -> str:
+    """One card per pair: the market state before and now."""
+    t = REGIME_TEXT[loc]
+
+    def words(state: str) -> str:
+        trend, vol = state.split("/")
+        return f"{t.get(trend, trend)}, {t.get(vol, vol)}"
+
+    out = [head("🧭", t["title"], t["sub"])]
+    for symbol, old, new in changes:
+        out.append(card([(symbol.split("/")[0], words(new)), ("←", words(old))]))
+    return "\n".join(out)
+
+
 STAGE_NAMES = {
     "ru": {"none": "не выбрана", "paper": "Paper (наблюдение)", "demo": "Demo", "paused": "приостановлена"},
     "de": {"none": "nicht gewählt", "paper": "Paper (Beobachtung)", "demo": "Demo", "paused": "pausiert"},

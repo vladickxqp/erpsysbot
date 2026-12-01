@@ -39,3 +39,13 @@ class TradingSignal(IdMixin, CreatedMixin, Base):
         Index("ix_trading_signals_created", "created_at"),
         CheckConstraint("status in ('open','hit_take','hit_stop','expired')", name="status"),
     )
+
+
+class MarketState(Base):
+    """The last known 4h market state per pair, kept so that a change can be reported once."""
+
+    __tablename__ = "market_states"
+    exchange: Mapped[str] = mapped_column(String(20), primary_key=True)
+    symbol: Mapped[str] = mapped_column(String(30), primary_key=True)
+    state: Mapped[str] = mapped_column(String(40), nullable=False)  # trend/volatility
+    since: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

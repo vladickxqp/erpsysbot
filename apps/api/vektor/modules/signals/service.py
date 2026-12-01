@@ -17,7 +17,7 @@ from vektor.jobs.models import Job
 from vektor.modules.analysis.indicators import add_all
 from vektor.modules.analysis.regime import classify
 from vektor.modules.marketdata import service as market
-from vektor.modules.signals.models import TradingSignal
+from vektor.modules.signals.models import MarketState, TradingSignal
 from vektor.modules.strategy import registry
 
 H1 = pd.Timedelta(hours=1)
@@ -75,6 +75,35 @@ def market_state(db: Session, exchange: str, symbol: str) -> str:
         return "uncertain/normal"
     reg = classify(add_all(h4).iloc[-260:])
     return f"{reg.trend}/{reg.volatility}"
+
+
+def worth_reporting(old: str, new: str) -> bool:
+    """A change of trend, or volatility becoming or ceasing to be high. Smaller shifts would only be noise."""
+    (old_trend, old_vol), (new_trend, new_vol) = old.split("/"), new.split("/")
+    return old_trend != new_trend or (old_vol == "high") != (new_vol == "high")
+
+
+def track_states(db: Session, exchange: str, symbols: list[str], now: datetime | None = None) -> list[tuple]:
+    """Store each pair's market state and tell the admin once when it changed. Returns the reported changes."""
+    from vektor.modules.admin.service import admin_id
+    from vektor.modules.notify import texts
+    from vektor.modules.notify.service import notify
+
+    now = now or datetime.now(UTC)
+    changes = []
+    for symbol in symbols:
+        state = market_state(db, exchange, symbol)
+        row = db.get(MarketState, (exchange, symbol))
+        if row is None:
+            db.add(MarketState(exchange=exchange, symbol=symbol, state=state, since=now))
+        elif row.state != state:
+            if worth_reporting(row.state, state):
+                changes.append((symbol, row.state, state))
+            row.state, row.since = state, now
+    owner = admin_id(db)
+    if changes and owner is not None:
+        notify(db, owner, "regime", texts.regime_changed(texts.locale(db, owner), changes))
+    return changes
 
 
 # entry conditions per (symbol, strategy), reused until a new closed 1h candle arrives
@@ -141,6 +170,11 @@ def scan_job(db: Session, job: Job) -> None:
         db.commit()
     resolve_open(db, settings.exchange)
     db.commit()
+    try:
+        track_states(db, settings.exchange, settings.symbols)
+        db.commit()
+    except Exception:  # noqa: BLE001 - a report about the market must never stop the scanner
+        db.rollback()
     # fresh candidates -> let running paper bots decide
     queue.enqueue(db, "bot.tick", {}, max_attempts=1)
     db.commit()
