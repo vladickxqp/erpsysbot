@@ -43,7 +43,7 @@ def notifications(auth: Authenticated = Depends(current), db: Session = Depends(
         {
             "time": n.created_at.isoformat(),
             "kind": n.kind,
-            "text": n.text,
+            "text": service.to_plain(n.text),
             "telegram": "sent" if n.telegram_sent_at else ("error" if n.telegram_error else None),
         }
         for n in rows

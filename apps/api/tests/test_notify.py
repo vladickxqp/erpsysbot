@@ -15,6 +15,7 @@ from vektor.modules.notify.models import Notification, TelegramLink
 class FakeTelegram:
     def __init__(self):
         self.sent = []
+        self.markup = []
         self.updates = []
 
     def __call__(self, method, **params):
@@ -22,6 +23,8 @@ class FakeTelegram:
             return {"username": "vektor_test_bot"}
         if method == "sendMessage":
             self.sent.append((params["chat_id"], params["text"]))
+            if "reply_markup" in params:
+                self.markup.append(params["reply_markup"])
             return {}
         if method == "getUpdates":
             out, self.updates = self.updates, []
@@ -146,19 +149,21 @@ def test_commands_speak_the_users_language_and_cover_positions_today_signals(cli
     with new_session() as db:
         service.poll_once(db)
     texts = [text for chat, text in tg.sent if chat == 321]
-    assert texts[0] == "Открытых позиций нет."
-    assert texts[1].startswith("Итог дня")
-    assert texts[2] == "Сигналов пока не было."
+    assert "Открытых позиций нет." in texts[0]
+    assert "<b>Итог дня</b>" in texts[1]
+    assert "Сигналов пока не было." in texts[2]
     assert "Paper" in texts[3] and "Стратегии" in texts[3]
-    assert "/position" in texts[4] and "/today" in texts[4]
+    assert "/position" in texts[4] and "/stats" in texts[4]
 
 
-def test_entry_and_exit_texts_are_complete():
+def test_entry_and_exit_texts_are_formatted_cards():
+    from datetime import UTC, datetime, timedelta
     from decimal import Decimal as D
     from types import SimpleNamespace
 
     from vektor.modules.notify import texts
 
+    opened = datetime(2026, 12, 1, 8, 0, tzinfo=UTC)
     pos = SimpleNamespace(
         symbol="SOL/USDT",
         mode="demo",
@@ -171,12 +176,148 @@ def test_entry_and_exit_texts_are_complete():
         pnl=D("0.88"),
         exit_reason="take_profit",
         exit_price=D("73.91"),
+        opened_at=opened,
+        closed_at=opened + timedelta(hours=6, minutes=15),
     )
     entry = texts.entry(pos, "ru")
-    assert "Вход · SOL/USDT" in entry and "Демо-счёт Bybit" in entry and "Стоп 68.2 · Цель 73.9" in entry
-    assert "Риск 0.50 USDT" in entry and "Volatility Breakout" in entry
-    out = texts.exit_(pos, "ru")
-    assert "цель достигнута" in out and "+0.88 USDT" in out and "(+1.8 R)" in out
+    assert entry.startswith("🟢 <b>Покупка · SOL/USDT</b>\n<i>Демо-счёт Bybit · Volatility Breakout</i>\n<pre>")
+    assert "Стоп   68.2  −2.7 %" in entry and "Цель   73.9  +5.4 %" in entry
+    assert "Риск   0.50 USDT" in entry and "Объём  0.237 SOL" in entry
+    out = texts.exit_(pos, "ru", capital=D("100.88"))
+    assert out.startswith("✅ <b>Прибыль +0.88 USDT · SOL/USDT</b>\n<i>цель достигнута · +1.8 R</i>")
+    assert "В сделке  6 ч 15 мин" in out and "Капитал   100.88 USDT" in out and "+5.4 %" in out
+    pos.pnl, pos.exit_reason, pos.exit_price = D("-0.50"), "stop_loss", D("68.19")
+    assert texts.exit_(pos, "de").startswith("🔻 <b>Verlust −0.50 USDT · SOL/USDT</b>\n<i>Stop ausgelöst · −1.0 R</i>")
+    pos.pnl = D("0")
+    assert texts.exit_(pos, "en").startswith("⚪ <b>Break-even 0.00 USDT")
+
+
+def test_values_are_escaped_and_bad_markup_still_arrives(tg):
+    from vektor.modules.notify import texts
+
+    assert "&lt;b&gt;" in texts.error_msg("en", "bad <b> value")
+    real = tg.__call__
+
+    def picky(method, **params):
+        if method == "sendMessage" and params.get("parse_mode") == "HTML":
+            raise RuntimeError("telegram sendMessage: Bad Request: can't parse entities")
+        return real(method, **params)
+
+    service.call = picky
+    service.send_html(5, "<b>Hi</b> &amp; bye")
+    assert tg.sent[-1] == (5, "Hi & bye")
+
+
+def test_keyboard_buttons_work_like_commands(client, tg):
+    uid = register(client, interface_locale="ru").json()["id"]
+    with new_session() as db:
+        db.add(TelegramLink(owner_id=db.get(User, uid).id, chat_id=11))
+        db.commit()
+    tg.updates = [msg(1, 11, "📊 Статистика"), msg(2, 11, "💼 Позиции")]
+    with new_session() as db:
+        service.poll_once(db)
+    sent = [text for chat, text in tg.sent if chat == 11]
+    assert "<b>Статистика</b>" in sent[0] and "Закрытых сделок пока нет." in sent[0]
+    assert "Открытых позиций нет." in sent[1]
+    assert tg.markup[-1]["keyboard"][0][0]["text"] == "📊 Статистика"
+
+
+def test_stats_card_matches_the_dashboard_numbers(client, tg):
+    from datetime import UTC, datetime, timedelta
+    from decimal import Decimal as D
+
+    from vektor.modules.bot.models import Position
+
+    uid = register(client, interface_locale="ru").json()["id"]
+    now = datetime.now(UTC)
+    with new_session() as db:
+        owner = db.get(User, uid).id
+        _, account = bot_service.get_or_create(db, owner)
+        for i, pnl in enumerate(("0.90", "-0.45", "1.20")):
+            db.add(
+                Position(
+                    owner_id=owner,
+                    mode="demo",
+                    status="closed",
+                    exchange="bybit",
+                    symbol="SOL/USDT",
+                    strategy_id="volatility_breakout",
+                    strategy_version="1",
+                    client_order_id=f"c{i}",
+                    qty=D("0.2"),
+                    entry_price=D("70"),
+                    entry_fee=D("0"),
+                    stop=D("68"),
+                    take=D("74"),
+                    initial_risk=D("0.5"),
+                    opened_at=now - timedelta(hours=10 - i),
+                    checked_until=now,
+                    closed_at=now - timedelta(hours=9 - i),
+                    pnl=D(pnl),
+                    exit_price=D("72"),
+                    exit_fee=D("0"),
+                    exit_reason="take_profit",
+                )
+            )
+        account.cash = D("101.65")
+        db.commit()
+        text = service.command_reply(db, owner, "/stats")
+    assert "Сделок         3" in text and "В плюсе        2/3 · 67 %" in text
+    assert "Profit factor  4.67" in text and "Лучшая         +1.20 USDT" in text and "Худшая         −0.45 USDT" in text
+    assert "Капитал по сделкам" in text and "<code>" in text
+
+
+def test_bot_profile_is_replaced_and_left_alone_once_correct():
+    from vektor.modules.notify import profile
+
+    store = {
+        "name": {"": "DealHunterBot"},
+        "description": {"": "Deal Hunter …", "uk": "Deal Hunter uk"},
+        "short": {"": "Schnäppchen"},
+        "commands": {
+            ("default", ""): [{"command": "invoices", "description": "x"}],
+            ("all_private_chats", ""): [{"command": "x", "description": "y"}],
+        },
+        "menu": {"type": "web_app"},
+    }
+    writes = []
+
+    def call(method, **kw):
+        lang = kw.get("language_code", "")
+        scope = (kw.get("scope") or {}).get("type", "default")
+        if method.startswith("set") or method.startswith("delete"):
+            writes.append(method)
+        if method == "getMyName":
+            return {"name": store["name"].get(lang, "")}
+        if method == "setMyName":
+            store["name"][lang] = kw["name"]
+        elif method == "getMyDescription":
+            return {"description": store["description"].get(lang, "")}
+        elif method == "setMyDescription":
+            store["description"][lang] = kw["description"]
+        elif method == "getMyShortDescription":
+            return {"short_description": store["short"].get(lang, "")}
+        elif method == "setMyShortDescription":
+            store["short"][lang] = kw["short_description"]
+        elif method == "getMyCommands":
+            return store["commands"].get((scope, lang), [])
+        elif method == "setMyCommands":
+            store["commands"][(scope, lang)] = kw["commands"]
+        elif method == "deleteMyCommands":
+            store["commands"].pop((scope, lang), None)
+        elif method == "getChatMenuButton":
+            return store["menu"]
+        elif method == "setChatMenuButton":
+            store["menu"] = kw["menu_button"]
+        return True
+
+    changed = profile.sync_profile(call)
+    assert "name" in changed and "menu_button" in changed and "description:uk" in changed
+    assert store["name"][""] == "VEKTOR" and store["description"]["uk"] == "" and store["menu"] == {"type": "commands"}
+    assert [c["command"] for c in store["commands"][("default", "ru")]][:3] == ["status", "position", "stats"]
+    assert ("all_private_chats", "") not in store["commands"]
+    writes.clear()
+    assert profile.sync_profile(call) == [] and writes == []
 
 
 def test_server_gap_and_stop_are_reported(client, tg):

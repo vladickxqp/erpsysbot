@@ -87,17 +87,18 @@ def telegram_text(db: Session, owner_id: uuid.UUID, kind: str, message: str, dat
     if kind == "entry" and pos is not None and pos.status == "open":
         return texts.entry(pos, loc)
     if kind == "exit" and pos is not None and pos.status == "closed":
-        return texts.exit_(pos, loc)
+        account = db.scalar(select(PaperAccount).where(PaperAccount.owner_id == owner_id))
+        return texts.exit_(pos, loc, capital=equity(db, account, {}) if account else None)
     if kind == "status" and data.get("status") in t["status"]:
-        return t["status"][data["status"]]
+        bot = db.scalar(select(Bot).where(Bot.owner_id == owner_id))
+        return texts.status_msg(loc, data["status"], bot.mode if bot else None)
     if kind == "status" and data.get("mode") in t["mode"]:
-        return t["mode"][data["mode"]]
+        return texts.mode_msg(loc, data["mode"])
     if kind == "risk" and data.get("lock"):
-        lock = str(data["lock"]).split(":")[0]
-        return t["risk"].format(what=t["riskWhat"].get(lock, data["lock"]))
+        return texts.risk_msg(loc, str(data["lock"]).split(":")[0])
     if kind == "error":
-        return t["error"].format(msg=message)
-    return message
+        return texts.error_msg(loc, message)
+    return texts.esc(message)
 
 
 def event(db: Session, owner_id: uuid.UUID, kind: str, message: str, **data) -> None:
@@ -881,24 +882,13 @@ def tick_job(db: Session, job: Job) -> None:
 
 @queue.handler("notify.daily_report")
 def daily_report_job(db: Session, job: Job) -> None:
-    from vektor.modules.notify.service import notify
+    from vektor.modules.notify import texts
+    from vektor.modules.notify.service import closed_today, notify
 
     for bot in db.scalars(select(Bot)):
-        from vektor.modules.notify import texts
-
         s = stats(db, bot.owner_id)
-        t = texts.T[texts.locale(db, bot.owner_id)]
-        notify(
-            db,
-            bot.owner_id,
-            "report",
-            t["report"].format(
-                mode=t["mode"].get(bot.mode, bot.mode),
-                equity=texts.p(s["equity"]),
-                cur=s["currency"],
-                today=texts.signed(s["pnl_today"]),
-                trades=s["trades"],
-                dd=texts.p(s["drawdown_pct"]),
-                state=t["state"].get(bot.status, bot.status),
-            ),
-        )
+        s["open_positions"] = len(open_positions(db, bot.owner_id))
+        closed = closed_today(db, bot.owner_id)
+        wins = sum(1 for p in closed if (p.pnl or 0) > 0)
+        loc = texts.locale(db, bot.owner_id)
+        notify(db, bot.owner_id, "report", texts.report(loc, s, bot, len(closed), wins, datetime.now(UTC)))

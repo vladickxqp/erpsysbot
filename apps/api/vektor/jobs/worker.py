@@ -66,20 +66,16 @@ def lifecycle_notice(event: str) -> None:
                 if hb is None or (now - hb.beat_at).total_seconds() < GAP_NOTICE_MINUTES * 60:
                     return
                 for owner in _active_owners(db):
-                    t = texts.T[texts.locale(db, owner)]
-                    notify.notify(
-                        db,
-                        owner,
-                        "status",
-                        t["backOnline"].format(
-                            minutes=int((now - hb.beat_at).total_seconds() // 60),
-                            start=hb.beat_at.strftime("%d.%m %H:%M"),
-                            end=now.strftime("%d.%m %H:%M"),
-                        ),
+                    text = texts.back_online(
+                        texts.locale(db, owner),
+                        minutes=int((now - hb.beat_at).total_seconds() // 60),
+                        start=hb.beat_at.strftime("%d.%m %H:%M"),
+                        end=now.strftime("%d.%m %H:%M"),
                     )
+                    notify.notify(db, owner, "status", text)
             else:
                 for owner in _active_owners(db):
-                    notify.send_now(db, owner, "status", texts.T[texts.locale(db, owner)]["serverStop"])
+                    notify.send_now(db, owner, "status", texts.server_stop(texts.locale(db, owner)))
             db.commit()
     except Exception:  # noqa: BLE001 - a notice must never keep the worker from starting or stopping
         log.warning("lifecycle notice failed", exc_info=True)
@@ -92,6 +88,9 @@ def main() -> None:
     signal.signal(signal.SIGTERM, _handle_stop)
     signal.signal(signal.SIGINT, _handle_stop)
     log.info("worker started, job kinds: %s", sorted(queue.HANDLERS) or "none")
+    from vektor.modules.notify.profile import sync_on_start
+
+    sync_on_start()
     lifecycle_notice("start")
     last_housekeeping = 0.0
     last_market_sync = 0.0

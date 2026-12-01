@@ -1,27 +1,35 @@
-"""Telegram texts in the user's interface language (ru / de / en). Numbers come from stored positions only."""
+"""Telegram texts in the user's interface language (ru / de / en), written as Telegram HTML.
 
+Every message has the same shape: an emoji and a bold title, an italic line for context, then a monospace card
+whose labels and values line up. Numbers come from stored positions only; every value is escaped.
+"""
+
+import html
 import uuid
+from datetime import datetime, timedelta
 from decimal import Decimal
 
 from sqlalchemy.orm import Session
 
+D = Decimal
+CUR = "USDT"
+
 T = {
     "ru": {
         "mode": {"paper": "Paper (симуляция)", "demo": "Демо-счёт Bybit", "live": "Реальный счёт"},
-        "entry": "▲ Вход · {symbol}\n{mode}\nКуплено {qty} по {price}\nСтоп {stop} · Цель {take}\nРиск {risk} {cur} · {strategy}",
-        "exit": "{mark} Выход · {symbol}: {reason}\nРезультат {pnl} {cur} ({r} R)\nЦена выхода {price}",
         "reason": {
             "market_started_trending": "рынок перешёл в тренд",
             "trend_broken": "тренд сломан",
             "trend_weakened": "тренд ослаб",
             "expansion_failed": "пробой не развился",
-            "stop_loss": "стоп-лосс",
+            "stop_loss": "сработал стоп",
             "take_profit": "цель достигнута",
             "time_exit": "выход по времени",
             "emergency_exit": "экстренная остановка",
             "stop_order_failed": "биржа не приняла стоп",
             "trend_end": "тренд закончился",
             "strategy_exit": "сигнал стратегии на выход",
+            "closed_outside": "монеты проданы вне бота",
         },
         "status": {
             "RUNNING": "Бот запущен",
@@ -29,58 +37,124 @@ T = {
             "STOPPED": "Бот остановлен",
             "RISK_LOCKED": "Сработала защита",
         },
-        "risk": "⚠ Защита: {what}",
+        "statusNote": {
+            "RUNNING": "Ищет сигналы и открывает сделки по правилам риска.",
+            "PAUSED": "Новые сделки не открываются, открытые позиции под защитой.",
+            "STOPPED": "Новые сделки не открываются, открытые позиции под защитой.",
+            "RISK_LOCKED": "Новые сделки не открываются до снятия защиты.",
+        },
+        "state": {
+            "RUNNING": "работает",
+            "PAUSED": "на паузе",
+            "STOPPED": "остановлен",
+            "RISK_LOCKED": "защита",
+            "ERROR": "ошибка",
+            "STARTING": "запускается",
+        },
         "riskWhat": {
-            "daily_loss": "дневной лимит убытка",
-            "drawdown": "максимальная просадка",
+            "daily_loss": "достигнут дневной лимит убытка",
+            "drawdown": "достигнута максимальная просадка",
             "cooldown": "пауза после серии убытков",
             "manual": "ручная блокировка",
             "capital_floor": "капитал дошёл до нижней границы — всё закрыто, бот остановлен",
         },
-        "error": "⚠ Ошибка: {msg}",
-        "serverStop": "■ Сервер останавливается (перезапуск или выключение). Стоп-ордера на бирже остаются.",
-        "backOnline": "▶ Сервер снова на связи. Перерыв {minutes} мин: {start} – {end} UTC. Бот продолжает работу.",
-        "help": "Команды:\n/status — что делает бот\n/position — открытые позиции\n/today — итог дня\n/balance — капитал\n/signals — последние сигналы\n/pause — пауза\n/stop — экстренная остановка",
-        "notLinked": "Чат не привязан. Открой VEKTOR → Настройки → Telegram и получи код.",
-        "invalid": "Код неверный или истёк. Создай новый в VEKTOR → Настройки.",
-        "linked": "Готово, чат привязан. Сюда будут приходить уведомления VEKTOR.\n\n{help}",
-        "statusLine": "{state}\nРежим: {mode}\nСтратегии: {strategies}\nПары: {symbols}\nПроверка: {last}",
-        "state": {
-            "RUNNING": "▶ Работает",
-            "PAUSED": "⏸ На паузе",
-            "STOPPED": "■ Остановлен",
-            "RISK_LOCKED": "⚠ Защита сработала",
-            "ERROR": "⚠ Ошибка",
-            "STARTING": "Запускается",
+        "signalStatus": {
+            "open": "открыт",
+            "hit_take": "дошёл до цели",
+            "hit_stop": "дошёл до стопа",
+            "expired": "истёк",
         },
+        "l": {
+            "price": "Цена",
+            "qty": "Объём",
+            "stop": "Стоп",
+            "take": "Цель",
+            "risk": "Риск",
+            "entry": "Вход",
+            "exit": "Выход",
+            "held": "В сделке",
+            "capital": "Капитал",
+            "ret": "Доходность",
+            "profit": "Прибыль",
+            "dd": "Просадка",
+            "trades": "Сделок",
+            "wins": "В плюсе",
+            "pf": "Profit factor",
+            "avgwin": "Средний +",
+            "avgloss": "Средний −",
+            "best": "Лучшая",
+            "worst": "Худшая",
+            "today": "Сегодня",
+            "week": "Неделя",
+            "month": "Месяц",
+            "now": "Сейчас",
+            "result": "Результат",
+            "mode": "Режим",
+            "strategies": "Стратегии",
+            "pairs": "Пары",
+            "checked": "Проверка",
+            "free": "Свободно",
+            "positions": "Позиций",
+            "closed": "Закрыто",
+        },
+        "buy": "Покупка",
+        "profit": "Прибыль",
+        "loss": "Убыток",
+        "flat": "Без изменений",
+        "stats": "Статистика",
+        "today": "Итог дня",
+        "positions": "Открытые позиции",
+        "signals": "Последние сигналы",
+        "protection": "Защита сработала",
+        "error": "Сбой",
+        "modeChanged": "Режим изменён",
+        "botState": "Бот",
+        "balance": "Капитал",
+        "curve": "Капитал по сделкам",
+        "serverStop": "Сервер останавливается",
+        "serverStopText": "Перезапуск или выключение. Стоп-ордера на бирже остаются.",
+        "backOnline": "Сервер снова на связи",
+        "backOnlineText": "Перерыв {minutes} мин · {start} – {end} UTC\nБот продолжает работу.",
         "never": "ещё не было",
-        "balance": "Капитал {equity} {cur}\nСегодня {today} · всего {total} %\nПросадка {dd} % · сделок {trades}",
         "noPositions": "Открытых позиций нет.",
-        "positionLine": "{symbol}: {qty} по {entry}\nСейчас {price} · {pnl} {cur}\nСтоп {stop} · Цель {take}",
-        "today": "Итог дня: {pnl} {cur}\nСделок закрыто: {n} · в плюсе {wins}\nКапитал {equity} {cur}",
         "noSignals": "Сигналов пока не было.",
-        "signalLine": "{time} · {symbol} · {strategy} · {status}",
-        "signalStatus": {"open": "открыт", "hit_take": "цель", "hit_stop": "стоп", "expired": "истёк"},
-        "paused": "Бот на паузе. Новые сделки не открываются.",
+        "noTrades": "Закрытых сделок пока нет.",
+        "dur": ("д", "ч", "мин"),
+        "paused": "Бот на паузе. Новые сделки не открываются, открытые позиции под защитой.",
         "stopped": "Экстренная остановка: позиции закрыты, бот остановлен.",
-        "report": "Итог дня ({mode})\nКапитал {equity} {cur} · сегодня {today}\nСделок {trades} · просадка {dd} %\nБот: {state}",
+        "notLinked": "Чат не привязан. Открой VEKTOR → Настройки → Telegram и получи код.",
+        "invalid": "Код неверный или истёк. Создай новый в VEKTOR → Настройки → Telegram.",
+        "linked": "Готово, чат привязан. Сюда будут приходить сделки, итоги дня и предупреждения.",
+        "help": (
+            "/status — что делает бот\n/position — открытые позиции\n/stats — статистика\n/today — итог дня\n"
+            "/balance — капитал\n/signals — последние сигналы\n/pause — пауза (позиции остаются под защитой)\n"
+            "/stop — экстренная остановка: продать всё\n\nКнопки внизу делают то же в одно касание."
+        ),
+        "helpTitle": "Команды",
+        "buttons": {
+            "stats": "📊 Статистика",
+            "position": "💼 Позиции",
+            "today": "📅 Сегодня",
+            "status": "🤖 Статус",
+            "signals": "📡 Сигналы",
+            "help": "❓ Помощь",
+        },
     },
     "de": {
         "mode": {"paper": "Paper (Simulation)", "demo": "Bybit-Demokonto", "live": "Echtes Konto"},
-        "entry": "▲ Einstieg · {symbol}\n{mode}\nGekauft {qty} zu {price}\nStop {stop} · Ziel {take}\nRisiko {risk} {cur} · {strategy}",
-        "exit": "{mark} Ausstieg · {symbol}: {reason}\nErgebnis {pnl} {cur} ({r} R)\nAusstiegskurs {price}",
         "reason": {
             "market_started_trending": "Markt geht in Trend über",
             "trend_broken": "Trend gebrochen",
             "trend_weakened": "Trend abgeschwächt",
             "expansion_failed": "Ausbruch nicht fortgesetzt",
-            "stop_loss": "Stop-Loss",
+            "stop_loss": "Stop ausgelöst",
             "take_profit": "Ziel erreicht",
             "time_exit": "Zeitausstieg",
             "emergency_exit": "Notstopp",
             "stop_order_failed": "Börse lehnte den Stop ab",
             "trend_end": "Trend beendet",
             "strategy_exit": "Ausstiegssignal der Strategie",
+            "closed_outside": "außerhalb des Bots verkauft",
         },
         "status": {
             "RUNNING": "Bot gestartet",
@@ -88,58 +162,124 @@ T = {
             "STOPPED": "Bot gestoppt",
             "RISK_LOCKED": "Schutz ausgelöst",
         },
-        "risk": "⚠ Schutz: {what}",
+        "statusNote": {
+            "RUNNING": "Sucht Signale und handelt nach den Risikoregeln.",
+            "PAUSED": "Keine neuen Trades, offene Positionen bleiben geschützt.",
+            "STOPPED": "Keine neuen Trades, offene Positionen bleiben geschützt.",
+            "RISK_LOCKED": "Keine neuen Trades, bis der Schutz aufgehoben ist.",
+        },
+        "state": {
+            "RUNNING": "läuft",
+            "PAUSED": "pausiert",
+            "STOPPED": "gestoppt",
+            "RISK_LOCKED": "Schutz",
+            "ERROR": "Fehler",
+            "STARTING": "startet",
+        },
         "riskWhat": {
-            "daily_loss": "Tagesverlustlimit",
-            "drawdown": "maximaler Drawdown",
+            "daily_loss": "Tagesverlustlimit erreicht",
+            "drawdown": "maximaler Drawdown erreicht",
             "cooldown": "Pause nach Verlustserie",
             "manual": "manuelle Sperre",
             "capital_floor": "Kapital an der Untergrenze — alles geschlossen, Bot gestoppt",
         },
-        "error": "⚠ Fehler: {msg}",
-        "serverStop": "■ Server wird beendet (Neustart oder Abschaltung). Stop-Orders auf der Börse bleiben bestehen.",
-        "backOnline": "▶ Server wieder erreichbar. Unterbrechung {minutes} min: {start} – {end} UTC. Der Bot arbeitet weiter.",
-        "help": "Befehle:\n/status — was der Bot tut\n/position — offene Positionen\n/today — Tagesbilanz\n/balance — Kapital\n/signals — letzte Signale\n/pause — Pause\n/stop — Notstopp",
-        "notLinked": "Dieser Chat ist nicht verknüpft. Öffne VEKTOR → Einstellungen → Telegram für einen Code.",
-        "invalid": "Code ungültig oder abgelaufen. Erstelle einen neuen in VEKTOR → Einstellungen.",
-        "linked": "Fertig, Chat verknüpft. Hier kommen die VEKTOR-Nachrichten an.\n\n{help}",
-        "statusLine": "{state}\nModus: {mode}\nStrategien: {strategies}\nPaare: {symbols}\nGeprüft: {last}",
-        "state": {
-            "RUNNING": "▶ Läuft",
-            "PAUSED": "⏸ Pausiert",
-            "STOPPED": "■ Gestoppt",
-            "RISK_LOCKED": "⚠ Schutz ausgelöst",
-            "ERROR": "⚠ Fehler",
-            "STARTING": "Startet",
+        "signalStatus": {
+            "open": "offen",
+            "hit_take": "Ziel erreicht",
+            "hit_stop": "Stop erreicht",
+            "expired": "abgelaufen",
         },
+        "l": {
+            "price": "Kurs",
+            "qty": "Menge",
+            "stop": "Stop",
+            "take": "Ziel",
+            "risk": "Risiko",
+            "entry": "Einstieg",
+            "exit": "Ausstieg",
+            "held": "Dauer",
+            "capital": "Kapital",
+            "ret": "Rendite",
+            "profit": "Gewinn",
+            "dd": "Drawdown",
+            "trades": "Trades",
+            "wins": "Im Plus",
+            "pf": "Profit-Faktor",
+            "avgwin": "Schnitt +",
+            "avgloss": "Schnitt −",
+            "best": "Bester",
+            "worst": "Schlechtester",
+            "today": "Heute",
+            "week": "Woche",
+            "month": "Monat",
+            "now": "Jetzt",
+            "result": "Ergebnis",
+            "mode": "Modus",
+            "strategies": "Strategien",
+            "pairs": "Paare",
+            "checked": "Geprüft",
+            "free": "Frei",
+            "positions": "Positionen",
+            "closed": "Geschlossen",
+        },
+        "buy": "Kauf",
+        "profit": "Gewinn",
+        "loss": "Verlust",
+        "flat": "Unverändert",
+        "stats": "Statistik",
+        "today": "Tagesbilanz",
+        "positions": "Offene Positionen",
+        "signals": "Letzte Signale",
+        "protection": "Schutz ausgelöst",
+        "error": "Störung",
+        "modeChanged": "Modus geändert",
+        "botState": "Bot",
+        "balance": "Kapital",
+        "curve": "Kapital je Trade",
+        "serverStop": "Server wird beendet",
+        "serverStopText": "Neustart oder Abschaltung. Stop-Orders auf der Börse bleiben bestehen.",
+        "backOnline": "Server wieder erreichbar",
+        "backOnlineText": "Unterbrechung {minutes} min · {start} – {end} UTC\nDer Bot arbeitet weiter.",
         "never": "noch nie",
-        "balance": "Kapital {equity} {cur}\nHeute {today} · gesamt {total} %\nDrawdown {dd} % · Trades {trades}",
         "noPositions": "Keine offenen Positionen.",
-        "positionLine": "{symbol}: {qty} zu {entry}\nJetzt {price} · {pnl} {cur}\nStop {stop} · Ziel {take}",
-        "today": "Tagesbilanz: {pnl} {cur}\nGeschlossene Trades: {n} · im Plus {wins}\nKapital {equity} {cur}",
         "noSignals": "Noch keine Signale.",
-        "signalLine": "{time} · {symbol} · {strategy} · {status}",
-        "signalStatus": {"open": "offen", "hit_take": "Ziel", "hit_stop": "Stop", "expired": "abgelaufen"},
-        "paused": "Bot pausiert. Es werden keine neuen Trades eröffnet.",
+        "noTrades": "Noch keine abgeschlossenen Trades.",
+        "dur": ("T", "h", "min"),
+        "paused": "Bot pausiert. Keine neuen Trades, offene Positionen bleiben geschützt.",
         "stopped": "Notstopp: Positionen geschlossen, Bot gestoppt.",
-        "report": "Tagesbilanz ({mode})\nKapital {equity} {cur} · heute {today}\nTrades {trades} · Drawdown {dd} %\nBot: {state}",
+        "notLinked": "Dieser Chat ist nicht verknüpft. Öffne VEKTOR → Einstellungen → Telegram für einen Code.",
+        "invalid": "Code ungültig oder abgelaufen. Erstelle einen neuen in VEKTOR → Einstellungen → Telegram.",
+        "linked": "Fertig, Chat verknüpft. Hier kommen Trades, Tagesbilanzen und Warnungen an.",
+        "help": (
+            "/status — was der Bot tut\n/position — offene Positionen\n/stats — Statistik\n/today — Tagesbilanz\n"
+            "/balance — Kapital\n/signals — letzte Signale\n/pause — Pause (Positionen bleiben geschützt)\n"
+            "/stop — Notstopp: alles verkaufen\n\nDie Knöpfe unten tun dasselbe mit einem Tipp."
+        ),
+        "helpTitle": "Befehle",
+        "buttons": {
+            "stats": "📊 Statistik",
+            "position": "💼 Positionen",
+            "today": "📅 Heute",
+            "status": "🤖 Status",
+            "signals": "📡 Signale",
+            "help": "❓ Hilfe",
+        },
     },
     "en": {
         "mode": {"paper": "Paper (simulation)", "demo": "Bybit demo account", "live": "Real account"},
-        "entry": "▲ Entry · {symbol}\n{mode}\nBought {qty} at {price}\nStop {stop} · Target {take}\nRisk {risk} {cur} · {strategy}",
-        "exit": "{mark} Exit · {symbol}: {reason}\nResult {pnl} {cur} ({r} R)\nExit price {price}",
         "reason": {
             "market_started_trending": "market started trending",
             "trend_broken": "trend broken",
             "trend_weakened": "trend weakened",
             "expansion_failed": "breakout did not follow through",
-            "stop_loss": "stop loss",
+            "stop_loss": "stop hit",
             "take_profit": "target reached",
             "time_exit": "time exit",
             "emergency_exit": "emergency stop",
             "stop_order_failed": "exchange refused the stop",
             "trend_end": "trend ended",
             "strategy_exit": "strategy exit signal",
+            "closed_outside": "sold outside the bot",
         },
         "status": {
             "RUNNING": "Bot started",
@@ -147,41 +287,108 @@ T = {
             "STOPPED": "Bot stopped",
             "RISK_LOCKED": "Protection triggered",
         },
-        "risk": "⚠ Protection: {what}",
+        "statusNote": {
+            "RUNNING": "Looks for signals and trades within the risk rules.",
+            "PAUSED": "No new trades; open positions stay protected.",
+            "STOPPED": "No new trades; open positions stay protected.",
+            "RISK_LOCKED": "No new trades until the protection is lifted.",
+        },
+        "state": {
+            "RUNNING": "running",
+            "PAUSED": "paused",
+            "STOPPED": "stopped",
+            "RISK_LOCKED": "protection",
+            "ERROR": "error",
+            "STARTING": "starting",
+        },
         "riskWhat": {
-            "daily_loss": "daily loss limit",
-            "drawdown": "maximum drawdown",
+            "daily_loss": "daily loss limit reached",
+            "drawdown": "maximum drawdown reached",
             "cooldown": "pause after a losing streak",
             "manual": "manual lock",
             "capital_floor": "capital reached its floor — everything closed, bot stopped",
         },
-        "error": "⚠ Error: {msg}",
-        "serverStop": "■ Server is stopping (restart or shutdown). Stop orders on the exchange stay in place.",
-        "backOnline": "▶ Server back online. Gap {minutes} min: {start} – {end} UTC. The bot carries on.",
-        "help": "Commands:\n/status — what the bot is doing\n/position — open positions\n/today — today's result\n/balance — capital\n/signals — latest signals\n/pause — pause\n/stop — emergency stop",
-        "notLinked": "This chat is not linked. Open VEKTOR → Settings → Telegram to get a code.",
-        "invalid": "Code invalid or expired. Create a new one in VEKTOR → Settings.",
-        "linked": "Done, chat linked. VEKTOR notifications will arrive here.\n\n{help}",
-        "statusLine": "{state}\nMode: {mode}\nStrategies: {strategies}\nPairs: {symbols}\nChecked: {last}",
-        "state": {
-            "RUNNING": "▶ Running",
-            "PAUSED": "⏸ Paused",
-            "STOPPED": "■ Stopped",
-            "RISK_LOCKED": "⚠ Protection triggered",
-            "ERROR": "⚠ Error",
-            "STARTING": "Starting",
+        "signalStatus": {
+            "open": "open",
+            "hit_take": "reached target",
+            "hit_stop": "reached stop",
+            "expired": "expired",
         },
+        "l": {
+            "price": "Price",
+            "qty": "Amount",
+            "stop": "Stop",
+            "take": "Target",
+            "risk": "Risk",
+            "entry": "Entry",
+            "exit": "Exit",
+            "held": "Held",
+            "capital": "Capital",
+            "ret": "Return",
+            "profit": "Profit",
+            "dd": "Drawdown",
+            "trades": "Trades",
+            "wins": "Winners",
+            "pf": "Profit factor",
+            "avgwin": "Avg win",
+            "avgloss": "Avg loss",
+            "best": "Best",
+            "worst": "Worst",
+            "today": "Today",
+            "week": "Week",
+            "month": "Month",
+            "now": "Now",
+            "result": "Result",
+            "mode": "Mode",
+            "strategies": "Strategies",
+            "pairs": "Pairs",
+            "checked": "Checked",
+            "free": "Free",
+            "positions": "Positions",
+            "closed": "Closed",
+        },
+        "buy": "Buy",
+        "profit": "Profit",
+        "loss": "Loss",
+        "flat": "Break-even",
+        "stats": "Statistics",
+        "today": "Today",
+        "positions": "Open positions",
+        "signals": "Latest signals",
+        "protection": "Protection triggered",
+        "error": "Error",
+        "modeChanged": "Mode changed",
+        "botState": "Bot",
+        "balance": "Capital",
+        "curve": "Capital per trade",
+        "serverStop": "Server is stopping",
+        "serverStopText": "Restart or shutdown. Stop orders on the exchange stay in place.",
+        "backOnline": "Server back online",
+        "backOnlineText": "Gap {minutes} min · {start} – {end} UTC\nThe bot carries on.",
         "never": "never",
-        "balance": "Capital {equity} {cur}\nToday {today} · total {total} %\nDrawdown {dd} % · trades {trades}",
         "noPositions": "No open positions.",
-        "positionLine": "{symbol}: {qty} at {entry}\nNow {price} · {pnl} {cur}\nStop {stop} · Target {take}",
-        "today": "Today: {pnl} {cur}\nTrades closed: {n} · winners {wins}\nCapital {equity} {cur}",
         "noSignals": "No signals yet.",
-        "signalLine": "{time} · {symbol} · {strategy} · {status}",
-        "signalStatus": {"open": "open", "hit_take": "target", "hit_stop": "stop", "expired": "expired"},
-        "paused": "Bot paused. No new trades are opened.",
+        "noTrades": "No closed trades yet.",
+        "dur": ("d", "h", "min"),
+        "paused": "Bot paused. No new trades; open positions stay protected.",
         "stopped": "Emergency stop: positions closed, bot stopped.",
-        "report": "Daily report ({mode})\nCapital {equity} {cur} · today {today}\nTrades {trades} · drawdown {dd} %\nBot: {state}",
+        "notLinked": "This chat is not linked. Open VEKTOR → Settings → Telegram to get a code.",
+        "invalid": "Code invalid or expired. Create a new one in VEKTOR → Settings → Telegram.",
+        "linked": "Done, chat linked. Trades, daily reports and warnings will arrive here.",
+        "help": (
+            "/status — what the bot is doing\n/position — open positions\n/stats — statistics\n/today — today\n"
+            "/balance — capital\n/signals — latest signals\n/pause — pause (positions stay protected)\n"
+            "/stop — emergency stop: sell everything\n\nThe buttons below do the same with one tap."
+        ),
+        "helpTitle": "Commands",
+        "buttons": {
+            "stats": "📊 Statistics",
+            "position": "💼 Positions",
+            "today": "📅 Today",
+            "status": "🤖 Status",
+            "signals": "📡 Signals",
+            "help": "❓ Help",
+        },
     },
 }
 
@@ -192,6 +399,9 @@ STRATEGY_NAMES = {
     "trend_momentum": "Trend Momentum",
     "volatility_breakout": "Volatility Breakout",
 }
+STATUS_ICON = {"RUNNING": "▶️", "PAUSED": "⏸", "STOPPED": "⏹", "RISK_LOCKED": "🛡", "ERROR": "⛔", "STARTING": "⏳"}
+SIGNAL_ICON = {"open": "⏳", "hit_take": "🎯", "hit_stop": "🛑", "expired": "⌛"}
+BUTTON_ROWS = (("stats", "position"), ("today", "status"), ("signals", "help"))
 
 
 def locale(db: Session, owner_id: uuid.UUID | None) -> str:
@@ -203,47 +413,286 @@ def locale(db: Session, owner_id: uuid.UUID | None) -> str:
     return profile.interface_locale if profile and profile.interface_locale in T else "en"
 
 
+# --- small formatting helpers -------------------------------------------------------------------------------
+
+
+def esc(value) -> str:
+    return html.escape(str(value), quote=False)
+
+
 def p(value, digits: int = 2) -> str:
-    """Plain number: trailing zeros removed for prices, fixed decimals for money."""
-    d = Decimal(str(value))
-    return f"{d:.{digits}f}"
+    """Money with fixed decimals."""
+    return f"{D(str(value)):.{digits}f}"
 
 
 def price(value) -> str:
-    d = Decimal(str(value)).normalize()
+    """Prices and amounts without trailing zeros."""
+    d = D(str(value)).normalize()
     return f"{d:f}" if abs(d) >= 1 else f"{d:.6g}"
 
 
 def signed(value, digits: int = 2) -> str:
-    d = Decimal(str(value))
-    return f"{'+' if d > 0 else ''}{d:.{digits}f}"
+    d = D(str(value))
+    if d == 0:
+        return f"{D(0):.{digits}f}"
+    return f"{'+' if d > 0 else '−'}{abs(d):.{digits}f}"
 
 
-def entry(pos, loc: str, cur: str = "USDT") -> str:
-    t = T[loc]
-    return t["entry"].format(
-        symbol=pos.symbol,
-        mode=t["mode"].get(pos.mode, pos.mode),
-        qty=price(pos.qty),
-        price=price(pos.entry_price),
-        stop=price(pos.stop),
-        take=price(pos.take),
-        risk=p(pos.initial_risk),
-        cur=cur,
-        strategy=STRATEGY_NAMES.get(pos.strategy_id, pos.strategy_id),
+def change(new, old) -> str:
+    """Percent change from old to new, signed."""
+    old = D(str(old))
+    return f"{signed((D(str(new)) / old - 1) * 100, 1)} %" if old else ""
+
+
+def duration(delta: timedelta, loc: str) -> str:
+    d, h, m = T[loc]["dur"]
+    minutes = int(delta.total_seconds() // 60)
+    days, rest = divmod(minutes, 1440)
+    hours, mins = divmod(rest, 60)
+    if days:
+        return f"{days} {d} {hours} {h}"
+    return f"{hours} {h} {mins} {m}" if hours else f"{mins} {m}"
+
+
+def card(rows) -> str:
+    """A monospace block: labels padded so the values form one column. `None` draws a thin rule."""
+    rows = list(rows)
+    width = max((len(r[0]) for r in rows if r), default=0) + 2
+    lines = []
+    for r in rows:
+        if r is None:
+            lines.append("─" * (width + 12))
+        else:
+            lines.append(f"{r[0]:<{width}}{r[1]}")
+    return "<pre>" + esc("\n".join(lines)) + "</pre>"
+
+
+def head(icon: str, title: str, sub: str | None = None) -> str:
+    out = f"{icon} <b>{esc(title)}</b>"
+    return out + (f"\n<i>{esc(sub)}</i>" if sub else "")
+
+
+def spark(values) -> str:
+    """Unicode sparkline of a series (capital after each trade)."""
+    vals = [float(v) for v in values]
+    if len(vals) < 2:
+        return ""
+    lo, hi = min(vals), max(vals)
+    blocks = "▁▂▃▄▅▆▇█"
+    if hi == lo:
+        return "▄" * len(vals)
+    return "".join(blocks[round((v - lo) / (hi - lo) * 7)] for v in vals)
+
+
+def strategy(sid: str) -> str:
+    return STRATEGY_NAMES.get(sid, sid)
+
+
+# --- trade events -------------------------------------------------------------------------------------------
+
+
+def entry(pos, loc: str, cur: str = CUR) -> str:
+    t, lab = T[loc], T[loc]["l"]
+    base = pos.symbol.split("/")[0]
+    body = card(
+        [
+            (lab["price"], price(pos.entry_price)),
+            (lab["qty"], f"{price(pos.qty)} {base}"),
+            (lab["stop"], f"{price(pos.stop)}  {change(pos.stop, pos.entry_price)}"),
+            (lab["take"], f"{price(pos.take)}  {change(pos.take, pos.entry_price)}"),
+            (lab["risk"], f"{p(pos.initial_risk)} {cur}"),
+        ]
     )
+    sub = f"{t['mode'].get(pos.mode, pos.mode)} · {strategy(pos.strategy_id)}"
+    title = f"{t['buy']} · {pos.symbol}"
+    return f"{head('🟢', title, sub)}\n{body}"
 
 
-def exit_(pos, loc: str, cur: str = "USDT") -> str:
+def exit_(pos, loc: str, cur: str = CUR, capital=None) -> str:
+    t, lab = T[loc], T[loc]["l"]
+    pnl = pos.pnl or D(0)
+    r = pnl / pos.initial_risk if pos.initial_risk else D(0)
+    icon, word = ("✅", t["profit"]) if pnl > 0 else ("🔻", t["loss"]) if pnl < 0 else ("⚪", t["flat"])
+    rows = [
+        (lab["entry"], price(pos.entry_price)),
+        (lab["exit"], f"{price(pos.exit_price)}  {change(pos.exit_price, pos.entry_price)}"),
+    ]
+    opened, closed = getattr(pos, "opened_at", None), getattr(pos, "closed_at", None)
+    if isinstance(opened, datetime) and isinstance(closed, datetime):
+        rows.append((lab["held"], duration(closed - opened, loc)))
+    if capital is not None:
+        rows.append((lab["capital"], f"{p(capital)} {cur}"))
+    reason = t["reason"].get(pos.exit_reason, pos.exit_reason)
+    title = f"{word} {signed(pnl)} {cur} · {pos.symbol}"
+    return f"{head(icon, title, f'{reason} · {signed(r, 1)} R')}\n{card(rows)}"
+
+
+def status_msg(loc: str, status: str, mode: str | None = None) -> str:
     t = T[loc]
-    pnl = pos.pnl or Decimal(0)
-    r = pnl / pos.initial_risk if pos.initial_risk else Decimal(0)
-    return t["exit"].format(
-        mark="▲" if pnl > 0 else "▼" if pnl < 0 else "●",
-        symbol=pos.symbol,
-        reason=t["reason"].get(pos.exit_reason, pos.exit_reason),
-        pnl=signed(pnl),
-        cur=cur,
-        r=signed(r, 1),
-        price=price(pos.exit_price),
-    )
+    sub = t["statusNote"].get(status)
+    if mode:
+        sub = f"{t['mode'].get(mode, mode)} · {sub}" if sub else t["mode"].get(mode, mode)
+    return head(STATUS_ICON.get(status, "•"), t["status"].get(status, status), sub)
+
+
+def mode_msg(loc: str, mode: str) -> str:
+    t = T[loc]
+    return head("🔁", t["modeChanged"], t["mode"].get(mode, mode))
+
+
+def risk_msg(loc: str, lock: str) -> str:
+    t = T[loc]
+    return head("🛡", t["protection"], t["riskWhat"].get(lock, lock))
+
+
+def error_msg(loc: str, message: str) -> str:
+    return f"{head('⛔', T[loc]['error'])}\n<code>{esc(message)}</code>"
+
+
+def server_stop(loc: str) -> str:
+    t = T[loc]
+    return head("⏹", t["serverStop"], t["serverStopText"])
+
+
+def back_online(loc: str, minutes: int, start: str, end: str) -> str:
+    t = T[loc]
+    return head("🔌", t["backOnline"], t["backOnlineText"].format(minutes=minutes, start=start, end=end))
+
+
+# --- replies to commands ------------------------------------------------------------------------------------
+
+
+def plain(loc: str, key: str, icon: str = "") -> str:
+    return f"{icon} {esc(T[loc][key])}".strip()
+
+
+def help_msg(loc: str) -> str:
+    t = T[loc]
+    return f"{head('🧭', 'VEKTOR · ' + t['helpTitle'])}\n\n{esc(t['help'])}"
+
+
+def linked(loc: str) -> str:
+    return f"{head('✅', T[loc]['linked'])}\n\n{help_msg(loc)}"
+
+
+def status_card(loc: str, bot, last: datetime | None) -> str:
+    t, lab = T[loc], T[loc]["l"]
+    rows = [
+        (lab["mode"], t["mode"].get(bot.mode, bot.mode)),
+        (lab["strategies"], ", ".join(strategy(s) for s in bot.strategies)),
+        (lab["pairs"], ", ".join(bot.symbols)),
+        (lab["checked"], last.strftime("%d.%m %H:%M UTC") if last else t["never"]),
+    ]
+    title = f"{t['botState']}: {t['state'].get(bot.status, bot.status)}"
+    return f"{head(STATUS_ICON.get(bot.status, '🤖'), title, t['statusNote'].get(bot.status))}\n{card(rows)}"
+
+
+def balance_card(loc: str, s: dict) -> str:
+    t, lab = T[loc], T[loc]["l"]
+    cur = s["currency"]
+    rows = [
+        (lab["capital"], f"{p(s['equity'])} {cur}"),
+        (lab["free"], f"{p(s['cash'])} {cur}"),
+        (lab["today"], f"{signed(s['pnl_today'])} {cur}"),
+        (lab["ret"], f"{signed(s['return_pct'])} %"),
+        (lab["dd"], f"{p(s['drawdown_pct'])} %"),
+    ]
+    return f"{head('💰', t['balance'], t['mode'].get(s['mode'], s['mode']))}\n{card(rows)}"
+
+
+def position_card(loc: str, pos, now_price, cur: str = CUR) -> str:
+    lab = T[loc]["l"]
+    pnl = (D(str(now_price)) - pos.entry_price) * pos.qty - pos.entry_fee
+    icon = "🟢" if pnl > 0 else "🔴" if pnl < 0 else "⚪"
+    rows = [
+        (lab["entry"], price(pos.entry_price)),
+        (lab["now"], f"{price(now_price)}  {change(now_price, pos.entry_price)}"),
+        (lab["result"], f"{signed(pnl)} {cur}"),
+        (lab["stop"], price(pos.stop)),
+        (lab["take"], price(pos.take)),
+        (lab["qty"], price(pos.qty)),
+    ]
+    title = f"{pos.symbol} · {strategy(pos.strategy_id)}"
+    return f"{head(icon, title)}\n{card(rows)}"
+
+
+def positions_msg(loc: str, cards: list[str]) -> str:
+    if not cards:
+        return plain(loc, "noPositions", "💼")
+    return f"{head('💼', T[loc]['positions'])}\n\n" + "\n\n".join(cards)
+
+
+def today_card(loc: str, pnl, n: int, wins: int, equity, cur: str = CUR) -> str:
+    t, lab = T[loc], T[loc]["l"]
+    rows = [
+        (lab["result"], f"{signed(pnl)} {cur}"),
+        (lab["closed"], f"{n} · {lab['wins'].lower()} {wins}"),
+        (lab["capital"], f"{p(equity)} {cur}"),
+    ]
+    return f"{head('📅', t['today'])}\n{card(rows)}"
+
+
+def signals_msg(loc: str, rows) -> str:
+    t = T[loc]
+    if not rows:
+        return plain(loc, "noSignals", "📡")
+    lines = [
+        f"{SIGNAL_ICON.get(r.status, '•')} <code>{r.candle_time:%d.%m %H:%M}</code> <b>{esc(r.symbol)}</b> · "
+        f"{esc(strategy(r.strategy_id))} · {esc(t['signalStatus'].get(r.status, r.status))}"
+        for r in rows
+    ]
+    return f"{head('📡', t['signals'])}\n\n" + "\n".join(lines)
+
+
+def stats_card(loc: str, s: dict, closed: list) -> str:
+    """The same numbers as the website's dashboard, plus a sparkline of capital after each trade."""
+    t, lab = T[loc], T[loc]["l"]
+    cur = s["currency"]
+    rows = [
+        (lab["capital"], f"{p(s['equity'])} {cur}"),
+        (lab["ret"], f"{signed(s['return_pct'])} %"),
+        (lab["profit"], f"{signed(s['realized_pnl'])} {cur}"),
+        (lab["dd"], f"{p(s['drawdown_pct'])} %"),
+        (lab["week"], f"{signed(s['pnl_week'])} {cur}"),
+        (lab["month"], f"{signed(s['pnl_month'])} {cur}"),
+    ]
+    out = f"{head('📊', t['stats'], t['mode'].get(s['mode'], s['mode']))}\n"
+    if not closed:
+        return out + card(rows) + f"\n<i>{esc(t['noTrades'])}</i>"
+    pnls = [c.pnl or D(0) for c in closed]
+    wins = sum(1 for x in pnls if x > 0)
+    rows += [
+        None,
+        (lab["trades"], str(len(closed))),
+        (lab["wins"], f"{wins}/{len(closed)} · {round(wins / len(closed) * 100)} %"),
+        (lab["pf"], f"{s['profit_factor']:.2f}" if s.get("profit_factor") is not None else "—"),
+        (lab["avgwin"], f"{signed(s['avg_win'])} {cur}" if s.get("avg_win") else "—"),
+        (lab["avgloss"], f"{signed(s['avg_loss'])} {cur}" if s.get("avg_loss") else "—"),
+        (lab["best"], f"{signed(max(pnls))} {cur}"),
+        (lab["worst"], f"{signed(min(pnls))} {cur}"),
+    ]
+    out += card(rows)
+    curve, level = [], D(str(s["initial_balance"]))
+    for x in pnls[-30:]:
+        level += x
+        curve.append(level)
+    line = spark([D(str(s["initial_balance"])), *curve])
+    if line:
+        out += f"\n{esc(t['curve'])}\n<code>{line}</code>"
+    return out
+
+
+def report(loc: str, s: dict, bot, n: int, wins: int, day: datetime) -> str:
+    t, lab = T[loc], T[loc]["l"]
+    cur = s["currency"]
+    rows = [
+        (lab["capital"], f"{p(s['equity'])} {cur}"),
+        (lab["today"], f"{signed(s['pnl_today'])} {cur}"),
+        (lab["closed"], f"{n} · {lab['wins'].lower()} {wins}"),
+        (lab["positions"], str(s.get("open_positions", 0))),
+        (lab["ret"], f"{signed(s['return_pct'])} %"),
+        (lab["dd"], f"{p(s['drawdown_pct'])} %"),
+    ]
+    sub = f"{t['mode'].get(bot.mode, bot.mode)} · {t['botState'].lower()} {t['state'].get(bot.status, bot.status)}"
+    title = f"{t['today']} · {day:%d.%m}"
+    return f"{head('🗓', title, sub)}\n{card(rows)}"

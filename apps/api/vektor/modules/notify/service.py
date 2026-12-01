@@ -6,7 +6,9 @@ and never bypass the Risk Manager. Without TELEGRAM_BOT_TOKEN everything except 
 """
 
 import hashlib
+import html
 import logging
+import re
 import secrets
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -55,6 +57,33 @@ def call(method: str, **params) -> dict:
     return data["result"]
 
 
+TAG = re.compile(r"<[^>]+>")
+
+
+def to_plain(text: str) -> str:
+    """The same message without Telegram HTML (for the app and as a fallback)."""
+    return html.unescape(TAG.sub("", text))
+
+
+def keyboard(loc: str) -> dict:
+    b = texts.T[loc]["buttons"]
+    return {
+        "keyboard": [[{"text": b[k]} for k in row] for row in texts.BUTTON_ROWS],
+        "resize_keyboard": True,
+        "is_persistent": True,
+    }
+
+
+def send_html(chat_id: int, text: str, **extra) -> None:
+    """Send formatted; if Telegram cannot parse the markup, send the plain text instead of losing the message."""
+    try:
+        call("sendMessage", chat_id=chat_id, text=text, parse_mode="HTML", disable_web_page_preview=True, **extra)
+    except RuntimeError as exc:
+        if "parse" not in str(exc).lower():
+            raise
+        call("sendMessage", chat_id=chat_id, text=to_plain(text), disable_web_page_preview=True, **extra)
+
+
 def notify(db: Session, owner_id: uuid.UUID, kind: str, text: str) -> Notification:
     n = Notification(owner_id=owner_id, kind=kind, text=text[:3500])
     db.add(n)
@@ -73,7 +102,7 @@ def send_job(db: Session, job: Job) -> None:
     if link is None:
         return
     try:
-        call("sendMessage", chat_id=link.chat_id, text=f"VEKTOR · {n.text}", disable_web_page_preview=True)
+        send_html(link.chat_id, n.text)
         n.telegram_sent_at = datetime.now(UTC)
         n.telegram_error = None
     except Exception as exc:
@@ -124,9 +153,10 @@ def unlink(db: Session, owner_id: uuid.UUID) -> None:
         db.delete(link)
 
 
-def _reply(chat_id: int, text: str) -> None:
+def _reply(chat_id: int, text: str, loc: str | None = None) -> None:
+    """Answer in the chat; linked users (loc given) also get the button keyboard."""
     try:
-        call("sendMessage", chat_id=chat_id, text=text)
+        send_html(chat_id, text, **({"reply_markup": keyboard(loc)} if loc else {}))
     except Exception:  # noqa: BLE001
         log.warning("telegram reply failed")
 
@@ -134,6 +164,10 @@ def _reply(chat_id: int, text: str) -> None:
 def _guess_locale(msg: dict) -> str:
     code = ((msg.get("from") or {}).get("language_code") or "").lower()
     return code[:2] if code[:2] in texts.T else "en"
+
+
+# a tap on a keyboard button arrives as its text, in whichever language the keyboard was sent
+BUTTON_COMMANDS = {label: f"/{key}" for t in texts.T.values() for key, label in t["buttons"].items()}
 
 
 def handle_update(db: Session, update: dict) -> None:
@@ -144,11 +178,11 @@ def handle_update(db: Session, update: dict) -> None:
     if not chat_id or not text or chat.get("type") != "private":
         return
     parts = text.split()
-    command = parts[0].split("@")[0].lower()
+    command = BUTTON_COMMANDS.get(text) or parts[0].split("@")[0].lower()
     if command == "/start" and len(parts) == 2:
         row = db.get(TelegramLinkCode, hashlib.sha256(parts[1].upper().encode()).hexdigest())
         if row is None or row.expires_at < datetime.now(UTC):
-            _reply(chat_id, texts.T[_guess_locale(msg)]["invalid"])
+            _reply(chat_id, texts.plain(_guess_locale(msg), "invalid", "⚠️"))
             return
         existing = db.scalar(select(TelegramLink).where(TelegramLink.chat_id == chat_id))
         if existing and existing.owner_id != row.owner_id:
@@ -158,14 +192,14 @@ def handle_update(db: Session, update: dict) -> None:
         link.chat_id, link.username = chat_id, (msg.get("from") or {}).get("username")
         db.add(link)
         db.delete(row)
-        t = texts.T[texts.locale(db, row.owner_id)]
-        _reply(chat_id, t["linked"].format(help=t["help"]))
+        loc = texts.locale(db, row.owner_id)
+        _reply(chat_id, texts.linked(loc), loc)
         return
     link = db.scalar(select(TelegramLink).where(TelegramLink.chat_id == chat_id))
     if link is None:
-        _reply(chat_id, texts.T[_guess_locale(msg)]["notLinked"])
+        _reply(chat_id, texts.plain(_guess_locale(msg), "notLinked", "🔗"))
         return
-    _reply(chat_id, command_reply(db, link.owner_id, command))
+    _reply(chat_id, command_reply(db, link.owner_id, command), texts.locale(db, link.owner_id))
 
 
 def command_reply(db: Session, owner_id: uuid.UUID, command: str) -> str:
@@ -175,90 +209,60 @@ def command_reply(db: Session, owner_id: uuid.UUID, command: str) -> str:
     from vektor.modules.signals.models import TradingSignal
 
     loc = texts.locale(db, owner_id)
-    t = texts.T[loc]
     bot, _account = bot_service.get_or_create(db, owner_id)
     if command == "/status":
-        last = bot.last_tick_at.strftime("%d.%m %H:%M UTC") if bot.last_tick_at else t["never"]
-        names = ", ".join(texts.STRATEGY_NAMES.get(s, s) for s in bot.strategies)
-        return t["statusLine"].format(
-            state=t["state"].get(bot.status, bot.status),
-            mode=t["mode"].get(bot.mode, bot.mode),
-            strategies=names,
-            symbols=", ".join(bot.symbols),
-            last=last,
-        )
+        return texts.status_card(loc, bot, bot.last_tick_at)
     if command == "/balance":
-        s = bot_service.stats(db, owner_id)
-        return t["balance"].format(
-            equity=texts.p(s["equity"]),
-            cur=s["currency"],
-            today=texts.signed(s["pnl_today"]),
-            total=texts.signed(s["return_pct"]),
-            dd=texts.p(s["drawdown_pct"]),
-            trades=s["trades"],
+        return texts.balance_card(loc, bot_service.stats(db, owner_id))
+    if command == "/stats":
+        closed = list(
+            db.scalars(
+                select(Position)
+                .where(Position.owner_id == owner_id, Position.status == "closed")
+                .order_by(Position.closed_at)
+            )
         )
+        return texts.stats_card(loc, bot_service.stats(db, owner_id), closed)
     if command == "/position":
-        rows = bot_service.open_positions(db, owner_id)
-        if not rows:
-            return t["noPositions"]
-        out = []
-        for pos in rows:
+        cards = []
+        for pos in bot_service.open_positions(db, owner_id):
             try:
                 now = Decimal(str(bot_service.live_quote(pos.symbol)["last"]))
             except Exception:  # noqa: BLE001 - shown without a live price
                 now = pos.entry_price
-            pnl = (now - pos.entry_price) * pos.qty - pos.entry_fee
-            out.append(
-                t["positionLine"].format(
-                    symbol=pos.symbol,
-                    qty=texts.price(pos.qty),
-                    entry=texts.price(pos.entry_price),
-                    price=texts.price(now),
-                    pnl=texts.signed(pnl),
-                    cur="USDT",
-                    stop=texts.price(pos.stop),
-                    take=texts.price(pos.take),
-                )
-            )
-        return "\n\n".join(out)
+            cards.append(texts.position_card(loc, pos, now))
+        return texts.positions_msg(loc, cards)
     if command == "/today":
-        since = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
-        closed = list(
-            db.scalars(
-                select(Position).where(
-                    Position.owner_id == owner_id, Position.status == "closed", Position.closed_at >= since
-                )
-            )
-        )
+        closed = closed_today(db, owner_id)
         s = bot_service.stats(db, owner_id)
         pnl = sum((pos.pnl or Decimal(0) for pos in closed), Decimal(0))
-        return t["today"].format(
-            pnl=texts.signed(pnl),
-            cur=s["currency"],
-            n=len(closed),
-            wins=sum(1 for pos in closed if (pos.pnl or 0) > 0),
-            equity=texts.p(s["equity"]),
+        return texts.today_card(
+            loc, pnl, len(closed), sum(1 for pos in closed if (pos.pnl or 0) > 0), s["equity"], s["currency"]
         )
     if command == "/signals":
-        rows = list(db.scalars(select(TradingSignal).order_by(TradingSignal.candle_time.desc()).limit(5)))
-        if not rows:
-            return t["noSignals"]
-        return "\n".join(
-            t["signalLine"].format(
-                time=r.candle_time.strftime("%d.%m %H:%M"),
-                symbol=r.symbol,
-                strategy=texts.STRATEGY_NAMES.get(r.strategy_id, r.strategy_id),
-                status=t["signalStatus"].get(r.status, r.status),
-            )
-            for r in rows
+        return texts.signals_msg(
+            loc, list(db.scalars(select(TradingSignal).order_by(TradingSignal.candle_time.desc()).limit(6)))
         )
     if command == "/pause":
         bot_service.set_status(db, bot, "pause")
-        return t["paused"]
+        return texts.plain(loc, "paused", "⏸")
     if command == "/stop":
         bot_service.set_status(db, bot, "emergency_stop")
-        return t["stopped"]
-    return t["help"]
+        return texts.plain(loc, "stopped", "⏹")
+    return texts.help_msg(loc)
+
+
+def closed_today(db: Session, owner_id: uuid.UUID) -> list:
+    from vektor.modules.bot.models import Position
+
+    since = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    return list(
+        db.scalars(
+            select(Position).where(
+                Position.owner_id == owner_id, Position.status == "closed", Position.closed_at >= since
+            )
+        )
+    )
 
 
 def poll_once(db: Session) -> int:
