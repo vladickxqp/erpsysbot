@@ -894,6 +894,13 @@
         "not_significant_after_search": "nicht belastbar nach Korrektur für die Zahl der Versuche",
         "not_better_than_default": "nicht besser als die Grundeinstellung"
       }
+    },
+    "matrix": {
+      "title": "Strategien je Coin",
+      "intro": "Bewertung 0–100 des letzten Laufs für jede Kombination Strategie × Coin.",
+      "best": "Beste (PASS)",
+      "nothing": "keine",
+      "legend": "Grün = bestanden, gelb = Beobachtung, rot = verworfen. ● handelt im Demo, ○ wird im Paper beobachtet."
     }
   }
 }

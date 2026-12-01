@@ -7,6 +7,7 @@ import type { Me } from "@/lib/api-types";
 import type { StrategyInfo } from "@/lib/trade-types";
 import { Discovery, type DiscoveryData } from "./discovery";
 import { type Decision, Journal } from "./journal";
+import { Matrix } from "./matrix";
 import { type Ranking, RankingTable } from "./ranking";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -50,6 +51,9 @@ export default async function StrategiesPage() {
         <p className="max-w-3xl text-[14px] text-text-2">{t("bar")}</p>
       </header>
 
+      {ranking.ok && ranking.data.rows.length > 0 && (
+        <Matrix rows={ranking.data.rows} names={Object.fromEntries(list.map((s) => [s.id, s.name]))} />
+      )}
       {ranking.ok && (
         <RankingTable
           data={ranking.data}

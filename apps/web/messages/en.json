@@ -894,6 +894,13 @@
         "not_significant_after_search": "not significant after correcting for the number of tries",
         "not_better_than_default": "not better than the default settings"
       }
+    },
+    "matrix": {
+      "title": "Strategies by coin",
+      "intro": "Score 0–100 of the latest run for every strategy × coin.",
+      "best": "Best (PASS)",
+      "nothing": "none",
+      "legend": "Green = passed, yellow = watch, red = rejected. ● trades in Demo, ○ watched in Paper."
     }
   }
 }
