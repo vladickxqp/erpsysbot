@@ -27,6 +27,8 @@ class FakeExchange:
         self.resting = 0
         self.states = {}
         self.balance = D("50000")
+        self.fail_sell = False
+        self.sold_qty = None  # what the exchange really sells (rounded to its lot step)
 
     def buy(self, symbol, qty, client_id):
         self.calls.append(("buy", symbol, qty, client_id))
@@ -40,7 +42,7 @@ class FakeExchange:
         if self.fail_stop:
             raise RuntimeError("stop refused")
         self.resting += 1
-        return {1: "S1", 2: "T1"}.get(self.resting, f"R{self.resting}")
+        return "S1" if self.resting == 1 else f"R{self.resting}"
 
     def stop_fill(self, symbol, order_id):
         self.calls.append(("stop_fill", order_id))
@@ -62,6 +64,9 @@ class FakeExchange:
 
     def sell(self, symbol, qty, client_id):
         self.calls.append(("sell", symbol, qty, client_id))
+        if self.fail_sell:
+            raise RuntimeError("sell refused")
+        qty = self.sold_qty or qty
         return Fill("X1", qty, self.sell_price, qty * self.sell_price * D("0.001"))
 
 
@@ -87,16 +92,15 @@ def open_one(owner):
         db.commit()
 
 
-def test_entry_buys_on_exchange_and_rests_stop_and_target(demo):
+def test_entry_buys_on_exchange_and_rests_only_the_stop(demo):
     fake, owner = demo
     open_one(owner)
     kinds = [c[0] for c in fake.calls]
-    assert kinds == ["buy", "stop", "stop"]
+    assert kinds == ["buy", "stop"]  # a second resting sell (target) could fire together with the stop
     with new_session() as db:
         pos = db.scalars(select(Position)).one()
         assert pos.mode == "demo" and pos.status == "open" and pos.entry_order_id == "B1"
-        assert pos.stop_order_id == "S1" and pos.take_order_id == "T1"
-        assert fake.calls[2][3] == pos.take == D("62500")
+        assert pos.stop_order_id == "S1" and pos.take_order_id is None
         assert fake.calls[1][2] == pos.qty  # the stop covers exactly what was received after fees
         assert fake.calls[1][3] == pos.stop == D("58800")
         assert fake.calls[0][3] == pos.client_order_id  # idempotency key sent to the exchange
@@ -120,14 +124,15 @@ def test_stop_filled_on_exchange_closes_the_position(demo):
         assert pos.status == "closed" and pos.exit_reason == "stop_loss" and pos.exit_price == D("58790")
         assert pos.exit_order_id == "S1" and pos.pnl < 0
     assert ("sell", "BTC/USDT") not in [c[:2] for c in fake.calls]
-    assert ("cancel", "T1") in fake.calls  # the target order no longer has anything to sell
 
 
-def test_target_filled_on_exchange_while_the_bot_slept(demo):
+def test_resting_target_of_an_older_position_is_still_handled(demo):
     fake, owner = demo
     open_one(owner)
     with new_session() as db:
-        qty = db.scalars(select(Position)).one().qty
+        pos = db.scalars(select(Position)).one()
+        pos.take_order_id, qty = "T1", pos.qty  # positions opened before this release rest a target too
+        db.commit()
     fake.filled["T1"] = Fill("T1", qty, D("62510"), qty * D("62510") * D("0.001"))
     with new_session() as db:
         bot, _ = service.get_or_create(db, owner)
@@ -212,10 +217,17 @@ def test_failed_buy_opens_nothing(demo):
     fake.fail_buy = True
     open_one(owner)
     with new_session() as db:
-        assert db.scalars(select(Position)).first() is None
+        # the exchange's history can lag: the entry waits for a second look before it is dropped
+        assert db.scalars(select(Position)).one().status == "opening"
         assert db.scalar(select(BotEvent.id).where(BotEvent.message.like("%buy failed%")))
         assert db.scalars(select(PaperAccount)).one().cash == D("100")
     assert ("find", fake.calls[0][3]) in fake.calls  # asked the exchange before giving up
+    with new_session() as db:
+        bot, _ = service.get_or_create(db, owner)
+        service.tick(db, bot, quote(), now=NOW + timedelta(minutes=5))
+        db.commit()
+        assert db.scalars(select(Position)).first() is None
+        assert db.scalars(select(PaperAccount)).one().cash == D("100")
 
 
 def test_emergency_stop_exits_on_exchange(demo):
@@ -325,7 +337,7 @@ def test_missing_stop_is_placed_again(demo):
         service.tick(db, bot, quote(), now=NOW + timedelta(minutes=15))
         db.commit()
         pos = db.scalars(select(Position)).one()
-        assert pos.status == "open" and pos.stop_order_id == "R3"
+        assert pos.status == "open" and pos.stop_order_id == "R2"
         assert db.scalar(select(BotEvent.id).where(BotEvent.message.like("%placed again%")))
 
 
@@ -421,3 +433,187 @@ def test_repeated_error_is_sent_once_an_hour(client):
         db.commit()
         assert len(db.scalars(select(Notification).where(Notification.kind == "error")).all()) == 1
         assert len(db.scalars(select(BotEvent).where(BotEvent.kind == "error")).all()) == 3
+
+
+def tick_at(owner, minutes, q=None):
+    with new_session() as db:
+        bot, _ = service.get_or_create(db, owner)
+        service.tick(db, bot, q or quote(), now=NOW + timedelta(minutes=minutes))
+        db.commit()
+
+
+def test_exit_books_the_quantity_really_sold(demo):
+    fake, owner = demo
+    open_one(owner)
+    with new_session() as db:
+        pos = db.scalars(select(Position)).one()
+        qty, cash_before = pos.qty, db.scalars(select(PaperAccount)).one().cash
+        candle(db, NOW, 59900, 62700)
+        db.commit()
+    fake.sold_qty = qty - D("0.000001")  # the exchange rounded the amount down to its lot step
+    tick_at(owner, 20)
+    with new_session() as db:
+        pos = db.scalars(select(Position)).one()
+        cash = db.scalars(select(PaperAccount)).one().cash
+        cent = D("0.00000001")  # money columns keep 8 decimals
+        assert abs(cash - (cash_before + fake.sold_qty * D("62600") - pos.exit_fee)) <= cent
+        assert (
+            abs(pos.pnl - (fake.sold_qty * D("62600") - pos.exit_fee - qty * pos.entry_price - pos.entry_fee)) <= cent
+        )
+
+
+def test_failed_emergency_sell_puts_the_stop_back(demo):
+    fake, owner = demo
+    open_one(owner)
+    fake.fail_sell = True
+    with new_session() as db:
+        bot, _ = service.get_or_create(db, owner)
+        service.set_status(db, bot, "emergency_stop")
+        db.commit()
+        pos = db.scalars(select(Position)).one()
+        assert pos.status == "open" and pos.stop_order_id == "R2" and pos.exit_order_id is None
+        assert db.scalar(select(BotEvent.id).where(BotEvent.message.like("emergency exit of BTC/USDT failed%")))
+
+
+def test_unconfirmed_sell_is_never_sent_twice(demo):
+    fake, owner = demo
+    open_one(owner)
+    with new_session() as db:
+        candle(db, NOW, 59900, 62700)
+        db.commit()
+    fake.fail_sell, fake.found = True, "pending"  # timeout: the sell may still be working
+    tick_at(owner, 20)
+    with new_session() as db:
+        pos = db.scalars(select(Position)).one()
+        assert pos.status == "open" and pos.exit_order_id.startswith(service.EXIT_MARK)
+        qty = pos.qty
+    fake.found = Fill("X7", qty, D("62550"), D("0.03"))  # it did go through
+    sells = [c for c in fake.calls if c[0] == "sell"]
+    tick_at(owner, 22)
+    with new_session() as db:
+        pos = db.scalars(select(Position)).one()
+        assert pos.status == "closed" and pos.exit_order_id == "X7" and pos.exit_reason == "take_profit"
+    assert [c for c in fake.calls if c[0] == "sell"] == sells  # booked from the lookup, not sold again
+    assert ("stop", "BTC/USDT") not in [c[:2] for c in fake.calls[2:]]  # and no new stop for sold coins
+
+
+def test_coins_gone_from_the_exchange_closes_the_position(demo):
+    fake, owner = demo
+    open_one(owner)
+    fake.states["S1"] = "gone"  # the stop fired long ago and dropped out of the order lookup
+    fake.balance = D("0")
+    tick_at(owner, 15)
+    with new_session() as db:
+        pos = db.scalars(select(Position)).one()
+        assert pos.status == "closed" and pos.exit_reason == "closed_outside"
+    assert [c[0] for c in fake.calls].count("stop") == 1  # no stop placed for coins that are not there
+
+
+def test_entry_confirmed_after_an_emergency_stop_is_sold(demo):
+    fake, owner = demo
+    fake.fail_buy, fake.found = True, "pending"
+    open_one(owner)
+    fake.found = Fill("B7", D("0.0004"), D("60020"), D("0.024"))
+    with new_session() as db:
+        bot, _ = service.get_or_create(db, owner)
+        service.set_status(db, bot, "emergency_stop")
+        db.commit()
+        pos = db.scalars(select(Position)).one()
+        assert pos.status == "closed" and pos.exit_reason == "emergency_exit"
+
+
+def test_opening_entry_blocks_mode_switch_and_a_second_buy(demo):
+    fake, owner = demo
+    fake.fail_buy, fake.found = True, "pending"
+    open_one(owner)
+    with new_session() as db:
+        bot, _ = service.get_or_create(db, owner)
+        with pytest.raises(Exception, match="close_positions_first"):
+            service.set_mode(db, bot, "paper")
+        bot.risk = {**bot.risk, "max_open_positions": 2}
+        add_signal(db, created=NOW + timedelta(minutes=10))
+        db.commit()
+    tick_at(owner, 12)
+    with new_session() as db:
+        assert len(db.scalars(select(Position)).all()) == 1
+        assert db.scalar(select(BotEvent.id).where(BotEvent.message.like("%duplicate_position%")))
+
+
+def test_missing_price_for_a_held_coin_skips_risk_decisions(client):
+    uid = register(client).json()["id"]
+    with new_session() as db:
+        owner = db.get(User, uid).id
+        setup_market(db)
+        running_bot(db, owner)
+        add_signal(db)
+        db.commit()
+    tick_at(owner, 0)
+
+    def broken(symbol):
+        raise RuntimeError("exchange down")
+
+    with new_session() as db:
+        bot, account = service.get_or_create(db, owner)
+        account.cash = D("1")  # equity at the entry price would look like a capital-floor breach
+        db.commit()
+    tick_at(owner, 5, broken)
+    with new_session() as db:
+        bot, _ = service.get_or_create(db, owner)
+        assert bot.status == "RUNNING"
+        assert db.scalars(select(Position)).one().status == "open"
+
+
+def test_capital_floor_also_protects_a_stopped_bot_with_positions(client):
+    uid = register(client).json()["id"]
+    with new_session() as db:
+        owner = db.get(User, uid).id
+        setup_market(db)
+        running_bot(db, owner)
+        add_signal(db)
+        db.commit()
+    tick_at(owner, 0)
+    with new_session() as db:
+        bot, account = service.get_or_create(db, owner)
+        service.set_status(db, bot, "stop")
+        account.cash = D("10")
+        db.commit()
+    low = quote(bid="50000", ask="50010", last="50005")
+    tick_at(owner, 5, low)
+    with new_session() as db:
+        bot, _ = service.get_or_create(db, owner)
+        assert bot.status_reason == "capital floor reached"
+        assert db.scalar(select(BotEvent.id).where(BotEvent.message.like("capital floor reached%")))
+
+
+def test_executor_finds_an_old_stop_in_the_order_history():
+    class Old(FakeCcxt):
+        def fetch_order(self, order_id, symbol, params):
+            import ccxt
+
+            raise ccxt.OrderNotFound("not in recent orders")
+
+        def fetch_closed_orders(self, symbol, since, limit, params):
+            assert params == {"orderFilter": "StopOrder"}
+            return [
+                {
+                    "id": "S5",
+                    "status": "closed",
+                    "filled": 0.2,
+                    "average": 58.0,
+                    "fees": [{"cost": 0.01, "currency": "USDT"}],
+                }
+            ]
+
+    ex = BybitExecutor(Old(), wait_seconds=0)
+    assert ex.stop_fill("SOL/USDT", "S5").price == D("58.0")
+    assert ex.order_state("SOL/USDT", "S5") == "filled"
+    assert ex.order_state("SOL/USDT", "S6") == "gone" and ex.stop_fill("SOL/USDT", "S6") is None
+
+
+def test_partly_filled_then_cancelled_buy_counts_as_bought():
+    class Partial(FakeCcxt):
+        def fetch_order(self, order_id, symbol, params):
+            return {"id": order_id, "status": "canceled", "filled": 0.1, "average": 70.0, "fees": []}
+
+    fill = BybitExecutor(Partial(), wait_seconds=0).buy("SOL/USDT", D("0.2"), "abc")
+    assert fill.qty == D("0.1")

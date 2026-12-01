@@ -20,18 +20,19 @@ def _handle_stop(*_):
     _stop = True
 
 
-def schedule_market_sync() -> None:
-    """One market data refresh at a time: skip if one is still queued or running."""
+BOT_TICK_SECONDS = 120  # open positions are watched on their own timer, not only after a market data refresh
+
+
+def schedule_once(kind: str) -> None:
+    """One job of this kind at a time: skip if one is still queued or running."""
     from sqlalchemy import select
 
     from vektor.jobs.models import Job
 
     with new_session() as db:
-        busy = db.scalar(
-            select(Job.id).where(Job.kind == "marketdata.sync", Job.status.in_(("queued", "running"))).limit(1)
-        )
+        busy = db.scalar(select(Job.id).where(Job.kind == kind, Job.status.in_(("queued", "running"))).limit(1))
         if busy is None:
-            queue.enqueue(db, "marketdata.sync", {}, max_attempts=1)
+            queue.enqueue(db, kind, {}, max_attempts=1)
             db.commit()
 
 
@@ -94,6 +95,7 @@ def main() -> None:
     lifecycle_notice("start")
     last_housekeeping = 0.0
     last_market_sync = 0.0
+    last_bot_tick = time.monotonic()
     last_poll = 0.0
     last_beat = 0.0
     last_sentiment = 0.0
@@ -117,8 +119,14 @@ def main() -> None:
                 queue.enqueue(db, "notify.daily_report", {}, max_attempts=1)
                 db.commit()
         if time.monotonic() - last_market_sync > get_settings().market_sync_minutes * 60:
-            schedule_market_sync()
+            schedule_once("marketdata.sync")
             last_market_sync = time.monotonic()
+        if time.monotonic() - last_bot_tick > BOT_TICK_SECONDS:
+            last_bot_tick = time.monotonic()
+            try:
+                schedule_once("bot.tick")
+            except Exception:  # noqa: BLE001 - the database may be restarting
+                log.warning("bot tick scheduling failed", exc_info=True)
         if time.monotonic() - last_sentiment > 3600:
             last_sentiment = time.monotonic()
             with new_session() as db:

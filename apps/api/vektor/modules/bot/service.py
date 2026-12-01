@@ -63,6 +63,9 @@ DEFAULT_RISK = {
 }
 SIGNAL_MAX_AGE = timedelta(minutes=90)
 ERROR_REPEAT = timedelta(hours=1)
+HALTED = ("emergency stop", "capital floor reached")  # stop reasons after which nothing may stay open
+SLIPPAGE_WARN = D("1.5")  # actual risk after the fill above 1.5x the planned risk is reported
+EXIT_MARK = "cid:"  # exit_order_id holds our client id while a market sell is on its way
 
 Quote = Callable[[str], dict]  # symbol -> {"bid", "ask", "last", "quote_volume"}
 
@@ -137,7 +140,7 @@ def set_mode(db: Session, bot: Bot, mode: str) -> Bot:
         raise AppError("live_not_available" if mode == "live" else "invalid_mode", 403 if mode == "live" else 422)
     if mode == bot.mode:
         return bot
-    if open_positions(db, bot.owner_id):
+    if open_positions(db, bot.owner_id) or _opening(db, bot.owner_id):
         raise AppError("close_positions_first", 409)
     if mode == "demo":
         from vektor.modules.exchange.models import ExchangeCredential
@@ -236,26 +239,40 @@ def set_status(db: Session, bot: Bot, action: str) -> Bot:
         bot.status, bot.status_reason = "STOPPED", "stopped by user"
     elif action == "emergency_stop":
         bot.status, bot.status_reason = "STOPPED", "emergency stop"
-        now = datetime.now(UTC)
-        ex = executor_for(db, bot) if bot.mode == "demo" else None
-        for pos in db.scalars(select(Position).where(Position.owner_id == bot.owner_id, Position.status == "open")):
-            if ex is not None:
-                try:
-                    exit_on_exchange(db, pos, ex, "emergency_exit", now)
-                except Exception as exc:  # noqa: BLE001 - reported; the stop order stays on the exchange
-                    event(db, bot.owner_id, "error", f"emergency exit of {pos.symbol} failed: {type(exc).__name__}")
-                continue
-            try:
-                q = live_quote(pos.symbol)
-                close_position(db, pos, D(str(q["bid"])) * (1 - SLIP), "emergency_exit", now)
-            except Exception:  # noqa: BLE001 - without a price the position stays open and is reported
-                event(
-                    db, bot.owner_id, "error", f"emergency exit of {pos.symbol} failed: no price", position=str(pos.id)
-                )
+        close_all(db, bot, datetime.now(UTC))
     else:
         raise AppError("invalid_action", 422)
     event(db, bot.owner_id, "status", f"{action} -> {bot.status}", status=bot.status)
     return bot
+
+
+def close_all(db: Session, bot: Bot, now: datetime, quote: Quote | None = None) -> None:
+    """Sell everything the bot holds. Entries still awaiting confirmation are settled first, then sold too."""
+    ex = executor_for(db, bot) if bot.mode == "demo" else None
+    if ex is not None:
+        _, account = get_or_create(db, bot.owner_id)
+        try:
+            reconcile(db, bot, ex, account, now)
+        except Exception as exc:  # noqa: BLE001 - the open positions are still sold below
+            event(db, bot.owner_id, "error", f"entry check before emergency exit failed: {type(exc).__name__}")
+    for pos in open_positions(db, bot.owner_id):
+        if ex is not None:
+            try:
+                exit_on_exchange(db, pos, ex, "emergency_exit", now)
+            except Exception as exc:  # noqa: BLE001 - reported; exit_on_exchange put the stop back
+                event(
+                    db,
+                    bot.owner_id,
+                    "error",
+                    f"emergency exit of {pos.symbol} failed: {type(exc).__name__}",
+                    position=str(pos.id),
+                )
+            continue
+        try:
+            q = (quote or live_quote)(pos.symbol)
+            close_position(db, pos, D(str(q["bid"])) * (1 - SLIP), "emergency_exit", now)
+        except Exception:  # noqa: BLE001 - without a price the position stays open and is reported
+            event(db, bot.owner_id, "error", f"emergency exit of {pos.symbol} failed: no price", position=str(pos.id))
 
 
 def reset_risk_lock(db: Session, bot: Bot, account: PaperAccount, equity: Decimal) -> None:
@@ -284,10 +301,18 @@ def equity(db: Session, account: PaperAccount, prices: dict[str, Decimal]) -> De
 
 
 def close_position(
-    db: Session, pos: Position, price: Decimal, reason: str, when: datetime, fee: Decimal | None = None
+    db: Session,
+    pos: Position,
+    price: Decimal,
+    reason: str,
+    when: datetime,
+    fee: Decimal | None = None,
+    qty: Decimal | None = None,
 ) -> None:
+    """Book an exit. `qty` is what was really sold (the exchange rounds down to its lot step); default: all."""
     account = db.scalar(select(PaperAccount).where(PaperAccount.owner_id == pos.owner_id))
-    proceeds = pos.qty * price
+    sold = pos.qty if qty is None else min(qty, pos.qty)
+    proceeds = sold * price
     fee = proceeds * FEE if fee is None else fee
     account.cash += proceeds - fee
     cost = pos.qty * pos.entry_price + pos.entry_fee
@@ -317,7 +342,7 @@ def _resting(pos: Position) -> list[tuple[str, str]]:
 
 
 def _fired_on_exchange(db: Session, pos: Position, ex, now: datetime) -> bool:
-    """If the resting stop or target executed, cancel the other one and book the fill."""
+    """If a resting order executed, cancel the other one and book the fill."""
     for oid, reason in _resting(pos):
         fired = ex.stop_fill(pos.symbol, oid)
         if fired is not None:
@@ -325,20 +350,71 @@ def _fired_on_exchange(db: Session, pos: Position, ex, now: datetime) -> bool:
                 if other != oid:
                     ex.cancel_stop(pos.symbol, other)
             pos.exit_order_id = fired.order_id
-            close_position(db, pos, fired.price, reason, now, fee=fired.fee)
+            close_position(db, pos, fired.price, reason, now, fee=fired.fee, qty=fired.qty)
+            db.commit()  # the exchange already acted: never lose this booking to a later rollback
             return True
     return False
 
 
+def _prior_exit(db: Session, pos: Position, ex, now: datetime) -> bool:
+    """True if an earlier market sell (crash or timeout before booking) is still working or was booked now."""
+    if not (pos.exit_order_id or "").startswith(EXIT_MARK):
+        return False
+    prior = ex.find(pos.symbol, pos.exit_order_id[len(EXIT_MARK) :])
+    if prior == "pending":
+        return True
+    if prior is None:
+        pos.exit_order_id, pos.exit_reason = None, None  # it never reached the exchange
+        return False
+    pos.exit_order_id = prior.order_id
+    close_position(db, pos, prior.price, pos.exit_reason or "exit", now, fee=prior.fee, qty=prior.qty)
+    db.commit()
+    return True
+
+
 def exit_on_exchange(db: Session, pos: Position, ex, reason: str, now: datetime) -> None:
-    """Cancel the resting orders, then sell at market. If one fired in the meantime, book that fill instead."""
+    """Cancel the resting orders, then sell at market. If one fired in the meantime, book that fill instead.
+
+    The sell's client id is stored before the order leaves, so a crash or timeout cannot sell twice; if the sell
+    fails, the stop is put back so the position is never left unprotected.
+    """
+    if _prior_exit(db, pos, ex, now):
+        return
     for oid, _ in _resting(pos):
         ex.cancel_stop(pos.symbol, oid)
     if _fired_on_exchange(db, pos, ex, now):
         return
-    fill = ex.sell(pos.symbol, pos.qty, f"{pos.client_order_id[:30]}-x")
+    cid = f"{pos.client_order_id[:24]}-x{int(now.timestamp()) % 100000:05d}"
+    pos.exit_order_id, pos.exit_reason = EXIT_MARK + cid, reason
+    pos.stop_order_id = pos.take_order_id = None
+    db.commit()
+    try:
+        fill = ex.sell(pos.symbol, pos.qty, cid)
+    except Exception as exc:
+        try:
+            found = ex.find(pos.symbol, cid)
+        except Exception:  # noqa: BLE001 - unknown: the next tick asks again
+            found = "pending"
+        if found == "pending":
+            event(
+                db,
+                pos.owner_id,
+                "error",
+                f"{pos.symbol} sell unconfirmed ({type(exc).__name__}); will check",
+                position=str(pos.id),
+            )
+            return
+        if found is None:
+            pos.exit_order_id, pos.exit_reason = None, None
+            try:
+                pos.stop_order_id = ex.place_stop(pos.symbol, pos.qty, pos.stop)  # protected again
+            finally:
+                db.commit()
+            raise
+        fill = found
     pos.exit_order_id = fill.order_id
-    close_position(db, pos, fill.price, reason, now, fee=fill.fee)
+    close_position(db, pos, fill.price, reason, now, fee=fill.fee, qty=fill.qty)
+    db.commit()
 
 
 def manage(db: Session, pos: Position, now: datetime, ex=None) -> None:
@@ -346,7 +422,7 @@ def manage(db: Session, pos: Position, now: datetime, ex=None) -> None:
 
     In demo mode the exchange's stop order is checked first; a target or exit sends a market sell.
     """
-    if ex is not None and _fired_on_exchange(db, pos, ex, now):
+    if ex is not None and (_prior_exit(db, pos, ex, now) or _fired_on_exchange(db, pos, ex, now)):
         return
     if ex is not None and not ensure_stop(db, pos, ex, now):
         return
@@ -395,8 +471,27 @@ def ensure_stop(db: Session, pos: Position, ex, now: datetime) -> bool:
     """The stop must rest on the exchange. Cancelled by hand or lost: place it again, else close the position."""
     if pos.stop_order_id and ex.order_state(pos.symbol, pos.stop_order_id) != "gone":
         return True
+    base = pos.symbol.split("/")[0]
+    try:
+        held = ex.free(base)
+    except Exception:  # noqa: BLE001 - balance unknown: leave the position as it is and look again next tick
+        return False
+    if held < pos.qty * D("0.98"):
+        # the coins are no longer there: the stop fired long ago or they were sold by hand
+        event(
+            db,
+            pos.owner_id,
+            "error",
+            f"{pos.symbol}: coins no longer on the exchange ({held} {base}); "
+            "booked at the stop price, please check the exchange history",
+            position=str(pos.id),
+        )
+        close_position(db, pos, pos.stop, "closed_outside", now)
+        db.commit()
+        return False
     try:
         pos.stop_order_id = ex.place_stop(pos.symbol, pos.qty, pos.stop)
+        db.commit()
         event(
             db,
             pos.owner_id,
@@ -424,12 +519,18 @@ def capital_floor(bot: Bot, account: PaperAccount) -> Decimal:
 
 
 def complete_entry(db: Session, pos: Position, fill, ex, account: PaperAccount, now: datetime) -> bool:
-    """Book the exchange fill, then rest the stop (required) and the target (optional) on the exchange."""
+    """Book the exchange fill, then rest the stop on the exchange.
+
+    Only the stop rests there: two full-size conditional sells (stop and target) are not linked on Bybit spot,
+    so both could fire and the second would sell coins the bot does not own. The bot watches the target itself.
+    """
     pos.qty, pos.entry_price, pos.entry_fee, pos.entry_order_id = fill.qty, fill.price, fill.fee, fill.order_id
     pos.status = "open"
     account.cash -= fill.qty * fill.price + fill.fee
+    db.commit()  # the coins are bought: this must survive whatever happens next
     try:
         pos.stop_order_id = ex.place_stop(pos.symbol, fill.qty, pos.stop)
+        db.commit()
     except Exception as exc:  # noqa: BLE001 - never keep a position without its stop: sell right away
         event(
             db,
@@ -440,14 +541,13 @@ def complete_entry(db: Session, pos: Position, fill, ex, account: PaperAccount, 
         )
         exit_on_exchange(db, pos, ex, "stop_order_failed", now)
         return False
-    try:
-        pos.take_order_id = ex.place_stop(pos.symbol, fill.qty, pos.take)
-    except Exception as exc:  # noqa: BLE001 - the bot still checks the target on every tick
+    actual = fill.qty * (fill.price - pos.stop)
+    if pos.initial_risk and actual > pos.initial_risk * SLIPPAGE_WARN:
         event(
             db,
             pos.owner_id,
-            "error",
-            f"{pos.symbol} target order refused ({type(exc).__name__}); bot watches it",
+            "warning",
+            f"{pos.symbol}: fill at {fill.price} raised the risk to {actual:.4f} (planned {pos.initial_risk:.4f})",
             position=str(pos.id),
         )
     return True
@@ -470,14 +570,17 @@ def reconcile(db: Session, bot: Bot, ex, account: PaperAccount, now: datetime) -
                 )
                 db.delete(pos)
             continue
-        if complete_entry(db, pos, found, ex, account, now):
-            event(
-                db,
-                bot.owner_id,
-                "entry",
-                f"{pos.symbol} entry confirmed after restart: {found.qty} at {found.price}",
-                position=str(pos.id),
-            )
+        if not complete_entry(db, pos, found, ex, account, now):
+            continue
+        event(
+            db,
+            bot.owner_id,
+            "entry",
+            f"{pos.symbol} entry confirmed later: {found.qty} at {found.price}",
+            position=str(pos.id),
+        )
+        if bot.status == "STOPPED" and bot.status_reason in HALTED:
+            exit_on_exchange(db, pos, ex, "emergency_exit", now)  # bought after an emergency stop: sell again
 
 
 def client_order_id(owner_id: uuid.UUID, signal_id: uuid.UUID) -> str:
@@ -494,7 +597,7 @@ def tick(db: Session, bot: Bot, quote: Quote = live_quote, now: datetime | None 
         reconcile(db, bot, ex, account, now)
     for pos in open_positions(db, bot.owner_id):
         manage(db, pos, now, ex)
-    db.flush()
+        db.commit()  # each position's result is kept even if a later step fails
 
     prices: dict[str, Decimal] = {}
     quotes: dict[str, dict] = {}
@@ -504,24 +607,31 @@ def tick(db: Session, bot: Bot, quote: Quote = live_quote, now: datetime | None 
             prices[symbol] = D(str(quotes[symbol]["last"]))
         except Exception:  # noqa: BLE001 - no fresh price: no new entries for this symbol
             event(db, bot.owner_id, "error", f"no live price for {symbol}", symbol=symbol)
+    held = open_positions(db, bot.owner_id)
+    if any(p.symbol not in prices for p in held):
+        # without a price the equity would be guessed: no lock decisions and no new entries until prices are back
+        bot.last_tick_at = now
+        return
     eq = equity(db, account, prices)
     today = now.date().isoformat()
     if account.day != today:
         account.day, account.day_start_equity = today, eq
     account.peak_equity = max(account.peak_equity, eq)
     floor = capital_floor(bot, account)
-    if eq <= floor and bot.status != "STOPPED":
+    if eq <= floor and (bot.status != "STOPPED" or held):
         # last line of defence: everything is closed and the bot waits for a human decision
-        event(
-            db,
-            bot.owner_id,
-            "risk",
-            f"capital floor reached: equity {eq:.2f} <= {floor:.2f}",
-            lock="capital_floor",
-            equity=str(eq),
-        )
-        set_status(db, bot, "emergency_stop")
-        bot.status_reason = "capital floor reached"
+        if bot.status_reason != "capital floor reached":  # first time: tell the user; later ticks retry quietly
+            event(
+                db,
+                bot.owner_id,
+                "risk",
+                f"capital floor reached: equity {eq:.2f} <= {floor:.2f}",
+                lock="capital_floor",
+                equity=str(eq),
+            )
+            bot.status, bot.status_reason = "STOPPED", "capital floor reached"
+            event(db, bot.owner_id, "status", "capital floor -> STOPPED", status="STOPPED")
+        close_all(db, bot, now, quote)
         bot.last_tick_at = now
         return
     if bot.status not in ("RUNNING", "RISK_LOCKED"):
@@ -536,7 +646,13 @@ def tick(db: Session, bot: Bot, quote: Quote = live_quote, now: datetime | None 
         open_positions=len(open_positions(db, bot.owner_id)) + _opening(db, bot.owner_id),
         consecutive_losses=account.consecutive_losses,
         last_loss_at=account.last_loss_at,
-        open_symbols=frozenset(p.symbol for p in open_positions(db, bot.owner_id)),
+        open_symbols=frozenset(
+            db.scalars(
+                select(Position.symbol).where(
+                    Position.owner_id == bot.owner_id, Position.status.in_(("open", "opening"))
+                )
+            )
+        ),
     )
     lock = lock_state(settings, state, now)
     if lock:
@@ -664,13 +780,14 @@ def tick(db: Session, bot: Bot, quote: Quote = live_quote, now: datetime | None 
                     )
                     continue
                 if found is None:
-                    db.delete(pos)
+                    # the exchange's history can lag: reconcile() drops the entry if it is still unknown later
                     event(
                         db,
                         bot.owner_id,
                         "error",
                         f"{sig.symbol} buy failed: {type(exc).__name__}: {str(exc)[:120]}",
                         signal=str(sig.id),
+                        position=str(pos.id),
                     )
                     continue
                 fill = found

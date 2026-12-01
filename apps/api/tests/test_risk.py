@@ -83,7 +83,25 @@ def test_cooldown_ends():
 
 
 def test_daily_loss_just_below_limit_still_trades():
-    assert approve(proposal(), S, account(equity=D("98.6")), BTC, market(), NOW).approved
+    assert approve(proposal(), S, account(equity=D("99.0")), BTC, market(), NOW).approved
+
+
+def test_trade_risk_never_exceeds_what_is_left_of_the_daily_limit():
+    small = replace(BTC, min_notional=D("1"))
+    d = approve(proposal(), S, account(equity=D("98.6")), small, market(), NOW)
+    assert d.approved and d.risk_amount <= D("0.1")  # 1.5 % of 100 = 1.5, already lost 1.4
+
+
+def test_target_already_reached_by_the_live_price():
+    d = approve(proposal(take=D("60020")), S, account(), BTC, market(), NOW)
+    assert not d.approved and d.reasons == ["target_already_reached"]
+
+
+def test_old_signal_whose_reward_shrank_is_refused():
+    # the price ran up since the signal: from 61000 the target 62410 no longer pays for the risk to 58810
+    late = market(bid=D("61000"), ask=D("61010"))
+    d = approve(proposal(), S, account(), BTC, late, NOW)
+    assert not d.approved and d.reasons == ["reward_too_small"]
 
 
 @pytest.mark.parametrize(

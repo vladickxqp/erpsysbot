@@ -25,6 +25,7 @@ class RiskSettings:
     min_quote_volume_24h: Decimal = D("1000000")
     fee_rate: Decimal = D("0.001")
     slippage_rate: Decimal = D("0.0005")
+    min_reward_risk: Decimal = D("1.2")  # at the live fill price, after costs
 
 
 @dataclass
@@ -144,7 +145,18 @@ def approve(p: Proposal, s: RiskSettings, a: AccountState, inst: Instrument, m: 
     per_unit_risk = (fill - stop) + fill * s.fee_rate + stop * (s.fee_rate + s.slippage_rate)
     if per_unit_risk <= 0 or stop >= fill:
         return RiskDecision(False, ["stop_above_fill"])
+    # The signal may be up to 90 minutes old: the target has to be worth it from today's price.
+    if take <= fill:
+        return RiskDecision(False, ["target_already_reached"])
+    per_unit_reward = (take - fill) - take * (s.fee_rate + s.slippage_rate) - fill * s.fee_rate
+    if per_unit_reward / per_unit_risk < s.min_reward_risk:
+        return RiskDecision(False, ["reward_too_small"])
     risk_amount = a.equity * s.risk_per_trade
+    if a.day_start_equity > 0:  # never risk more than what is left of today's loss limit
+        day_left = a.day_start_equity * s.daily_loss_limit - max(a.day_start_equity - a.equity, D(0))
+        risk_amount = min(risk_amount, day_left)
+    if risk_amount <= 0:
+        return RiskDecision(False, ["daily_budget_used"])
     qty = risk_amount / per_unit_risk
     usable = min(a.available - a.equity * s.reserve, a.equity * s.max_position_exposure)
     if usable <= 0:

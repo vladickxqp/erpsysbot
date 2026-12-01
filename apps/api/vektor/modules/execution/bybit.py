@@ -61,10 +61,15 @@ class BybitExecutor:
         qty = filled - base_fee if side == "buy" else filled
         return Fill(order_id=str(order["id"]), qty=qty, price=price, fee=quote_fee + base_fee * price)
 
+    @staticmethod
+    def _done(o: dict) -> bool:
+        """Finished with something filled: a market order cancelled after a partial fill still moved coins."""
+        return o.get("status") in ("closed", "canceled", "expired") and _d(o.get("filled")) > 0
+
     def _wait_filled(self, order_id: str, symbol: str, side: str) -> Fill:
         for _ in range(self.attempts):
             o = self._fetch(order_id, symbol)
-            if o.get("status") == "closed" and _d(o.get("filled")) > 0:
+            if self._done(o):
                 return self._fill(o, symbol, side)
             if o.get("status") in ("canceled", "rejected", "expired"):
                 raise ExecutionError(f"{side} order {o.get('status')}")
@@ -103,19 +108,30 @@ class BybitExecutor:
             for o in fetch(symbol, None, None, {"orderLinkId": client_id}):
                 if o.get("clientOrderId") != client_id:
                     continue
-                if o.get("status") == "closed" and _d(o.get("filled")) > 0:
+                if self._done(o):
                     return self._fill(o, symbol, o.get("side") or "buy")
                 if o.get("status") == "open":
                     return "pending"
         return None
 
-    def order_state(self, symbol: str, order_id: str) -> str:
-        """open (resting), filled, or gone (cancelled, rejected, expired or unknown)."""
+    def _stop_order(self, symbol: str, order_id: str) -> dict | None:
+        """A conditional order by id; older ones are looked up in the order history. None if unknown."""
         import ccxt
 
         try:
-            o = self._fetch(order_id, symbol, stop=True)
+            return self._fetch(order_id, symbol, stop=True)
         except ccxt.OrderNotFound:
+            pass
+        with contextlib.suppress(ccxt.BaseError):
+            for o in self.ex.fetch_closed_orders(symbol, None, 50, {"orderFilter": "StopOrder"}):
+                if str(o.get("id")) == str(order_id):
+                    return o
+        return None
+
+    def order_state(self, symbol: str, order_id: str) -> str:
+        """open (resting), filled, or gone (cancelled, rejected, expired or unknown)."""
+        o = self._stop_order(symbol, order_id)
+        if o is None:
             return "gone"
         if o.get("status") == "open":
             return "open"
@@ -128,8 +144,8 @@ class BybitExecutor:
 
     def stop_fill(self, symbol: str, order_id: str) -> Fill | None:
         """The stop's fill if the exchange executed it, else None (still waiting)."""
-        o = self._fetch(order_id, symbol, stop=True)
-        if o.get("status") == "closed" and _d(o.get("filled")) > 0:
+        o = self._stop_order(symbol, order_id)
+        if o is not None and o.get("status") == "closed" and _d(o.get("filled")) > 0:
             return self._fill(o, symbol, "sell")
         return None
 
