@@ -527,6 +527,8 @@ def spark(values) -> str:
 def strategy(sid: str, loc: str = "en") -> str:
     if sid == "test":
         return T[loc]["testTrade"]
+    if sid.endswith(".short"):
+        return f"{STRATEGY_NAMES.get(sid[:-6], sid[:-6])} · Short"
     return STRATEGY_NAMES.get(sid, sid)
 
 

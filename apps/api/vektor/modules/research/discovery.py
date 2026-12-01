@@ -272,7 +272,7 @@ def _row(e: DiscoveryExperiment) -> dict:
         "strategy": e.strategy_id,
         "strategy_name": (
             registry.get(e.strategy_id).SPEC.name if e.strategy_id in registry.STRATEGIES else e.strategy_id
-        ),
+        ),  # the search covers long sides only (SPACE)
         "symbol": e.symbol,
         "params": e.params,
         "status": e.status,

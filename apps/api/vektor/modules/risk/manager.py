@@ -73,6 +73,7 @@ class Proposal:
     stop: Decimal
     take: Decimal
     signal_id: str
+    side: str = "long"  # short: stop above the entry, target below
 
 
 @dataclass
@@ -142,11 +143,14 @@ def approve(p: Proposal, s: RiskSettings, a: AccountState, inst: Instrument, m: 
         reasons.append("low_liquidity")
     if m.abnormal_volatility:
         reasons.append("abnormal_volatility")
-    if not (p.stop < p.entry < p.take):
+    short = p.side == "short"
+    if not (p.take < p.entry < p.stop if short else p.stop < p.entry < p.take):
         reasons.append("invalid_levels")
     if reasons:
         return RiskDecision(False, reasons)
 
+    if short:
+        return _approve_short(p, s, a, inst, m)
     # Levels on the price grid: stop rounded up (closer, less risk), target rounded down.
     stop = ceil_step(p.stop, inst.price_tick)
     take = floor_step(p.take, inst.price_tick)
@@ -189,4 +193,51 @@ def approve(p: Proposal, s: RiskSettings, a: AccountState, inst: Instrument, m: 
         take=take,
         risk_amount=actual_risk,
         notional=notional,
+    )
+
+
+def _size(
+    s: RiskSettings, a: AccountState, inst: Instrument, fill: Decimal, per_unit_risk: Decimal
+) -> RiskDecision | Decimal:
+    """Quantity from the risk budget, capped by free money; or the refusal."""
+    risk_amount = a.equity * s.risk_per_trade
+    if a.day_start_equity > 0:
+        day_left = a.day_start_equity * s.daily_loss_limit - max(a.day_start_equity - a.equity, D(0))
+        risk_amount = min(risk_amount, day_left)
+    if a.week_start_equity > 0:
+        week_left = a.week_start_equity * s.weekly_loss_limit - max(a.week_start_equity - a.equity, D(0))
+        risk_amount = min(risk_amount, week_left)
+    if risk_amount <= 0:
+        return RiskDecision(False, ["daily_budget_used"])
+    qty = risk_amount / per_unit_risk
+    usable = min(a.available - a.equity * s.reserve, a.equity * s.max_position_exposure)
+    if usable <= 0:
+        return RiskDecision(False, ["insufficient_balance"])
+    # leverage 1: the whole notional is backed by own money, exactly like a spot purchase
+    qty = min(qty, usable / (fill * (1 + s.fee_rate)))
+    return floor_step(qty, inst.qty_step)
+
+
+def _approve_short(p: Proposal, s: RiskSettings, a: AccountState, inst: Instrument, m: Market) -> RiskDecision:
+    """Mirror of the long rules: sell at the bid, stop above (rounded down = closer), target below (rounded up)."""
+    stop = floor_step(p.stop, inst.price_tick)
+    take = ceil_step(p.take, inst.price_tick)
+    fill = m.bid * (1 - s.slippage_rate)
+    per_unit_risk = (stop - fill) + fill * s.fee_rate + stop * (s.fee_rate + s.slippage_rate)
+    if per_unit_risk <= 0 or stop <= fill:
+        return RiskDecision(False, ["stop_below_fill"])
+    if take >= fill:
+        return RiskDecision(False, ["target_already_reached"])
+    per_unit_reward = (fill - take) - take * (s.fee_rate + s.slippage_rate) - fill * s.fee_rate
+    if per_unit_reward / per_unit_risk < s.min_reward_risk:
+        return RiskDecision(False, ["reward_too_small"])
+    sized = _size(s, a, inst, fill, per_unit_risk)
+    if isinstance(sized, RiskDecision):
+        return sized
+    qty = sized
+    notional = qty * fill
+    if qty < inst.min_qty or notional < inst.min_notional:
+        return RiskDecision(False, ["below_min_order"], qty=qty, notional=notional)
+    return RiskDecision(
+        True, [], qty=qty, entry=fill, stop=stop, take=take, risk_amount=qty * per_unit_risk, notional=notional
     )

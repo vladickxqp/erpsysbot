@@ -21,7 +21,23 @@ STRATEGIES: dict[str, ModuleType] = {
 }
 
 
+SHORT = ".short"  # research id of a strategy's short side: the long rules on the mirrored price
+
+
+def split(strategy_id: str) -> tuple[str, str]:
+    """ "donchian_trend.short" -> ("donchian_trend", "short"); a plain id is the long side."""
+    if strategy_id.endswith(SHORT):
+        return strategy_id[: -len(SHORT)], "short"
+    return strategy_id, "long"
+
+
+def research_ids() -> list[str]:
+    """Everything the research runs measure: every strategy long and short."""
+    return [*STRATEGIES, *(sid + SHORT for sid in STRATEGIES)]
+
+
 def get(strategy_id: str) -> ModuleType:
-    if strategy_id not in STRATEGIES:
+    base, _ = split(strategy_id)
+    if base not in STRATEGIES:
         raise KeyError(f"unknown strategy {strategy_id!r}")
-    return STRATEGIES[strategy_id]
+    return STRATEGIES[base]

@@ -109,7 +109,7 @@ def test_run_goes_through_the_queue_one_combination_at_a_time(client, monkeypatc
     while queue.run_one():
         steps += 1
     r = client.get("/api/research/ranking").json()
-    assert len(r["rows"]) == 30 and steps >= 30 and r["running"] is False
+    assert len(r["rows"]) == 60 and steps >= 60 and r["running"] is False
     top = r["rows"][0]
     assert (top["strategy"], top["symbol"], top["status"], top["deployed"]) == (
         "volatility_breakout",
@@ -120,7 +120,7 @@ def test_run_goes_through_the_queue_one_combination_at_a_time(client, monkeypatc
     assert r["rows"][1]["deployed"] is None
     with new_session() as db:
         notes = [n.text for n in db.scalars(select(Notification).where(Notification.kind == "research"))]
-        summary = next(t for t in notes if "30" in t and "PASS" in t)
+        summary = next(t for t in notes if "60" in t and "PASS" in t)
         assert "Volatility Breakout SOL" in summary
         assert any("Paper" in t for t in notes)  # the selector acted on the new PASS right after the run
         assert service.schedule_if_due(db) is False  # fresh results: nothing to do for a week
@@ -172,3 +172,16 @@ def test_evaluate_reports_stress_and_walk_forward():
     assert sum(p["trades"] for p in d["walk_forward"]["folds"]) == d["all"]["trades"]
     plain, hard = d["out_of_sample"]["net_profit"], d["stress"]["costs_x2"]["net_profit"]
     assert hard <= d["stress"]["slippage_x2"]["net_profit"] <= plain
+
+
+def test_short_side_is_measured_with_the_same_evaluation():
+    from vektor.modules.strategy import registry
+
+    assert registry.split("donchian_trend.short") == ("donchian_trend", "short")
+    assert registry.get("donchian_trend.short") is registry.get("donchian_trend")
+    assert len(registry.research_ids()) == 2 * len(registry.STRATEGIES)
+    inst = Instrument("BTC/USDT", D("0.00001"), D("0.00001"), D("5"), D("0.01"))
+    out = service.evaluate(synthetic(days=150, drift=-0.00012), inst, "trend_momentum.short")
+    d = out["detail"]
+    assert out["status"] in scoring.STATUSES and d["all"]["trades"] > 0
+    assert d["all"]["trades"] == d["in_sample"]["trades"] + d["out_of_sample"]["trades"]

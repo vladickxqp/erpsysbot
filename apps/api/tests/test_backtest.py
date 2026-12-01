@@ -120,3 +120,42 @@ def test_walk_forward_only_judges_unseen_data(uptrend):
     assert wf["windows"]
     for w in wf["windows"]:
         assert pd.Timestamp(w["test_start"]) >= pd.Timestamp(w["train_start"]) + pd.Timedelta(days=20)
+
+
+def test_mirror_turns_the_price_upside_down():
+    df = synthetic(days=3)
+    m = engine.mirror(df)
+    k = engine.mirror_k(df)
+    assert m["close"].iloc[0] == pytest.approx(df["close"].iloc[0])  # same scale at the start
+    assert (m["high"] >= m["low"]).all() and (m["high"] == k / df["low"]).all()
+    assert engine.mirror(m)["close"].iloc[-1] == pytest.approx(df["close"].iloc[-1], rel=1e-6)
+
+
+def test_short_in_a_falling_market_books_every_trade_correctly():
+    falling = synthetic(drift=-0.00012)
+    res = engine.run(falling, LOOSE, side="short")
+    assert res.trades and all(t.side == "short" for t in res.trades)
+    for t in res.trades:
+        assert t.stop > t.entry > t.take  # stop above, target below
+        gross = t.qty * (t.entry - t.exit)
+        assert t.pnl == pytest.approx(gross - t.fees - t.funding)
+        if t.exit_reason == "stop_loss":
+            assert t.exit >= t.stop
+    assert res.final == pytest.approx(res.initial + sum(t.pnl for t in res.trades))
+    assert sum(t.pnl for t in res.trades) > 0  # the mirrored strategy trades the fall
+
+
+def test_short_receives_positive_funding():
+    falling = synthetic(drift=-0.00012)
+    idx = pd.date_range(falling.index[0].floor("D"), falling.index[-1], freq="8h")
+    paid = engine.run(falling, LOOSE, side="short", funding=pd.Series(0.0001, index=idx))
+    none = engine.run(falling, LOOSE, side="short")
+    assert [t.entry_time for t in paid.trades] == [t.entry_time for t in none.trades]
+    assert all(t.funding <= 0 for t in paid.trades) and any(t.funding < 0 for t in paid.trades)
+    assert paid.final > none.final
+
+
+def test_long_results_do_not_change_with_the_short_code(result):
+    again = engine.run(synthetic(), LOOSE, side="long")
+    assert [(t.entry_time, t.pnl) for t in again.trades] == [(t.entry_time, t.pnl) for t in result.trades]
+    assert all(t.side == "long" and t.funding == 0 for t in again.trades)

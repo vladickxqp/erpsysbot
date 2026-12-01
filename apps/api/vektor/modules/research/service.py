@@ -80,18 +80,29 @@ def _by_regime(trades: list, states: list[str]) -> dict:
     return out
 
 
-def evaluate(df: pd.DataFrame, instrument: Instrument, strategy_id: str, params=None) -> dict:
-    """Measure one strategy on one pair's 15m candles. Pure: no database."""
+def evaluate(
+    df: pd.DataFrame, instrument: Instrument, strategy_id: str, params=None, funding: pd.Series | None = None
+) -> dict:
+    """Measure one strategy on one pair's 15m candles. Pure: no database.
+
+    A ".short" id runs the strategy's short side (futures, leverage 1) with the funding rates given.
+    """
     module = registry.get(strategy_id)
+    base, side = registry.split(strategy_id)
     params = params if params is not None else module.Params()
     prep = engine.prepare(df)
     start, end = df.index[0], df.index[-1]
     split = start + (end - start) * TRAIN_SHARE
+    kw = {"instrument": instrument, "initial": INITIAL, "strategy": base, "side": side}
+    if side == "short":
+        kw |= {
+            "signal_prep": engine.prepare(engine.mirror(df)),
+            "funding": funding,
+            "mirror_scale": engine.mirror_k(df),
+        }
     runs = {
-        "in_sample": engine.run(prep, params, instrument=instrument, initial=INITIAL, end=split, strategy=strategy_id),
-        "out_of_sample": engine.run(
-            prep, params, instrument=instrument, initial=INITIAL, start=split, strategy=strategy_id
-        ),
+        "in_sample": engine.run(prep, params, end=split, **kw),
+        "out_of_sample": engine.run(prep, params, start=split, **kw),
     }
     year = pd.Timedelta(days=365)
     spans = {"in_sample": (split - start) / year, "out_of_sample": (end - split) / year}
@@ -144,7 +155,12 @@ def evaluate_and_store(db: Session, run_id: uuid.UUID, symbol: str, strategy_id:
         if df.empty or row is None:
             raise ValueError("no market data")
         inst = Instrument(symbol, row.qty_step, row.min_qty, row.min_notional, row.price_tick)
-        result = evaluate(df, inst, strategy_id)
+        funding = None
+        if registry.split(strategy_id)[1] == "short":
+            from vektor.modules.marketdata import derivatives
+
+            funding = derivatives.frame(db, exchange, symbol, "funding")
+        result = evaluate(df, inst, strategy_id, funding=funding)
     except Exception as exc:  # noqa: BLE001 - stored as a failed evaluation; the run goes on
         log.exception("evaluation of %s on %s failed", strategy_id, symbol)
         result = {
@@ -167,7 +183,7 @@ def evaluate_and_store(db: Session, run_id: uuid.UUID, symbol: str, strategy_id:
 
 def start_run(db: Session, symbols: list[str] | None = None, strategies: list[str] | None = None) -> uuid.UUID:
     run_id = uuid.uuid4()
-    todo = [[s, sid] for s in (symbols or get_settings().symbols) for sid in (strategies or list(registry.STRATEGIES))]
+    todo = [[s, sid] for s in (symbols or get_settings().symbols) for sid in (strategies or registry.research_ids())]
     queue.enqueue(db, KIND, {"run": str(run_id), "todo": todo}, max_attempts=1)
     return run_id
 

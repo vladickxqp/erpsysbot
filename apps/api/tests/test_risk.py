@@ -152,3 +152,15 @@ def test_weekly_limit_is_ignored_without_a_week_start_and_caps_the_risk_near_the
     a = account(equity=D("96.2"), day_start_equity=D("96.2"), week_start_equity=D("100"))
     d = approve(proposal(), S, a, small, market(), NOW)
     assert d.approved and d.risk_amount <= D("0.2")  # 4 % of 100 = 4, already lost 3.8
+
+
+def test_short_levels_mirror_the_long_rules():
+    short = proposal(entry=D("60000"), stop=D("61200"), take=D("57600"), side="short")
+    d = approve(short, S, account(), BTC, market(), NOW)
+    assert d.approved and d.stop > d.entry > d.take
+    assert d.entry < D("60000")  # sold at the bid minus slippage
+    assert d.risk_amount <= D("0.5") + D("0.001")  # 0.5 % of 100
+    wrong = proposal(entry=D("60000"), stop=D("58800"), take=D("62400"), side="short")
+    assert approve(wrong, S, account(), BTC, market(), NOW).reasons == ["invalid_levels"]
+    tight = proposal(entry=D("60000"), stop=D("61200"), take=D("59500"), side="short")
+    assert approve(tight, S, account(), BTC, market(), NOW).reasons == ["reward_too_small"]

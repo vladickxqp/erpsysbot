@@ -42,6 +42,8 @@ export default async function StrategiesPage() {
     (a, b) => ORDER.indexOf(a.assessment?.verdict ?? "untested") - ORDER.indexOf(b.assessment?.verdict ?? "untested"),
   );
   const active = new Set(bot.ok ? bot.data.strategies : []);
+  // research ids of short sides end in ".short"
+  const names = Object.fromEntries(list.flatMap((s) => [[s.id, s.name], [`${s.id}.short`, `${s.name} · Short`]]));
   const signed = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : "±"}${f.number(Math.abs(v), { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
   return (
@@ -52,16 +54,16 @@ export default async function StrategiesPage() {
       </header>
 
       {ranking.ok && ranking.data.rows.length > 0 && (
-        <Matrix rows={ranking.data.rows} names={Object.fromEntries(list.map((s) => [s.id, s.name]))} />
+        <Matrix rows={ranking.data.rows} names={names} />
       )}
       {ranking.ok && (
         <RankingTable
           data={ranking.data}
-          names={Object.fromEntries(list.map((s) => [s.id, s.name]))}
+          names={names}
           isAdmin={me.ok && me.data.is_admin}
         />
       )}
-      {decisions.ok && <Journal rows={decisions.data} names={Object.fromEntries(list.map((s) => [s.id, s.name]))} />}
+      {decisions.ok && <Journal rows={decisions.data} names={names} />}
       {discovery.ok && <Discovery data={discovery.data} />}
 
       {list.map((s) => {
