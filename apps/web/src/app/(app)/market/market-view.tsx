@@ -148,7 +148,11 @@ export function MarketView({ initial }: { initial: MarketRow[] }) {
               <Row label={t("structure")}>{a.structure}</Row>
               <Row label={t("support")}>{a.levels?.support.map((x) => price(x)).join(" · ") || "—"}</Row>
               <Row label={t("resistance")}>{a.levels?.resistance.map((x) => price(x)).join(" · ") || "—"}</Row>
-              {a.regime!.conflicts.length > 0 && <Row label={t("conflicts")}>{a.regime!.conflicts.join(", ")}</Row>}
+              {a.regime!.conflicts.length > 0 && (
+                <Row label={t("conflicts")}>
+                  {a.regime!.conflicts.map((c) => (t.has(`conflictNames.${c}`) ? t(`conflictNames.${c}`) : c)).join(", ")}
+                </Row>
+              )}
               {a.candle_time && (
                 <p className="pt-2 text-[11px] text-text-2">
                   {t("updated", { time: f.dateTime(new Date(a.candle_time), { dateStyle: "short", timeStyle: "short" }) })}

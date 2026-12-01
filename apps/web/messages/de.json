@@ -54,7 +54,10 @@
     "unauthenticated": "Bitte erneut anmelden.",
     "account_disabled": "Dieses Konto ist gesperrt.",
     "network": "Keine Verbindung zum Server.",
-    "unknown": "Etwas ist schiefgelaufen. Bitte erneut versuchen."
+    "unknown": "Etwas ist schiefgelaufen. Bitte erneut versuchen.",
+    "reconnecting": "Server wird aktualisiert, die Seite öffnet sich von selbst",
+    "unavailable": "Server gerade nicht erreichbar",
+    "reload": "Neu laden"
   },
   "home": {
     "welcome": "Willkommen, {name}",
@@ -180,7 +183,17 @@
     "timeframe": "Zeitrahmen",
     "conflicts": "Widersprüchliche Signale",
     "facts": "Börsendaten",
-    "computed": "Berechnet aus geschlossenen Kerzen"
+    "computed": "Berechnet aus geschlossenen Kerzen",
+    "conflictNames": {
+      "close_vs_ema200": "Kurs gegen EMA 200",
+      "ema50_vs_ema200": "EMA 50 gegen EMA 200",
+      "ema20_vs_ema50": "EMA 20 gegen EMA 50",
+      "ema50_slope": "Steigung der EMA 50",
+      "structure": "Struktur der Hochs und Tiefs",
+      "adx_trending_but_votes_split": "ADX zeigt Trend, aber die Merkmale sind uneinig",
+      "higher_timeframe_disagrees": "höherer Zeitrahmen zeigt in die andere Richtung",
+      "insufficient_data": "zu wenig Daten"
+    }
   },
   "regimes": {
     "strong_uptrend": "Starker Aufwärtstrend",

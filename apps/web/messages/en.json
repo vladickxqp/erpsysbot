@@ -54,7 +54,10 @@
     "unauthenticated": "Please sign in again.",
     "account_disabled": "This account is disabled.",
     "network": "No connection to the server.",
-    "unknown": "Something went wrong. Please try again."
+    "unknown": "Something went wrong. Please try again.",
+    "reconnecting": "Server is updating, the page will open by itself",
+    "unavailable": "Server unavailable right now",
+    "reload": "Reload"
   },
   "home": {
     "welcome": "Welcome, {name}",
@@ -180,7 +183,17 @@
     "timeframe": "Timeframe",
     "conflicts": "Conflicting signals",
     "facts": "Exchange data",
-    "computed": "Calculated from closed candles"
+    "computed": "Calculated from closed candles",
+    "conflictNames": {
+      "close_vs_ema200": "price vs EMA 200",
+      "ema50_vs_ema200": "EMA 50 vs EMA 200",
+      "ema20_vs_ema50": "EMA 20 vs EMA 50",
+      "ema50_slope": "EMA 50 slope",
+      "structure": "structure of highs and lows",
+      "adx_trending_but_votes_split": "ADX shows a trend but the signs disagree",
+      "higher_timeframe_disagrees": "higher timeframe points the other way",
+      "insufficient_data": "not enough data"
+    }
   },
   "regimes": {
     "strong_uptrend": "Strong uptrend",

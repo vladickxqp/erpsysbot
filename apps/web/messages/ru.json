@@ -54,7 +54,10 @@
     "unauthenticated": "Войди снова.",
     "account_disabled": "Этот аккаунт отключён.",
     "network": "Нет связи с сервером.",
-    "unknown": "Что-то пошло не так. Попробуй ещё раз."
+    "unknown": "Что-то пошло не так. Попробуй ещё раз.",
+    "reconnecting": "Сервер обновляется, страница откроется сама",
+    "unavailable": "Сервер сейчас недоступен",
+    "reload": "Обновить"
   },
   "home": {
     "welcome": "Привет, {name}",
@@ -180,7 +183,17 @@
     "timeframe": "Таймфрейм",
     "conflicts": "Противоречия",
     "facts": "Данные биржи",
-    "computed": "Рассчитано по закрытым свечам"
+    "computed": "Рассчитано по закрытым свечам",
+    "conflictNames": {
+      "close_vs_ema200": "цена против EMA 200",
+      "ema50_vs_ema200": "EMA 50 против EMA 200",
+      "ema20_vs_ema50": "EMA 20 против EMA 50",
+      "ema50_slope": "наклон EMA 50",
+      "structure": "структура максимумов и минимумов",
+      "adx_trending_but_votes_split": "ADX показывает тренд, но признаки расходятся",
+      "higher_timeframe_disagrees": "старший таймфрейм смотрит в другую сторону",
+      "insufficient_data": "мало данных"
+    }
   },
   "regimes": {
     "strong_uptrend": "Сильный рост",
