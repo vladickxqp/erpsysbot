@@ -419,6 +419,7 @@ STRATEGY_NAMES = {
     "mean_reversion": "Mean Reversion",
     "trend_momentum": "Trend Momentum",
     "volatility_breakout": "Volatility Breakout",
+    "donchian_trend": "Donchian Trend",
 }
 STATUS_ICON = {"RUNNING": "▶️", "PAUSED": "⏸", "STOPPED": "⏹", "RISK_LOCKED": "🛡", "ERROR": "⛔", "STARTING": "⏳"}
 SIGNAL_ICON = {"open": "⏳", "hit_take": "🎯", "hit_stop": "🛑", "expired": "⌛"}

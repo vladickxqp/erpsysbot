@@ -198,6 +198,7 @@ def test_every_strategy_runs_in_the_backtest_and_money_adds_up():
             "take_profit",
             "end_of_test",
             "time_exit",
+            "channel_exit",
             "trend_broken",
             "trend_weakened",
             "market_started_trending",

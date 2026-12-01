@@ -51,3 +51,38 @@ def test_every_condition_is_explained():
     names = [c.name for c in d.checks]
     assert "4h close > EMA200" in names and "1h volume" in names and "costs vs risk" in names
     assert all(c.need for c in d.checks)
+
+
+def test_donchian_trend_enters_on_a_fresh_channel_break_and_exits_below_the_channel():
+    import pandas as pd
+
+    from vektor.modules.strategy import donchian_trend as dt
+
+    def frames(closes_4h):
+        idx4 = pd.date_range("2026-01-01", periods=len(closes_4h), freq="4h", tz="UTC")
+        c = pd.Series(closes_4h, index=idx4, dtype=float)
+        h4 = pd.DataFrame(
+            {
+                "open": c.shift(1).fillna(c.iloc[0]),
+                "high": c + 0.5,
+                "low": c - 0.5,
+                "close": c,
+                "ema200": 90.0,
+                "atr14": 2.0,
+            }
+        )
+        idx1 = pd.date_range(idx4[-1], periods=4, freq="1h", tz="UTC")  # the hours of the last 4h candle
+        h1 = pd.DataFrame({"close": float(c.iloc[-1])}, index=idx1)
+        return h4, h1
+
+    h4, h1 = frames([100.0] * 25 + [103.0])  # closes above the 20-candle high of 100.5
+    d = dt.evaluate(h4, h1, None)
+    assert d.action == "enter_long" and d.stop == 103.0 - 2 * 2.0 and d.take > d.entry
+    assert dt.evaluate(h4, h1.iloc[:-1], None).action == "none"  # the 4h candle has not closed yet
+    again, h1b = frames([100.0] * 24 + [103.0, 103.2])  # no new high above the last candle: no second entry
+    assert dt.evaluate(again, h1b, None).action == "none"
+    below = h4.copy()
+    below.loc[below.index[-1], "ema200"] = 110.0
+    assert dt.evaluate(below, h1, None).action == "none"  # not in a 4h uptrend
+    falling, _ = frames([100.0] * 25 + [98.0])
+    assert dt.exit_signal(falling, h1) == "channel_exit" and dt.exit_signal(h4, h1) is None

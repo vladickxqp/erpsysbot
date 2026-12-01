@@ -109,7 +109,7 @@ def test_run_goes_through_the_queue_one_combination_at_a_time(client, monkeypatc
     while queue.run_one():
         steps += 1
     r = client.get("/api/research/ranking").json()
-    assert len(r["rows"]) == 25 and steps >= 25 and r["running"] is False
+    assert len(r["rows"]) == 30 and steps >= 30 and r["running"] is False
     top = r["rows"][0]
     assert (top["strategy"], top["symbol"], top["status"], top["deployed"]) == (
         "volatility_breakout",
@@ -120,7 +120,7 @@ def test_run_goes_through_the_queue_one_combination_at_a_time(client, monkeypatc
     assert r["rows"][1]["deployed"] is None
     with new_session() as db:
         notes = [n.text for n in db.scalars(select(Notification).where(Notification.kind == "research"))]
-        summary = next(t for t in notes if "25" in t and "PASS" in t)
+        summary = next(t for t in notes if "30" in t and "PASS" in t)
         assert "Volatility Breakout SOL" in summary
         assert any("Paper" in t for t in notes)  # the selector acted on the new PASS right after the run
         assert service.schedule_if_due(db) is False  # fresh results: nothing to do for a week

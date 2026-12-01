@@ -597,7 +597,8 @@
       "mean_reversion": "Mean Reversion",
       "trend_momentum": "Trend Momentum",
       "volatility_breakout": "Volatility Breakout",
-      "test": "Testtrade"
+      "test": "Testtrade",
+      "donchian_trend": "Donchian Trend"
     },
     "protection": "Schutz",
     "limits": {
@@ -712,7 +713,8 @@
       "breakout": "Kauft den Ausbruch über ein lokales Hoch mit steigendem Volumen.",
       "mean_reversion": "Kauft eine starke Abweichung unter den Mittelwert im Seitwärtsmarkt.",
       "trend_momentum": "Steigt mit dem Impuls ein, wenn der Trend auf 4h und 1h bestätigt ist.",
-      "volatility_breakout": "Wartet auf eine Volatilitätsenge und kauft den Ausbruch nach oben."
+      "volatility_breakout": "Wartet auf eine Volatilitätsenge und kauft den Ausbruch nach oben.",
+      "donchian_trend": "Klassische Trendfolge auf 4-Stunden-Kerzen: Kauf, wenn eine Kerze über dem Hoch der letzten 20 Kerzen schließt und der Kurs über der EMA200 liegt; Ausstieg, wenn eine Kerze unter dem Tief der letzten 10 schließt. Wenige Trades, Gewinner dürfen laufen."
     },
     "prosList": {
       "trend_pullback": [
@@ -736,6 +738,11 @@
         "Als einzige im Plus in Anpassung und Test (SOL)",
         "14 von 15 Parametervarianten im Plus",
         "Kleiner Drawdown, etwa 1,7 %"
+      ],
+      "donchian_trend": [
+        "Langsamer Zeitrahmen: Gebühren wiegen weniger",
+        "Kein festes Ziel — große Bewegungen werden ganz mitgenommen",
+        "Robust gegen Einstellungen: auf ETH und SOL fast alle Nachbarvarianten in beiden Zeiträumen im Plus"
       ]
     },
     "consList": {
@@ -762,6 +769,12 @@
         "Kleiner Vorteil: unter 1 % pro Jahr bei 0,5 % Risiko",
         "Seltene Signale, etwa alle 10 Tage",
         "Nur auf SOL und BNB im Plus, Paar aus 25 Kombinationen gewählt"
+      ],
+      "donchian_trend": [
+        "Seitwärts eine Serie kleiner Verluste durch Fehlausbrüche",
+        "Weiter Stop (2 ATR auf 4h) — kleine Position",
+        "Auf BTC auf neuen Daten etwa null",
+        "Handelt wie die anderen nur auf steigende Kurse"
       ]
     }
   },

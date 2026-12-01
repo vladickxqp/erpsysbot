@@ -597,7 +597,8 @@
       "mean_reversion": "Mean Reversion",
       "trend_momentum": "Trend Momentum",
       "volatility_breakout": "Volatility Breakout",
-      "test": "Check trade"
+      "test": "Check trade",
+      "donchian_trend": "Donchian Trend"
     },
     "protection": "Protection",
     "limits": {
@@ -712,7 +713,8 @@
       "breakout": "Buys a break of a local high with rising volume.",
       "mean_reversion": "Buys a strong stretch below the mean in a sideways market.",
       "trend_momentum": "Enters on momentum when the trend is confirmed on 4h and 1h.",
-      "volatility_breakout": "Waits for a volatility squeeze and buys the move up out of it."
+      "volatility_breakout": "Waits for a volatility squeeze and buys the move up out of it.",
+      "donchian_trend": "Classic trend following on 4-hour candles: buy when a candle closes above the high of the last 20 candles with price above EMA200; exit when a candle closes below the low of the last 10. Few trades, winners are left to run."
     },
     "prosList": {
       "trend_pullback": [
@@ -736,6 +738,11 @@
         "Only one positive in fitting and test (SOL)",
         "14 of 15 parameter variants positive",
         "Small drawdown, about 1.7 %"
+      ],
+      "donchian_trend": [
+        "Slow timeframe: fees weigh less",
+        "No fixed target — big moves are captured whole",
+        "Robust to settings: on ETH and SOL almost every neighbouring variant is positive in both periods"
       ]
     },
     "consList": {
@@ -762,6 +769,12 @@
         "Small edge: under 1 % a year at 0.5 % risk",
         "Rare signals, about one in 10 days",
         "Positive only on SOL and BNB, pair picked from 25 combinations"
+      ],
+      "donchian_trend": [
+        "In sideways markets a string of small losses on false breakouts",
+        "Wide stop (2 ATR on 4h) — small position",
+        "About zero on BTC on unseen data",
+        "Like the others, trades rising prices only"
       ]
     }
   },
