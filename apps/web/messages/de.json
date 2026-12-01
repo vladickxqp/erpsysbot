@@ -744,5 +744,40 @@
         "Nur auf SOL und BNB im Plus, Paar aus 25 Kombinationen gewählt"
       ]
     }
+  },
+  "research": {
+    "title": "Strategie-Rangliste",
+    "intro": "Jede Strategie wird auf jedem Paar gleich gemessen: 4 Jahre Bybit-Kerzen, die ersten 60 % zum Einstellen, die letzten 40 % als Prüfung auf neuen Daten, mit Gebühren und Slippage. Die Bewertung 0–100 zeigt, wie belastbar die Belege sind, nicht den künftigen Gewinn.",
+    "evaluated": "Letzte Berechnung: {time}",
+    "never": "Noch keine Berechnung — sie startet einmal pro Woche von selbst.",
+    "running": "Berechnung läuft…",
+    "run": "Neu berechnen",
+    "col": {
+      "strategy": "Strategie · Paar",
+      "score": "Bewertung",
+      "status": "Status",
+      "oos": "Prüfung: Ergebnis · PF · Trades",
+      "is": "Einstellung",
+      "dd": "Drawdown",
+      "regime": "Beste Marktphase",
+      "why": "Warum"
+    },
+    "status": {
+      "PASS": "Bestanden",
+      "WATCH": "Beobachten",
+      "REJECT": "Abgelehnt",
+      "ERROR": "Fehler"
+    },
+    "reason": {
+      "loses_in_sample": "Verlust im Einstellzeitraum",
+      "loses_out_of_sample": "Verlust in der Prüfung",
+      "no_oos_trades": "keine Trades in der Prüfung",
+      "no_is_trades": "keine Trades im Einstellzeitraum",
+      "few_oos_trades": "weniger als 30 Trades in der Prüfung",
+      "not_significant": "Ergebnis kann Zufall sein",
+      "score_below_pass": "Bewertung unter 60",
+      "none": "alle Bedingungen erfüllt"
+    },
+    "legend": "Bestanden: Gewinn in beiden Zeiträumen, mindestens 30 Trades in der Prüfung, statistisch belastbar, Bewertung ab 60. Beobachten: Gewinn, aber wenig Belege. Abgelehnt: Verlust in mindestens einem Zeitraum. Das System misst nur — die Bot-Einstellungen ändert es nicht."
   }
 }

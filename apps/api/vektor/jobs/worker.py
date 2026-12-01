@@ -131,6 +131,15 @@ def main() -> None:
             with new_session() as db:
                 queue.enqueue(db, "sentiment.fng", {}, max_attempts=2)
                 db.commit()
+            try:
+                from vektor.modules.research.service import schedule_if_due
+
+                with new_session() as db:
+                    if schedule_if_due(db):
+                        log.info("weekly research run queued")
+                    db.commit()
+            except Exception:  # noqa: BLE001 - research must never stop the worker loop
+                log.warning("research scheduling failed", exc_info=True)
         if time.monotonic() - last_housekeeping > 600:
             with new_session() as db:
                 queue.recover_stale(db)

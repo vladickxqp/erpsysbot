@@ -133,6 +133,11 @@ T = {
         ),
         "helpTitle": "Команды",
         "testTrade": "Проверочная сделка",
+        "research": "Исследование стратегий",
+        "researchSub": "{n} комбинаций · 4 года данных",
+        "researchTop": "Лучшие по оценке",
+        "researchChanges": "Изменения статуса",
+        "researchNote": "Настройки бота не менялись.",
         "buttons": {
             "stats": "📊 Статистика",
             "position": "💼 Позиции",
@@ -260,6 +265,11 @@ T = {
         ),
         "helpTitle": "Befehle",
         "testTrade": "Testtrade",
+        "research": "Strategie-Forschung",
+        "researchSub": "{n} Kombinationen · 4 Jahre Daten",
+        "researchTop": "Beste nach Bewertung",
+        "researchChanges": "Status geändert",
+        "researchNote": "Die Bot-Einstellungen wurden nicht geändert.",
         "buttons": {
             "stats": "📊 Statistik",
             "position": "💼 Positionen",
@@ -387,6 +397,11 @@ T = {
         ),
         "helpTitle": "Commands",
         "testTrade": "Check trade",
+        "research": "Strategy research",
+        "researchSub": "{n} combinations · 4 years of data",
+        "researchTop": "Best by score",
+        "researchChanges": "Status changes",
+        "researchNote": "The bot settings were not changed.",
         "buttons": {
             "stats": "📊 Statistics",
             "position": "💼 Positions",
@@ -704,3 +719,26 @@ def report(loc: str, s: dict, bot, n: int, wins: int, day: datetime) -> str:
     sub = f"{t['mode'].get(bot.mode, bot.mode)} · {t['botState'].lower()} {t['state'].get(bot.status, bot.status)}"
     title = f"{t['today']} · {day:%d.%m}"
     return f"{head('🗓', title, sub)}\n{card(rows)}"
+
+
+def research_done(loc: str, rows: list, changes: list) -> str:
+    """Summary of a research run: verdict counts, the best combinations and every verdict that changed."""
+    t = T[loc]
+    counts: dict[str, int] = {}
+    for ev in rows:
+        counts[ev.status] = counts.get(ev.status, 0) + 1
+
+    def name(ev) -> str:
+        return f"{strategy(ev.strategy_id, loc)} {ev.symbol.split('/')[0]}"
+
+    out = [head("🔬", t["research"], t["researchSub"].format(n=len(rows)))]
+    out.append(card([(k, str(counts[k])) for k in ("PASS", "WATCH", "REJECT", "ERROR") if k in counts]))
+    best = sorted((ev for ev in rows if ev.status != "ERROR"), key=lambda ev: -ev.score)[:3]
+    if best:
+        out.append(esc(t["researchTop"]))
+        out.append(card([(name(ev), f"{ev.score:.0f}  {ev.status}") for ev in best]))
+    if changes:
+        out.append(esc(t["researchChanges"]))
+        out.append(card([(name(ev), f"{old} → {ev.status}") for ev, old in changes]))
+    out.append(f"<i>{esc(t['researchNote'])}</i>")
+    return "\n".join(out)

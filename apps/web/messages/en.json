@@ -744,5 +744,40 @@
         "Positive only on SOL and BNB, pair picked from 25 combinations"
       ]
     }
+  },
+  "research": {
+    "title": "Strategy ranking",
+    "intro": "Every strategy is measured the same way on every pair: 4 years of Bybit candles, the first 60 % for tuning, the last 40 % as a check on unseen data, with fees and slippage. The quality score 0–100 shows how solid the evidence is, not future profit.",
+    "evaluated": "Last run: {time}",
+    "never": "No run yet — it starts by itself once a week.",
+    "running": "run in progress…",
+    "run": "Run again",
+    "col": {
+      "strategy": "Strategy · pair",
+      "score": "Score",
+      "status": "Status",
+      "oos": "Check: result · PF · trades",
+      "is": "Tuning",
+      "dd": "Drawdown",
+      "regime": "Best regime",
+      "why": "Why"
+    },
+    "status": {
+      "PASS": "Passed",
+      "WATCH": "Watch",
+      "REJECT": "Rejected",
+      "ERROR": "Error"
+    },
+    "reason": {
+      "loses_in_sample": "loses in the tuning period",
+      "loses_out_of_sample": "loses on unseen data",
+      "no_oos_trades": "no trades on unseen data",
+      "no_is_trades": "no trades in the tuning period",
+      "few_oos_trades": "fewer than 30 trades on unseen data",
+      "not_significant": "result may be chance",
+      "score_below_pass": "score below 60",
+      "none": "all conditions met"
+    },
+    "legend": "Passed: profit in both periods, at least 30 trades on unseen data, statistically solid, score 60 or more. Watch: profitable, but little evidence. Rejected: a loss in at least one period. The system only measures — it does not change the bot's settings."
   }
 }

@@ -25,6 +25,7 @@ def create_app() -> FastAPI:
     from vektor.modules.identity.router import router as identity_router
     from vektor.modules.marketdata.router import router as market_router
     from vektor.modules.notify.router import router as notify_router
+    from vektor.modules.research.service import router as research_router
     from vektor.modules.sentiment.service import router as sentiment_router
     from vektor.modules.signals.router import router as signals_router
 
@@ -41,6 +42,7 @@ def create_app() -> FastAPI:
     app.include_router(admin_router, prefix="/api")
     app.include_router(exchange_router, prefix="/api")
     app.include_router(sentiment_router, prefix="/api")
+    app.include_router(research_router, prefix="/api")
     app.include_router(analyst_router, prefix="/api")
 
     if os.environ.get("VEKTOR_WARMUP") == "1":

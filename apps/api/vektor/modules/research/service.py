@@ -1,0 +1,286 @@
+"""Research runs: every strategy on every pair, measured the same way and stored with a score and a verdict.
+
+One job evaluates one (pair, strategy) and queues the next, so the bot's own jobs run in between. A run starts
+by itself once a week and can be started by the admin. Nothing here changes what the bot trades.
+"""
+
+import logging
+import uuid
+from dataclasses import asdict
+from datetime import UTC, datetime, timedelta
+
+import pandas as pd
+from fastapi import APIRouter, Depends
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from vektor.core.config import get_settings
+from vektor.core.db import get_db
+from vektor.jobs import queue
+from vektor.jobs.models import Job
+from vektor.modules.admin.service import admin_id, require_admin
+from vektor.modules.analysis.regime import classify
+from vektor.modules.backtest import engine
+from vektor.modules.identity.deps import current
+from vektor.modules.identity.service import Authenticated, audit
+from vektor.modules.marketdata import service as market
+from vektor.modules.marketdata.models import Instrument as InstrumentRow
+from vektor.modules.research import scoring
+from vektor.modules.research.models import StrategyEvaluation
+from vektor.modules.risk.manager import Instrument
+from vektor.modules.strategy import registry
+
+log = logging.getLogger("vektor.research")
+router = APIRouter()
+TRAIN_SHARE = 0.6
+INITIAL = 100.0
+RUN_EVERY = timedelta(days=7)
+KIND = "research.evaluate"
+
+
+def data_quality(df: pd.DataFrame) -> dict:
+    """What the candles look like before anything is concluded from them."""
+    gaps = df.index.to_series().diff().dropna()
+    holes = gaps[gaps > engine.M15]
+    return {
+        "candles": int(len(df)),
+        "from": str(df.index[0]),
+        "to": str(df.index[-1]),
+        "gaps": int(len(holes)),
+        "missing_candles": int(sum(g / engine.M15 - 1 for g in holes)),
+        "longest_gap_hours": float(holes.max() / pd.Timedelta(hours=1)) if len(holes) else 0.0,
+        "zero_volume": int((df["volume"] == 0).sum()),
+        "problems": engine.validate(df),
+    }
+
+
+def _by_regime(trades: list, h4: pd.DataFrame) -> dict:
+    """Trade results grouped by the 4h market regime at the moment of entry (closed candles only)."""
+    groups: dict[str, list[float]] = {}
+    for t in trades:
+        closed = h4.iloc[: h4.index.searchsorted(pd.Timestamp(t.entry_time) - engine.H4, side="right")]
+        groups.setdefault(classify(closed.iloc[-260:]).label, []).append(t.pnl)
+    out = {}
+    for label, pnls in groups.items():
+        pf = scoring.profit_factor(pnls)
+        out[label] = {
+            "trades": len(pnls),
+            "net_profit": sum(pnls),
+            "profit_factor": None if pf is None or pf == float("inf") else pf,
+            "win_rate": sum(1 for x in pnls if x > 0) / len(pnls) * 100,
+        }
+    return out
+
+
+def evaluate(df: pd.DataFrame, instrument: Instrument, strategy_id: str, params=None) -> dict:
+    """Measure one strategy on one pair's 15m candles. Pure: no database."""
+    module = registry.get(strategy_id)
+    params = params if params is not None else module.Params()
+    prep = engine.prepare(df)
+    start, end = df.index[0], df.index[-1]
+    split = start + (end - start) * TRAIN_SHARE
+    runs = {
+        "in_sample": engine.run(prep, params, instrument=instrument, initial=INITIAL, end=split, strategy=strategy_id),
+        "out_of_sample": engine.run(
+            prep, params, instrument=instrument, initial=INITIAL, start=split, strategy=strategy_id
+        ),
+    }
+    year = pd.Timedelta(days=365)
+    spans = {"in_sample": (split - start) / year, "out_of_sample": (end - split) / year}
+    pnls = {k: [t.pnl for t in r.trades] for k, r in runs.items()}
+    detail = {k: scoring.trade_metrics(pnls[k], INITIAL, spans[k]) for k in runs}
+    everything = runs["in_sample"].trades + runs["out_of_sample"].trades
+    detail["all"] = scoring.trade_metrics([t.pnl for t in everything], INITIAL, (end - start) / year)
+    detail["by_regime"] = _by_regime(everything, prep.h4)
+    exits: dict[str, int] = {}
+    for t in everything:
+        exits[t.exit_reason] = exits.get(t.exit_reason, 0) + 1
+    detail["exits"] = exits
+    detail["refused"] = {k: r.refused for k, r in runs.items()}
+    detail["quality"] = scoring.quality(pnls["in_sample"], pnls["out_of_sample"], INITIAL)
+    detail["data"] = data_quality(df)
+    return {
+        "params": {k: v for k, v in asdict(params).items()},
+        "period_start": start.to_pydatetime(),
+        "split_at": split.to_pydatetime(),
+        "period_end": end.to_pydatetime(),
+        "score": detail["quality"]["score"],
+        "status": detail["quality"]["status"],
+        "oos_trades": len(pnls["out_of_sample"]),
+        "detail": detail,
+    }
+
+
+def evaluate_and_store(db: Session, run_id: uuid.UUID, symbol: str, strategy_id: str) -> StrategyEvaluation:
+    exchange = get_settings().exchange
+    module = registry.get(strategy_id)
+    now = datetime.now(UTC)
+    try:
+        df = market.candles_frame(db, exchange, symbol, "15m")
+        row = db.get(InstrumentRow, (exchange, symbol))
+        if df.empty or row is None:
+            raise ValueError("no market data")
+        inst = Instrument(symbol, row.qty_step, row.min_qty, row.min_notional, row.price_tick)
+        result = evaluate(df, inst, strategy_id)
+    except Exception as exc:  # noqa: BLE001 - stored as a failed evaluation; the run goes on
+        log.exception("evaluation of %s on %s failed", strategy_id, symbol)
+        result = {
+            "params": {},
+            "period_start": now,
+            "split_at": now,
+            "period_end": now,
+            "score": 0.0,
+            "status": "ERROR",
+            "oos_trades": 0,
+            "detail": {"error": f"{type(exc).__name__}: {exc}"[:300]},
+        }
+    ev = StrategyEvaluation(
+        run_id=run_id, strategy_id=strategy_id, strategy_version=module.SPEC.version, symbol=symbol, **result
+    )
+    db.add(ev)
+    db.flush()
+    return ev
+
+
+def start_run(db: Session, symbols: list[str] | None = None, strategies: list[str] | None = None) -> uuid.UUID:
+    run_id = uuid.uuid4()
+    todo = [[s, sid] for s in (symbols or get_settings().symbols) for sid in (strategies or list(registry.STRATEGIES))]
+    queue.enqueue(db, KIND, {"run": str(run_id), "todo": todo}, max_attempts=1)
+    return run_id
+
+
+def running(db: Session) -> bool:
+    return db.scalar(select(Job.id).where(Job.kind == KIND, Job.status.in_(("queued", "running"))).limit(1)) is not None
+
+
+def schedule_if_due(db: Session) -> bool:
+    """Called by the worker: a full run when the newest evaluation is older than a week (or there is none)."""
+    newest = db.scalar(select(func.max(StrategyEvaluation.created_at)))
+    if running(db) or (newest is not None and datetime.now(UTC) - newest < RUN_EVERY):
+        return False
+    start_run(db)
+    return True
+
+
+@queue.handler(KIND)
+def evaluate_job(db: Session, job: Job) -> None:
+    run_id, todo = uuid.UUID(job.payload["run"]), list(job.payload["todo"])
+    if not todo:
+        return
+    symbol, strategy_id = todo[0]
+    evaluate_and_store(db, run_id, symbol, strategy_id)
+    db.commit()
+    if todo[1:]:
+        queue.enqueue(db, KIND, {"run": str(run_id), "todo": todo[1:]}, max_attempts=1)
+    else:
+        finish_run(db, run_id)
+    db.commit()
+
+
+def previous(db: Session, ev: StrategyEvaluation) -> StrategyEvaluation | None:
+    return db.scalar(
+        select(StrategyEvaluation)
+        .where(
+            StrategyEvaluation.strategy_id == ev.strategy_id,
+            StrategyEvaluation.symbol == ev.symbol,
+            StrategyEvaluation.created_at < ev.created_at,
+            StrategyEvaluation.run_id != ev.run_id,
+        )
+        .order_by(StrategyEvaluation.created_at.desc())
+        .limit(1)
+    )
+
+
+def finish_run(db: Session, run_id: uuid.UUID) -> None:
+    """Tell the admin what the run found: the best combinations and every verdict that changed."""
+    from vektor.modules.notify import texts
+    from vektor.modules.notify.service import notify
+
+    owner = admin_id(db)
+    if owner is None:
+        return
+    rows = list(db.scalars(select(StrategyEvaluation).where(StrategyEvaluation.run_id == run_id)))
+    changes = []
+    for ev in rows:
+        old = previous(db, ev)
+        if old is not None and old.status != ev.status:
+            changes.append((ev, old.status))
+    notify(db, owner, "research", texts.research_done(texts.locale(db, owner), rows, changes))
+
+
+def latest(db: Session) -> list[StrategyEvaluation]:
+    """The newest evaluation of every (strategy, pair)."""
+    newest = (
+        select(
+            StrategyEvaluation.strategy_id,
+            StrategyEvaluation.symbol,
+            func.max(StrategyEvaluation.created_at).label("at"),
+        )
+        .group_by(StrategyEvaluation.strategy_id, StrategyEvaluation.symbol)
+        .subquery()
+    )
+    return list(
+        db.scalars(
+            select(StrategyEvaluation)
+            .join(
+                newest,
+                (StrategyEvaluation.strategy_id == newest.c.strategy_id)
+                & (StrategyEvaluation.symbol == newest.c.symbol)
+                & (StrategyEvaluation.created_at == newest.c.at),
+            )
+            .order_by(StrategyEvaluation.score.desc())
+        )
+    )
+
+
+def _row(ev: StrategyEvaluation, deployed: str | None) -> dict:
+    d = ev.detail
+    return {
+        "strategy": ev.strategy_id,
+        "version": ev.strategy_version,
+        "symbol": ev.symbol,
+        "score": ev.score,
+        "status": ev.status,
+        "deployed": deployed,  # paper | demo when the user's bot trades this combination
+        "evaluated_at": ev.created_at.isoformat(),
+        "period": [ev.period_start.isoformat(), ev.split_at.isoformat(), ev.period_end.isoformat()],
+        "in_sample": d.get("in_sample"),
+        "out_of_sample": d.get("out_of_sample"),
+        "by_regime": d.get("by_regime", {}),
+        "exits": d.get("exits", {}),
+        "quality": d.get("quality"),
+        "data": d.get("data"),
+        "error": d.get("error"),
+    }
+
+
+@router.get("/research/ranking")
+def ranking(auth: Authenticated = Depends(current), db: Session = Depends(get_db)):
+    from vektor.modules.bot import service as bot_service
+
+    bot, _ = bot_service.get_or_create(db, auth.user.id)
+    rows = latest(db)
+
+    def deployed(ev):
+        return bot.mode if ev.strategy_id in bot.strategies and ev.symbol in bot.symbols else None
+
+    return {
+        "running": running(db),
+        "evaluated_at": max((ev.created_at for ev in rows), default=None),
+        "weights": scoring.WEIGHTS,
+        "bar": {
+            "min_oos_trades": scoring.MIN_OOS_TRADES,
+            "min_significance": scoring.MIN_SIGNIFICANCE,
+            "pass_score": scoring.PASS_SCORE,
+        },
+        "rows": [_row(ev, deployed(ev)) for ev in rows],
+    }
+
+
+@router.post("/research/run", status_code=202)
+def run_now(auth: Authenticated = Depends(require_admin), db: Session = Depends(get_db)):
+    if running(db):
+        return {"started": False}
+    run_id = start_run(db)
+    audit(db, auth.user.id, "research_run", None)
+    return {"started": True, "run": str(run_id)}

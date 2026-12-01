@@ -3,7 +3,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { apiGet } from "@/lib/api-server";
+import type { Me } from "@/lib/api-types";
 import type { StrategyInfo } from "@/lib/trade-types";
+import { type Ranking, RankingTable } from "./ranking";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslations("strategiesPage"))("title") };
@@ -21,10 +23,12 @@ const VERDICT = {
 const ORDER = ["candidate", "insufficient", "rejected", "untested"];
 
 export default async function StrategiesPage() {
-  const [strategies, stats, bot] = await Promise.all([
+  const [strategies, stats, bot, ranking, me] = await Promise.all([
     apiGet<StrategyInfo[]>("/api/strategies"),
     apiGet<Stats>("/api/signals/stats"),
     apiGet<{ strategies: string[] }>("/api/bot"),
+    apiGet<Ranking>("/api/research/ranking"),
+    apiGet<Me>("/api/me"),
   ]);
   const t = await getTranslations("strategiesPage");
   const tr = await getTranslations("regimes");
@@ -41,6 +45,14 @@ export default async function StrategiesPage() {
         <h1 className="text-[30px] font-semibold tracking-[-0.02em]">{t("title")}</h1>
         <p className="max-w-3xl text-[14px] text-text-2">{t("bar")}</p>
       </header>
+
+      {ranking.ok && (
+        <RankingTable
+          data={ranking.data}
+          names={Object.fromEntries(list.map((s) => [s.id, s.name]))}
+          isAdmin={me.ok && me.data.is_admin}
+        />
+      )}
 
       {list.map((s) => {
         const a = s.assessment;
