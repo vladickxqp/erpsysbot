@@ -4,19 +4,19 @@ type Variant = "primary" | "secondary" | "ghost" | "danger";
 type Size = "sm" | "md";
 
 const VARIANTS: Record<Variant, string> = {
-  primary: "bg-primary text-bg hover:bg-[#7fd6ff] disabled:bg-primary/40",
-  secondary: "border border-line-strong bg-panel text-text hover:border-primary/60 disabled:opacity-50",
-  ghost: "text-text-2 hover:bg-panel hover:text-text disabled:opacity-50",
-  danger: "border border-danger/50 text-danger hover:bg-danger/10 disabled:opacity-50",
+  primary: "bg-primary text-bg hover:bg-[#f0cd8a] disabled:bg-primary/40",
+  secondary: "border border-line-strong bg-white/[0.03] text-text hover:border-primary/50 hover:bg-white/[0.06] disabled:opacity-50",
+  ghost: "text-text-2 hover:bg-white/[0.05] hover:text-text disabled:opacity-50",
+  danger: "border border-danger/40 text-danger hover:bg-danger/10 disabled:opacity-50",
 };
 
 const SIZES: Record<Size, string> = {
-  sm: "h-8 px-3 text-[13px]",
-  md: "h-10 px-4 text-sm",
+  sm: "h-9 px-3.5 text-[13px]",
+  md: "h-11 px-5 text-sm",
 };
 
 export function buttonClass(variant: Variant = "primary", size: Size = "md", extra = "") {
-  return `inline-flex items-center justify-center gap-2 rounded-sm font-medium transition-colors disabled:cursor-not-allowed ${VARIANTS[variant]} ${SIZES[size]} ${extra}`;
+  return `inline-flex items-center justify-center gap-2 rounded-[12px] font-medium transition-colors disabled:cursor-not-allowed ${VARIANTS[variant]} ${SIZES[size]} ${extra}`;
 }
 
 export function Button({

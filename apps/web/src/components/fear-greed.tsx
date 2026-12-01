@@ -11,11 +11,11 @@ export type Sentiment = {
 };
 
 function color(v: number) {
-  if (v < 25) return "#FF6B81";
+  if (v < 25) return "#F87171";
   if (v < 45) return "#FFB454";
-  if (v <= 55) return "#9AAAC0";
+  if (v <= 55) return "#9BA1A6";
   if (v <= 75) return "#7FE0A8";
-  return "#42E6D0";
+  return "#4ADE9B";
 }
 
 /** Crypto Fear & Greed Index with its 30-day history; the source is always named and linked. */

@@ -1,7 +1,7 @@
 import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
 
 const CONTROL =
-  "w-full rounded-sm border border-line bg-panel px-3 text-sm text-text placeholder:text-text-2/70 transition-colors hover:border-line-strong focus:border-primary focus:outline-none disabled:opacity-50";
+  "w-full rounded-[12px] border border-line bg-bg-2 px-3.5 text-sm text-text placeholder:text-text-2/70 transition-colors hover:border-line-strong focus:border-primary focus:outline-none disabled:opacity-50";
 
 export function Field({ label, hint, error, htmlFor, children }: {
   label: string;
@@ -28,7 +28,7 @@ export function Field({ label, hint, error, htmlFor, children }: {
 }
 
 export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
-  return <input {...props} className={`${CONTROL} h-10 ${props.className ?? ""}`} />;
+  return <input {...props} className={`${CONTROL} h-11 ${props.className ?? ""}`} />;
 }
 
 export function Textarea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
@@ -36,13 +36,13 @@ export function Textarea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
 }
 
 export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select {...props} className={`${CONTROL} h-10 ${props.className ?? ""}`} />;
+  return <select {...props} className={`${CONTROL} h-11 ${props.className ?? ""}`} />;
 }
 
 export function Checkbox({ id, children, ...props }: InputHTMLAttributes<HTMLInputElement> & { id: string; children: ReactNode }) {
   return (
     <label htmlFor={id} className="flex items-start gap-2.5 text-sm text-text-2">
-      <input id={id} type="checkbox" {...props} className="mt-0.5 size-4 shrink-0 accent-[#54C8FF]" />
+      <input id={id} type="checkbox" {...props} className="mt-0.5 size-4 shrink-0 accent-[#E2B866]" />
       <span>{children}</span>
     </label>
   );

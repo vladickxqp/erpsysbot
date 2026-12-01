@@ -6,6 +6,7 @@ import {
   CandlestickChart,
   FlaskConical,
   History,
+  Layers,
   House,
   LogOut,
   Menu,
@@ -25,6 +26,7 @@ const ITEMS = [
   { href: "/", key: "home", icon: House },
   { href: "/market", key: "market", icon: CandlestickChart },
   { href: "/signals", key: "signals", icon: Radar },
+  { href: "/strategies", key: "strategies", icon: Layers },
   { href: "/bot", key: "bot", icon: Bot },
   { href: "/backtest", key: "backtest", icon: FlaskConical },
   { href: "/trades", key: "trades", icon: History },
@@ -43,13 +45,12 @@ function NavLinks({ onNavigate, isAdmin }: { onNavigate?: () => void; isAdmin?: 
               href={href}
               onClick={onNavigate}
               aria-current={active ? "page" : undefined}
-              className={`group flex h-10 items-center gap-3 rounded-sm px-3 text-sm transition-colors ${
-                active ? "bg-primary/10 text-text" : "text-text-2 hover:bg-panel hover:text-text"
+              className={`group flex h-11 items-center gap-3 rounded-[12px] px-3 text-sm transition-colors ${
+                active ? "bg-primary/10 font-medium text-text" : "text-text-2 hover:bg-white/[0.04] hover:text-text"
               }`}
             >
               <Icon className={`size-[18px] ${active ? "text-primary" : "text-text-2 group-hover:text-text"}`} aria-hidden />
               {t(key)}
-              {active && <span className="ml-auto size-1.5 rounded-full bg-primary shadow-[0_0_8px_#54C8FF]" />}
             </Link>
           </li>
         );
@@ -96,13 +97,56 @@ function Account({ name, onNavigate }: { name: string; onNavigate?: () => void }
   );
 }
 
-export function AppShell({ name, isAdmin = false, children }: { name: string; isAdmin?: boolean; children: React.ReactNode }) {
+const STATUS_STYLE: Record<string, string> = {
+  RUNNING: "bg-teal/10 text-teal",
+  PAUSED: "bg-warn/10 text-warn",
+  STOPPED: "bg-white/[0.05] text-text-2",
+  STARTING: "bg-primary/10 text-primary",
+  ERROR: "bg-danger/10 text-danger",
+  RISK_LOCKED: "bg-danger/10 text-danger",
+};
+
+/** Which money the bot works with, and whether it works: visible on every page. */
+function TopBar({ mode, status }: { mode?: string; status?: string }) {
+  const t = useTranslations("shell");
+  if (!mode || !status) return null;
+  return (
+    <div className="mb-6 flex flex-wrap items-center justify-end gap-2">
+      <Link
+        href="/bot"
+        className={`inline-flex h-8 items-center rounded-full border px-3.5 text-[11px] font-semibold tracking-[0.08em] ${
+          mode === "demo" ? "border-primary/35 text-primary" : "border-line-strong text-text-2"
+        }`}
+      >
+        {t(`mode.${mode}`)}
+      </Link>
+      <Link href="/bot" className={`inline-flex h-8 items-center gap-2 rounded-full px-3.5 text-[13px] font-medium ${STATUS_STYLE[status] ?? STATUS_STYLE.STOPPED}`}>
+        <span className={`size-2 rounded-full bg-current ${status === "RUNNING" ? "shadow-[0_0_0_4px_rgb(74_222_155/0.18)]" : ""}`} />
+        {t(`status.${status}`)}
+      </Link>
+    </div>
+  );
+}
+
+export function AppShell({
+  name,
+  isAdmin = false,
+  mode,
+  status,
+  children,
+}: {
+  name: string;
+  isAdmin?: boolean;
+  mode?: string;
+  status?: string;
+  children: React.ReactNode;
+}) {
   const t = useTranslations("nav");
   const [open, setOpen] = useState(false);
   return (
     <div className="min-h-dvh lg:pl-64">
-      <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col border-r border-line bg-bg-2/95 px-3 py-4 lg:flex">
-        <Link href="/" className="mb-6 px-3">
+      <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col border-r border-line bg-bg-2 px-4 py-7 lg:flex">
+        <Link href="/" className="mb-8 px-3">
           <Logo />
         </Link>
         <nav aria-label={t("menu")} className="flex-1 overflow-y-auto">
@@ -144,7 +188,10 @@ export function AppShell({ name, isAdmin = false, children }: { name: string; is
         </div>
       )}
 
-      <main className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:py-8">{children}</main>
+      <main className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-10 lg:py-8">
+        <TopBar mode={mode} status={status} />
+        {children}
+      </main>
     </div>
   );
 }

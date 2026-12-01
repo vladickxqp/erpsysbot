@@ -80,7 +80,35 @@ def bot_action(
 @router.get("/dashboard")
 def dashboard(auth: Authenticated = Depends(current), db: Session = Depends(get_db)):
     data = service.stats(db, auth.user.id)
-    data["open_positions"] = [_position(p) for p in service.open_positions(db, auth.user.id)]
+    bot, account = service.get_or_create(db, auth.user.id)
+    positions = []
+    for p in service.open_positions(db, auth.user.id):
+        row = _position(p)
+        try:
+            row["price"] = str(service.live_quote(p.symbol)["last"])
+        except Exception:  # noqa: BLE001 - the card then shows the entry without a live price
+            row["price"] = None
+        row["take_on_exchange"] = bool(p.take_order_id)
+        row["stop_on_exchange"] = bool(p.stop_order_id)
+        positions.append(row)
+    data["open_positions"] = positions
+    data["strategies"], data["symbols"] = bot.strategies, bot.symbols
+    data["consecutive_losses"] = account.consecutive_losses
+    closed = db.scalars(
+        select(Position)
+        .where(Position.owner_id == auth.user.id, Position.status == "closed", Position.closed_at.is_not(None))
+        .order_by(Position.closed_at)
+    ).all()
+    level, curve = account.initial_balance, []
+    for p in closed:
+        level += p.pnl or 0
+        curve.append([p.closed_at.isoformat(), str(level)])
+    data["equity_curve"] = curve
+    from decimal import Decimal
+
+    start = account.day_start_equity or account.initial_balance
+    loss = max(Decimal(0), start - Decimal(data["equity"]))
+    data["day_loss_pct"] = float(loss / start * 100) if start else 0.0
     data["events"] = [
         {"time": e.created_at.isoformat(), "kind": e.kind, "message": e.message, "data": e.data}
         for e in db.scalars(

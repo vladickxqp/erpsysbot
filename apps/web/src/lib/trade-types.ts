@@ -62,7 +62,30 @@ export type BotState = {
   live_available: boolean;
 };
 
-export type StrategyInfo = { id: string; version: string; name: string; timeframes: string[]; regimes: string[]; description: string };
+type Period = { trades: number; net: number };
+
+export type StrategyAssessment = {
+  verdict: "candidate" | "insufficient" | "rejected" | "untested";
+  all_pairs: { in_sample: Period; out_of_sample: Period } | null;
+  best: {
+    symbol: string;
+    in_sample: Period & { profit_factor: number };
+    out_of_sample: Period & { profit_factor: number; max_drawdown_pct: number };
+    robustness: { variants: number; positive: number };
+  } | null;
+  scores: Record<string, number> | null;
+  source: string;
+};
+
+export type StrategyInfo = {
+  id: string;
+  version: string;
+  name: string;
+  timeframes: string[];
+  regimes: string[];
+  description: string;
+  assessment?: StrategyAssessment;
+};
 
 export type Check = { name: string; ok: boolean; value: number | null; need: string };
 

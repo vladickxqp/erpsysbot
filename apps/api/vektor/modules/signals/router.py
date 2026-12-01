@@ -8,7 +8,7 @@ from vektor.modules.analysis import service as analysis
 from vektor.modules.identity.deps import current
 from vektor.modules.identity.service import Authenticated
 from vektor.modules.signals.models import TradingSignal
-from vektor.modules.strategy import registry
+from vektor.modules.strategy import assessment, registry
 
 router = APIRouter()
 
@@ -98,6 +98,7 @@ def strategies(auth: Authenticated = Depends(current)):
             "timeframes": list(m.SPEC.timeframes),
             "regimes": list(m.SPEC.regimes),
             "description": m.SPEC.description,
+            "assessment": assessment.for_strategy(m.SPEC.id),
         }
         for m in registry.STRATEGIES.values()
     ]

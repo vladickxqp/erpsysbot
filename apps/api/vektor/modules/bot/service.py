@@ -70,12 +70,35 @@ def live_quote(symbol: str) -> dict:
 NOTIFIED = {"entry", "exit", "risk", "error", "status"}
 
 
+def telegram_text(db: Session, owner_id: uuid.UUID, kind: str, message: str, data: dict) -> str:
+    """The same event, written for a person in their interface language."""
+    from vektor.modules.notify import texts
+
+    loc = texts.locale(db, owner_id)
+    t = texts.T[loc]
+    pos = db.get(Position, uuid.UUID(data["position"])) if data.get("position") else None
+    if kind == "entry" and pos is not None and pos.status == "open":
+        return texts.entry(pos, loc)
+    if kind == "exit" and pos is not None and pos.status == "closed":
+        return texts.exit_(pos, loc)
+    if kind == "status" and data.get("status") in t["status"]:
+        return t["status"][data["status"]]
+    if kind == "status" and data.get("mode") in t["mode"]:
+        return t["mode"][data["mode"]]
+    if kind == "risk" and data.get("lock"):
+        lock = str(data["lock"]).split(":")[0]
+        return t["risk"].format(what=t["riskWhat"].get(lock, data["lock"]))
+    if kind == "error":
+        return t["error"].format(msg=message)
+    return message
+
+
 def event(db: Session, owner_id: uuid.UUID, kind: str, message: str, **data) -> None:
     db.add(BotEvent(owner_id=owner_id, kind=kind, message=message, data=data))
     if kind in NOTIFIED:
         from vektor.modules.notify.service import notify  # imported late: notify uses the bot for commands
 
-        notify(db, owner_id, kind, message)
+        notify(db, owner_id, kind, telegram_text(db, owner_id, kind, message, data))
 
 
 def executor_for(db: Session, bot: Bot):
@@ -638,13 +661,21 @@ def daily_report_job(db: Session, job: Job) -> None:
     from vektor.modules.notify.service import notify
 
     for bot in db.scalars(select(Bot)):
+        from vektor.modules.notify import texts
+
         s = stats(db, bot.owner_id)
+        t = texts.T[texts.locale(db, bot.owner_id)]
         notify(
             db,
             bot.owner_id,
             "report",
-            f"Daily report ({bot.mode}): equity {float(s['equity']):.2f} {s['currency']}, "
-            f"PnL today {float(s['pnl_today']):+.2f}, trades {s['trades']}, "
-            f"win rate {s['win_rate'] if s['win_rate'] is not None else '-'} %, "
-            f"drawdown {s['drawdown_pct']:.2f} %, bot {bot.status}",
+            t["report"].format(
+                mode=t["mode"].get(bot.mode, bot.mode),
+                equity=texts.p(s["equity"]),
+                cur=s["currency"],
+                today=texts.signed(s["pnl_today"]),
+                trades=s["trades"],
+                dd=texts.p(s["drawdown_pct"]),
+                state=t["state"].get(bot.status, bot.status),
+            ),
         )

@@ -10,6 +10,7 @@ import logging
 import secrets
 import uuid
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 
 import httpx
 from sqlalchemy import select
@@ -19,6 +20,7 @@ from vektor.core.config import get_settings
 from vektor.core.errors import AppError
 from vektor.jobs import queue
 from vektor.jobs.models import Job
+from vektor.modules.notify import texts
 from vektor.modules.notify.models import Notification, TelegramLink, TelegramLinkCode, TelegramState
 
 log = logging.getLogger("vektor.telegram")
@@ -116,6 +118,11 @@ def _reply(chat_id: int, text: str) -> None:
         log.warning("telegram reply failed")
 
 
+def _guess_locale(msg: dict) -> str:
+    code = ((msg.get("from") or {}).get("language_code") or "").lower()
+    return code[:2] if code[:2] in texts.T else "en"
+
+
 def handle_update(db: Session, update: dict) -> None:
     msg = update.get("message") or {}
     chat = msg.get("chat") or {}
@@ -128,7 +135,7 @@ def handle_update(db: Session, update: dict) -> None:
     if command == "/start" and len(parts) == 2:
         row = db.get(TelegramLinkCode, hashlib.sha256(parts[1].upper().encode()).hexdigest())
         if row is None or row.expires_at < datetime.now(UTC):
-            _reply(chat_id, "Code invalid or expired. Create a new one in VEKTOR → Settings.")
+            _reply(chat_id, texts.T[_guess_locale(msg)]["invalid"])
             return
         existing = db.scalar(select(TelegramLink).where(TelegramLink.chat_id == chat_id))
         if existing and existing.owner_id != row.owner_id:
@@ -138,32 +145,107 @@ def handle_update(db: Session, update: dict) -> None:
         link.chat_id, link.username = chat_id, (msg.get("from") or {}).get("username")
         db.add(link)
         db.delete(row)
-        _reply(chat_id, "Linked. You will receive VEKTOR notifications here. /status /balance /pause /stop")
+        t = texts.T[texts.locale(db, row.owner_id)]
+        _reply(chat_id, t["linked"].format(help=t["help"]))
         return
     link = db.scalar(select(TelegramLink).where(TelegramLink.chat_id == chat_id))
     if link is None:
-        _reply(chat_id, "This chat is not linked. Open VEKTOR → Settings → Telegram to get a code.")
+        _reply(chat_id, texts.T[_guess_locale(msg)]["notLinked"])
         return
-    from vektor.modules.bot import service as bot_service
+    _reply(chat_id, command_reply(db, link.owner_id, command))
 
-    bot, _account = bot_service.get_or_create(db, link.owner_id)
+
+def command_reply(db: Session, owner_id: uuid.UUID, command: str) -> str:
+    """Telegram commands only look or reduce risk; none of them can open a trade or switch to live."""
+    from vektor.modules.bot import service as bot_service
+    from vektor.modules.bot.models import Position
+    from vektor.modules.signals.models import TradingSignal
+
+    loc = texts.locale(db, owner_id)
+    t = texts.T[loc]
+    bot, _account = bot_service.get_or_create(db, owner_id)
     if command == "/status":
-        _reply(chat_id, f"Bot: {bot.status} ({bot.mode}). Strategies: {', '.join(bot.strategies)}")
-    elif command == "/balance":
-        s = bot_service.stats(db, link.owner_id)
-        _reply(
-            chat_id,
-            f"Equity {float(s['equity']):.2f} {s['currency']} · today {float(s['pnl_today']):+.2f} · "
-            f"drawdown {s['drawdown_pct']:.2f} % · trades {s['trades']}",
+        last = bot.last_tick_at.strftime("%d.%m %H:%M UTC") if bot.last_tick_at else t["never"]
+        names = ", ".join(texts.STRATEGY_NAMES.get(s, s) for s in bot.strategies)
+        return t["statusLine"].format(
+            state=t["state"].get(bot.status, bot.status),
+            mode=t["mode"].get(bot.mode, bot.mode),
+            strategies=names,
+            symbols=", ".join(bot.symbols),
+            last=last,
         )
-    elif command == "/pause":
+    if command == "/balance":
+        s = bot_service.stats(db, owner_id)
+        return t["balance"].format(
+            equity=texts.p(s["equity"]),
+            cur=s["currency"],
+            today=texts.signed(s["pnl_today"]),
+            total=texts.signed(s["return_pct"]),
+            dd=texts.p(s["drawdown_pct"]),
+            trades=s["trades"],
+        )
+    if command == "/position":
+        rows = bot_service.open_positions(db, owner_id)
+        if not rows:
+            return t["noPositions"]
+        out = []
+        for pos in rows:
+            try:
+                now = Decimal(str(bot_service.live_quote(pos.symbol)["last"]))
+            except Exception:  # noqa: BLE001 - shown without a live price
+                now = pos.entry_price
+            pnl = (now - pos.entry_price) * pos.qty - pos.entry_fee
+            out.append(
+                t["positionLine"].format(
+                    symbol=pos.symbol,
+                    qty=texts.price(pos.qty),
+                    entry=texts.price(pos.entry_price),
+                    price=texts.price(now),
+                    pnl=texts.signed(pnl),
+                    cur="USDT",
+                    stop=texts.price(pos.stop),
+                    take=texts.price(pos.take),
+                )
+            )
+        return "\n\n".join(out)
+    if command == "/today":
+        since = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+        closed = list(
+            db.scalars(
+                select(Position).where(
+                    Position.owner_id == owner_id, Position.status == "closed", Position.closed_at >= since
+                )
+            )
+        )
+        s = bot_service.stats(db, owner_id)
+        pnl = sum((pos.pnl or Decimal(0) for pos in closed), Decimal(0))
+        return t["today"].format(
+            pnl=texts.signed(pnl),
+            cur=s["currency"],
+            n=len(closed),
+            wins=sum(1 for pos in closed if (pos.pnl or 0) > 0),
+            equity=texts.p(s["equity"]),
+        )
+    if command == "/signals":
+        rows = list(db.scalars(select(TradingSignal).order_by(TradingSignal.candle_time.desc()).limit(5)))
+        if not rows:
+            return t["noSignals"]
+        return "\n".join(
+            t["signalLine"].format(
+                time=r.candle_time.strftime("%d.%m %H:%M"),
+                symbol=r.symbol,
+                strategy=texts.STRATEGY_NAMES.get(r.strategy_id, r.strategy_id),
+                status=t["signalStatus"].get(r.status, r.status),
+            )
+            for r in rows
+        )
+    if command == "/pause":
         bot_service.set_status(db, bot, "pause")
-        _reply(chat_id, "Bot paused.")
-    elif command == "/stop":
+        return t["paused"]
+    if command == "/stop":
         bot_service.set_status(db, bot, "emergency_stop")
-        _reply(chat_id, "Emergency stop: positions closed, bot stopped.")
-    else:
-        _reply(chat_id, "Commands: /status /balance /pause /stop")
+        return t["stopped"]
+    return t["help"]
 
 
 def poll_once(db: Session) -> int:

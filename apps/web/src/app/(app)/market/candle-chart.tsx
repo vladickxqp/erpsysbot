@@ -14,10 +14,10 @@ export function CandleChart({ rows, levels }: { rows: CandleRow[]; levels?: { su
     if (!box.current) return;
     const c = createChart(box.current, {
       autoSize: true,
-      layout: { background: { type: ColorType.Solid, color: "transparent" }, textColor: "#9AAAC0", fontFamily: "inherit" },
-      grid: { vertLines: { color: "rgba(154,170,192,0.06)" }, horzLines: { color: "rgba(154,170,192,0.06)" } },
-      rightPriceScale: { borderColor: "rgba(154,170,192,0.2)" },
-      timeScale: { borderColor: "rgba(154,170,192,0.2)", timeVisible: true },
+      layout: { background: { type: ColorType.Solid, color: "transparent" }, textColor: "#9BA1A6", fontFamily: "inherit" },
+      grid: { vertLines: { color: "rgba(255,255,255,0.06)" }, horzLines: { color: "rgba(255,255,255,0.06)" } },
+      rightPriceScale: { borderColor: "rgba(255,255,255,0.2)" },
+      timeScale: { borderColor: "rgba(255,255,255,0.2)", timeVisible: true },
       crosshair: { mode: 1 },
     });
     chart.current = c;
@@ -31,21 +31,21 @@ export function CandleChart({ rows, levels }: { rows: CandleRow[]; levels?: { su
     const c = chart.current;
     if (!c) return;
     const candles = c.addSeries(CandlestickSeries, {
-      upColor: "#42E6D0",
-      downColor: "#FF6B81",
+      upColor: "#4ADE9B",
+      downColor: "#F87171",
       borderVisible: false,
-      wickUpColor: "#42E6D0",
-      wickDownColor: "#FF6B81",
+      wickUpColor: "#4ADE9B",
+      wickDownColor: "#F87171",
     });
     candles.setData(rows.map(([t, o, h, l, cl]) => ({ time: t as UTCTimestamp, open: o, high: h, low: l, close: cl })));
-    const volume = c.addSeries(HistogramSeries, { priceScaleId: "", priceFormat: { type: "volume" }, color: "rgba(84,200,255,0.25)" });
+    const volume = c.addSeries(HistogramSeries, { priceScaleId: "", priceFormat: { type: "volume" }, color: "rgba(226,184,102,0.22)" });
     volume.priceScale().applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
-    volume.setData(rows.map(([t, o, , , cl, v]) => ({ time: t as UTCTimestamp, value: v, color: cl >= o ? "rgba(66,230,208,0.3)" : "rgba(255,107,129,0.3)" })));
+    volume.setData(rows.map(([t, o, , , cl, v]) => ({ time: t as UTCTimestamp, value: v, color: cl >= o ? "rgba(74,222,155,0.3)" : "rgba(248,113,113,0.3)" })));
     for (const price of levels?.support ?? []) {
-      candles.createPriceLine({ price, color: "rgba(66,230,208,0.6)", lineStyle: 2, lineWidth: 1, axisLabelVisible: true, title: "S" });
+      candles.createPriceLine({ price, color: "rgba(74,222,155,0.6)", lineStyle: 2, lineWidth: 1, axisLabelVisible: true, title: "S" });
     }
     for (const price of levels?.resistance ?? []) {
-      candles.createPriceLine({ price, color: "rgba(255,107,129,0.6)", lineStyle: 2, lineWidth: 1, axisLabelVisible: true, title: "R" });
+      candles.createPriceLine({ price, color: "rgba(248,113,113,0.6)", lineStyle: 2, lineWidth: 1, axisLabelVisible: true, title: "R" });
     }
     c.timeScale().fitContent();
     return () => {

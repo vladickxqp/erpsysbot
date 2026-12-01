@@ -23,7 +23,8 @@
     "settings": "Settings",
     "logout": "Sign out",
     "menu": "Menu",
-    "admin": "System"
+    "admin": "System",
+    "strategies": "Strategies"
   },
   "auth": {
     "loginTitle": "Sign in",
@@ -452,6 +453,194 @@
       "ai_budget_exhausted": "The monthly AI budget is used up.",
       "ai_failed": "The AI answer was unusable. Please try again later.",
       "ai_auth": "The provider rejects the AI key."
+    }
+  },
+  "shell": {
+    "mode": {
+      "paper": "PAPER · SIMULATION",
+      "demo": "DEMO ACCOUNT · BYBIT",
+      "live": "REAL ACCOUNT"
+    },
+    "status": {
+      "RUNNING": "Bot running",
+      "PAUSED": "Paused",
+      "STOPPED": "Stopped",
+      "STARTING": "Starting",
+      "ERROR": "Error",
+      "RISK_LOCKED": "Protection triggered"
+    }
+  },
+  "overview": {
+    "title": "Overview",
+    "capital": "Bot capital",
+    "today": "Today",
+    "total": "Total",
+    "trades": "Trades",
+    "curve": "Equity curve",
+    "curveEmpty": "The curve appears after the first trade",
+    "marketNow": "Market now",
+    "fearGreedAria": "Fear & Greed Index: {value} of 100",
+    "noSentiment": "Index not loaded yet",
+    "noMarket": "No market data",
+    "fg": {
+      "Extreme Fear": "Extreme fear",
+      "Fear": "Fear",
+      "Neutral": "Neutral",
+      "Greed": "Greed",
+      "Extreme Greed": "Extreme greed"
+    },
+    "positionTitle": "{symbol} · long",
+    "openedAgo": "opened {time}",
+    "resultNow": "Result now",
+    "ladderAria": "Price {price} between stop and target",
+    "stop": "Stop loss",
+    "target": "Target",
+    "entry": "Entry",
+    "priceNow": "Price now",
+    "onExchange": "on exchange",
+    "protectedExchange": "Stop and target rest on Bybit and fire even while the server sleeps",
+    "protectedPaper": "Paper mode: the bot checks stop and target every 15 minutes",
+    "botTitle": "What the bot is doing",
+    "configure": "Configure",
+    "state": {
+      "waiting": "Waiting for a signal",
+      "inPosition": "In a position",
+      "paused": "Paused",
+      "stopped": "Stopped",
+      "locked": "Protection triggered",
+      "error": "Error",
+      "silent": "No contact with the bot"
+    },
+    "stateHint": {
+      "waiting": "Checks the market every 15 minutes",
+      "inPosition": "Managing the open trade",
+      "paused": "No new trades are opened",
+      "stopped": "Start the bot on the Bot page",
+      "locked": "Risk limit reached, no new trades",
+      "error": "Details on the Bot page",
+      "silent": "The server has not answered for over 35 minutes — the laptop may be asleep",
+      "volatility_breakout": "Enters when {symbol} breaks out of a volatility squeeze",
+      "trend_pullback": "Enters on a pullback within the {symbol} trend",
+      "breakout": "Enters when {symbol} breaks a level",
+      "mean_reversion": "Enters when {symbol} stretches far from its mean",
+      "trend_momentum": "Enters with the {symbol} trend momentum"
+    },
+    "lastCheck": "checked {time}",
+    "neverChecked": "not checked yet",
+    "strategy": "Strategy",
+    "strategiesCount": "{n} strategies",
+    "pairs": "Pairs",
+    "pairsCount": "{n} pairs",
+    "riskPerTrade": "Risk per trade",
+    "positions": "Positions",
+    "positionsOf": "{n} of {max}",
+    "strategyNames": {
+      "trend_pullback": "Trend Pullback",
+      "breakout": "Breakout",
+      "mean_reversion": "Mean Reversion",
+      "trend_momentum": "Trend Momentum",
+      "volatility_breakout": "Volatility Breakout"
+    },
+    "protection": "Protection",
+    "limits": {
+      "dayLoss": "Daily loss",
+      "drawdown": "Drawdown",
+      "lossStreak": "Losses in a row"
+    },
+    "emergency": "Emergency stop",
+    "emergencyConfirm": "Sure? Close all and stop",
+    "cancel": "Cancel",
+    "events": "Recent events",
+    "allHistory": "Full history",
+    "noEvents": "No events yet.",
+    "disclaimer": "VEKTOR gives no investment advice. Crypto trading is risky; past results and backtests do not guarantee future ones."
+  },
+  "strategiesPage": {
+    "title": "Strategies",
+    "bar": "The bar was set before testing: profit factor above 1 in both the fitting and the test period, and at least 30 test trades. Figures: 4 years of real Bybit candles with fees and slippage, 100 USDT account.",
+    "inBot": "in the bot",
+    "verdict": {
+      "candidate": "Candidate · demo",
+      "insufficient": "Too little data",
+      "rejected": "Did not pass",
+      "untested": "Not tested"
+    },
+    "score": {
+      "result": "Result",
+      "robustness": "Robustness",
+      "frequency": "Trade frequency",
+      "drawdown": "Drawdown"
+    },
+    "pros": "Strengths",
+    "cons": "Weaknesses",
+    "bestIn": "Works best in",
+    "allPairs": "All 5 pairs together",
+    "in_sample": "Fitting (60 %)",
+    "out_of_sample": "Test (40 %)",
+    "tradesN": "{n} trades",
+    "bestPair": "Best pair: {symbol}",
+    "robust": "Robustness: {positive} of {variants} parameter variants positive",
+    "forward": "Live signals (forward, no tuning)",
+    "forwardStats": "target {take} · stop {stop} · expired {expired} · open {open}",
+    "forwardNone": "No signal yet",
+    "runBacktest": "Run your own backtest",
+    "source": "Source: 4-year comparison (2026-11-29) and robustness check (2026-11-30), details in the project roadmap.",
+    "idea": {
+      "trend_pullback": "Buys a pullback inside an uptrend of the higher timeframe.",
+      "breakout": "Buys a break of a local high with rising volume.",
+      "mean_reversion": "Buys a strong stretch below the mean in a sideways market.",
+      "trend_momentum": "Enters on momentum when the trend is confirmed on 4h and 1h.",
+      "volatility_breakout": "Waits for a volatility squeeze and buys the move up out of it."
+    },
+    "prosList": {
+      "trend_pullback": [
+        "Better entry price than a breakout",
+        "Clear stop below the last low",
+        "Many signals"
+      ],
+      "breakout": [
+        "Catches strong moves early",
+        "Few trades, few fees"
+      ],
+      "mean_reversion": [
+        "Short holding (up to 24 h)",
+        "Works in ranges where trend strategies lose"
+      ],
+      "trend_momentum": [
+        "Simple, transparent logic",
+        "Does not miss strong trends"
+      ],
+      "volatility_breakout": [
+        "Only one positive in fitting and test (SOL)",
+        "14 of 15 parameter variants positive",
+        "Small drawdown, about 1.7 %"
+      ]
+    },
+    "consList": {
+      "trend_pullback": [
+        "Negative in both periods: −8.89 and −12.80 USDT",
+        "Pullbacks often become reversals",
+        "Weak in ranges"
+      ],
+      "breakout": [
+        "Too few trades to conclude (42 in test)",
+        "False breakouts",
+        "Negative: −1.47 in test"
+      ],
+      "mean_reversion": [
+        "Catches falling knives in downtrends",
+        "Large loss in fitting: −15.45"
+      ],
+      "trend_momentum": [
+        "Worst result: −19.14 in test",
+        "Late entries, fees eat the edge",
+        "Most trades"
+      ],
+      "volatility_breakout": [
+        "Small edge: under 1 % a year at 0.5 % risk",
+        "Rare signals, about one in 10 days",
+        "Positive only on SOL and BNB, pair picked from 25 combinations"
+      ]
     }
   }
 }

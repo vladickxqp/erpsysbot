@@ -15,7 +15,7 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
           <Logo />
           <p className="text-sm text-text-2">{t("tagline")}</p>
         </div>
-        <div className="rounded-lg border border-line bg-surface/95 p-6 shadow-[0_30px_80px_-40px_rgb(84_200_255/0.35)]">
+        <div className="card p-7 shadow-[0_40px_120px_-60px_rgb(226_184_102/0.35)]">
           {children}
         </div>
       </div>

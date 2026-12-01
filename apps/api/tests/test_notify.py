@@ -58,7 +58,7 @@ def test_link_with_one_time_code_then_commands(client, tg):
     tg.updates = [msg(1, 555, "/status"), msg(2, 555, f"/start {code['code']}")]
     with new_session() as db:
         service.poll_once(db)
-    assert "not linked" in tg.sent[0][1] and "Linked" in tg.sent[1][1]
+    assert "not linked" in tg.sent[0][1] and "verknüpft" in tg.sent[1][1]
     assert client.get("/api/telegram").json()["linked"] is True
     # the code works only once
     tg.updates = [msg(3, 777, f"/start {code['code']}")]
@@ -67,7 +67,7 @@ def test_link_with_one_time_code_then_commands(client, tg):
         assert "invalid" in tg.sent[-1][1]
         tg.updates = [msg(4, 555, "/balance"), msg(5, 555, "/pause")]
         service.poll_once(db)
-        assert "Equity" in tg.sent[-2][1] and "paused" in tg.sent[-1][1]
+        assert "Kapital" in tg.sent[-2][1] and "pausiert" in tg.sent[-1][1]
         bot, _ = bot_service.get_or_create(db, db.get(User, uid).id)
         assert bot.status == "PAUSED"
         # offset stored: the same updates are not handled again
@@ -109,7 +109,7 @@ def test_daily_report(client, tg):
         db.commit()
     while queue.run_one():
         pass
-    assert any("Daily report" in text for _, text in tg.sent)
+    assert any("Tagesbilanz" in text for _, text in tg.sent)
 
 
 def test_webhook_left_by_another_program_is_removed(tg):
@@ -128,3 +128,52 @@ def test_webhook_left_by_another_program_is_removed(tg):
     with new_session() as db:
         assert service.poll_once(db) == 0
     assert state["webhook"] is False
+
+
+def test_commands_speak_the_users_language_and_cover_positions_today_signals(client, tg):
+    uid = register(client, interface_locale="ru").json()["id"]
+    with new_session() as db:
+        owner = db.get(User, uid).id
+        db.add(TelegramLink(owner_id=owner, chat_id=321))
+        db.commit()
+    tg.updates = [
+        msg(1, 321, "/position"),
+        msg(2, 321, "/today"),
+        msg(3, 321, "/signals"),
+        msg(4, 321, "/status"),
+        msg(5, 321, "/help"),
+    ]
+    with new_session() as db:
+        service.poll_once(db)
+    texts = [text for chat, text in tg.sent if chat == 321]
+    assert texts[0] == "Открытых позиций нет."
+    assert texts[1].startswith("Итог дня")
+    assert texts[2] == "Сигналов пока не было."
+    assert "Paper" in texts[3] and "Стратегии" in texts[3]
+    assert "/position" in texts[4] and "/today" in texts[4]
+
+
+def test_entry_and_exit_texts_are_complete():
+    from decimal import Decimal as D
+    from types import SimpleNamespace
+
+    from vektor.modules.notify import texts
+
+    pos = SimpleNamespace(
+        symbol="SOL/USDT",
+        mode="demo",
+        qty=D("0.2370"),
+        entry_price=D("70.10"),
+        stop=D("68.20"),
+        take=D("73.90"),
+        initial_risk=D("0.5012"),
+        strategy_id="volatility_breakout",
+        pnl=D("0.88"),
+        exit_reason="take_profit",
+        exit_price=D("73.91"),
+    )
+    entry = texts.entry(pos, "ru")
+    assert "Вход · SOL/USDT" in entry and "Демо-счёт Bybit" in entry and "Стоп 68.2 · Цель 73.9" in entry
+    assert "Риск 0.50 USDT" in entry and "Volatility Breakout" in entry
+    out = texts.exit_(pos, "ru")
+    assert "цель достигнута" in out and "+0.88 USDT" in out and "(+1.8 R)" in out
