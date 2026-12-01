@@ -12,6 +12,7 @@ export type RankingRow = {
   out_of_sample: Metrics;
   by_regime: Record<string, { trades: number; net_profit: number }>;
   quality: { reasons: string[]; significance: number | null } | null;
+  stage: "none" | "paper" | "demo" | "paused";
 };
 export type Ranking = { running: boolean; evaluated_at: string | null; rows: RankingRow[] };
 
@@ -79,6 +80,7 @@ export async function RankingTable({ data, names, isAdmin }: { data: Ranking; na
                   </td>
                   <td className="py-2.5 pr-3">
                     <span className={`rounded-full px-2.5 py-0.5 text-[12px] font-medium ${STATUS[r.status]}`}>{t(`status.${r.status}`)}</span>
+                    {r.stage !== "none" && <span className="mt-1 block text-[11px] text-text-2">{t(`stage.${r.stage}`)}</span>}
                   </td>
                   <td className="py-2.5 pr-3 text-right font-mono">
                     {r.out_of_sample ? `${signed(r.out_of_sample.net_profit)} · PF ${num(r.out_of_sample.profit_factor)} · ${r.out_of_sample.trades}` : "—"}

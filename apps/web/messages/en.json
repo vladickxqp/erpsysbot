@@ -190,7 +190,20 @@
     "sideways": "Sideways",
     "high_volatility": "High volatility",
     "low_volatility": "Low volatility",
-    "uncertain": "Uncertain"
+    "uncertain": "Uncertain",
+    "vol": {
+      "high": "high volatility",
+      "low": "low volatility",
+      "expansion": "volatility expanding",
+      "compression": "volatility compressing",
+      "normal": "normal volatility"
+    },
+    "trend": {
+      "bullish": "Bullish",
+      "bearish": "Bearish",
+      "sideways": "Sideways",
+      "uncertain": "Uncertain"
+    }
   },
   "signals": {
     "title": "Trading Signals",
@@ -311,6 +324,13 @@
         "locked_drawdown": "maximum drawdown",
         "locked_cooldown": "pause after a losing streak"
       }
+    },
+    "auto": {
+      "title": "Automatic strategy management",
+      "label": "The system chooses which strategies and pairs trade",
+      "hint": "A strategy reaches demo only after a PASS and confirmation by real-time signals; it is switched off after a losing streak or a lost edge. The system never changes risk, mode, limits or live. Switch off — the bot again trades the strategies chosen below on every chosen pair.",
+      "now": "Trading now:",
+      "none": "nothing — no strategy qualifies, the bot stays out"
     }
   },
   "history": {
@@ -778,6 +798,33 @@
       "score_below_pass": "score below 60",
       "none": "all conditions met"
     },
-    "legend": "Passed: profit in both periods, at least 30 trades on unseen data, statistically solid, score 60 or more. Watch: profitable, but little evidence. Rejected: a loss in at least one period. The system only measures — it does not change the bot's settings."
+    "legend": "Passed: profit in both periods, at least 30 trades on unseen data, statistically solid, score 60 or more. Watch: profitable, but little evidence. Rejected: a loss in at least one period. The system only measures — it does not change the bot's settings.",
+    "stage": {
+      "paper": "stage: paper",
+      "demo": "stage: demo",
+      "paused": "stage: paused"
+    },
+    "journal": {
+      "title": "System decisions",
+      "intro": "What the automatic management switched on and off, and why. It never changes risk, mode or limits; live is not available.",
+      "empty": "No decisions yet.",
+      "stage": {
+        "none": "not selected",
+        "paper": "Paper",
+        "demo": "Demo",
+        "paused": "paused"
+      },
+      "reason": {
+        "configured_by_user": "switched on by you — kept",
+        "evaluation_pass": "passed the evaluation",
+        "forward_confirmed": "real-time signals confirmed the test",
+        "evaluation_lost_pass": "evaluation no longer PASS",
+        "forward_negative": "real-time signals are negative",
+        "evaluation_reject": "new evaluation: REJECT",
+        "demo_losing_streak": "losing streak in demo",
+        "demo_loss_limit": "demo loss over the limit",
+        "re_evaluated_pass": "re-evaluation PASS again"
+      }
+    }
   }
 }

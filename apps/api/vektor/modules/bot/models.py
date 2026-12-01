@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Integer, Numeric, String, Text
+from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, Numeric, String, Text
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -28,6 +28,10 @@ class Bot(IdMixin, UpdatedMixin, Base):
     symbols: Mapped[list[str]] = mapped_column(ARRAY(String(30)), nullable=False)
     risk: Mapped[dict] = mapped_column(JSONB, nullable=False)  # validated RiskSettings values as strings
     last_tick_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # allowed (strategy, pair) combinations as "strategy|SYM/USDT"; None = every strategy on every pair
+    combos: Mapped[list | None] = mapped_column(JSONB)
+    # the research pipeline may choose the combinations (never risk, mode or limits)
+    auto_manage: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
 
     __table_args__ = (
         CheckConstraint("mode in ('paper','demo','live')", name="mode"),

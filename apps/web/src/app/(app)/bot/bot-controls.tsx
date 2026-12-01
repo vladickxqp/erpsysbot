@@ -38,6 +38,16 @@ export function BotControls({ initial, strategies, symbols }: { initial: BotStat
       }
     });
 
+  const switchAuto = (on: boolean) =>
+    startTransition(async () => {
+      setMessage(null);
+      try {
+        setBot(await api<BotState>("/bot", { method: "PUT", body: { auto_manage: on } }));
+      } catch (e) {
+        setMessage({ ok: false, text: e instanceof ApiError ? e.code : te("unknown") });
+      }
+    });
+
   const switchMode = (mode: "paper" | "demo") =>
     startTransition(async () => {
       setMessage(null);
@@ -148,6 +158,21 @@ export function BotControls({ initial, strategies, symbols }: { initial: BotStat
             {t("liveLocked")}
           </p>
         </div>
+      </Panel>
+
+      <Panel title={t("auto.title")}>
+        <Checkbox id="auto-manage" checked={bot.auto_manage} disabled={pending} onChange={(e) => switchAuto(e.target.checked)}>
+          <span className="font-medium text-text">{t("auto.label")}</span>
+          <span className="block max-w-3xl text-[12px]">{t("auto.hint")}</span>
+        </Checkbox>
+        {bot.auto_manage && (
+          <p className="mt-3 text-[13px] text-text-2">
+            {t("auto.now")}{" "}
+            <span className="font-mono text-text">
+              {bot.combos && bot.combos.length ? bot.combos.map((c) => c.replace("|", " · ")).join(", ") : t("auto.none")}
+            </span>
+          </p>
+        )}
       </Panel>
 
       <Panel title={t("testTrade.title")}>

@@ -13,7 +13,11 @@ Rules (documented so the number can be checked by hand):
 4. Trend strength from ADX: >= 25 strong, 18..25 weak, < 18 no trend.
    score >= +3 and ADX >= 25 -> strong_uptrend; score >= +2 and ADX >= 18 -> weak_uptrend;
    mirrored for downtrends; otherwise "sideways" when ADX < 18, else "uncertain" (votes and ADX disagree).
-5. confidence = |score| / 5 for trends (agreement of the votes), (1 - ADX/25) for sideways,
+5. Two plain views next to the label, used to decide which strategies fit the market:
+   trend      bullish (score >= +2 and ADX >= 18), bearish (mirrored), sideways (ADX < 18), else uncertain.
+   volatility high (rank >= 0.90), low (rank <= 0.10), expansion (ATR% at least 25 % above its value
+              10 candles ago), compression (at least 20 % below), else normal.
+6. confidence = |score| / 5 for trends (agreement of the votes), (1 - ADX/25) for sideways,
    multiplied by 0.5 when a higher timeframe trend is given and points the other way.
    It is a measure of agreement between indicators, NOT a probability of any price move.
 """
@@ -23,6 +27,8 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
+TRENDS = ("bullish", "bearish", "sideways", "uncertain")
+VOLATILITY = ("high", "low", "expansion", "compression", "normal")
 LABELS = (
     "strong_uptrend",
     "weak_uptrend",
@@ -52,6 +58,8 @@ class Classification:
     volatility_rank: float | None = None
     evidence: dict[str, int] = field(default_factory=dict)
     conflicts: list[str] = field(default_factory=list)
+    trend: str = "uncertain"
+    volatility: str = "normal"
 
 
 def _vol_rank(df: pd.DataFrame, lookback: int = 100) -> float | None:
@@ -60,6 +68,18 @@ def _vol_rank(df: pd.DataFrame, lookback: int = 100) -> float | None:
         return None
     window = atr_pct.iloc[-lookback:]
     return float((window < atr_pct.iloc[-1]).mean())
+
+
+def _vol_state(df: pd.DataFrame, rank: float | None, bars: int = 10) -> str:
+    if rank is not None and rank >= 0.9:
+        return "high"
+    if rank is not None and rank <= 0.1:
+        return "low"
+    atr_pct = df["atr14"] / df["close"]
+    if len(atr_pct) <= bars or pd.isna(atr_pct.iloc[-1 - bars]) or atr_pct.iloc[-1 - bars] <= 0:
+        return "normal"
+    change = float(atr_pct.iloc[-1] / atr_pct.iloc[-1 - bars])
+    return "expansion" if change >= 1.25 else "compression" if change <= 0.8 else "normal"
 
 
 def classify(df: pd.DataFrame, higher_trend: str | None = None, slope_bars: int = 10) -> Classification:
@@ -98,6 +118,15 @@ def classify(df: pd.DataFrame, higher_trend: str | None = None, slope_bars: int 
         label = "uncertain"
         conflicts.append("adx_trending_but_votes_split")
 
+    trend = {
+        "strong_uptrend": "bullish",
+        "weak_uptrend": "bullish",
+        "strong_downtrend": "bearish",
+        "weak_downtrend": "bearish",
+        "sideways": "sideways",
+    }.get(label, "uncertain")
+    volatility = _vol_state(df, rank)
+
     if label == "sideways":
         confidence = max(0.0, 1 - adx_v / 25)
     elif label == "uncertain":
@@ -115,7 +144,7 @@ def classify(df: pd.DataFrame, higher_trend: str | None = None, slope_bars: int 
         if direction and direction != higher_trend:
             confidence *= 0.5
             conflicts.append("higher_timeframe_disagrees")
-    return Classification(label, round(confidence, 3), score, adx_v, rank, votes, conflicts)
+    return Classification(label, round(confidence, 3), score, adx_v, rank, votes, conflicts, trend, volatility)
 
 
 def detect(df: pd.DataFrame, slope_bars: int = 10, lookback: int = 100) -> Regime:

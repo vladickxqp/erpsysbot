@@ -60,6 +60,8 @@ export type BotState = {
   risk_limits: Record<string, [string, string]>;
   last_tick_at: string | null;
   live_available: boolean;
+  auto_manage: boolean;
+  combos: string[] | null;
 };
 
 type Period = { trades: number; net: number };
@@ -120,7 +122,7 @@ export type FrameAnalysis = {
   adx?: number | null;
   volatility_pct?: number | null;
   structure?: string;
-  regime?: { label: string; confidence: number; score: number; conflicts: string[] };
+  regime?: { label: string; trend?: string; volatility?: string; confidence: number; score: number; conflicts: string[] };
   levels?: { support: number[]; resistance: number[] };
 };
 

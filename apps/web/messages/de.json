@@ -190,7 +190,20 @@
     "sideways": "Seitwärts",
     "high_volatility": "Hohe Volatilität",
     "low_volatility": "Niedrige Volatilität",
-    "uncertain": "Unklar"
+    "uncertain": "Unklar",
+    "vol": {
+      "high": "hohe Volatilität",
+      "low": "niedrige Volatilität",
+      "expansion": "Volatilität steigt",
+      "compression": "Volatilität zieht sich zusammen",
+      "normal": "normale Volatilität"
+    },
+    "trend": {
+      "bullish": "Aufwärts",
+      "bearish": "Abwärts",
+      "sideways": "Seitwärts",
+      "uncertain": "Unklar"
+    }
   },
   "signals": {
     "title": "Handelssignale",
@@ -311,6 +324,13 @@
         "locked_drawdown": "maximaler Drawdown",
         "locked_cooldown": "Pause nach Verlustserie"
       }
+    },
+    "auto": {
+      "title": "Automatische Strategiewahl",
+      "label": "Das System wählt selbst, welche Strategien und Paare handeln",
+      "hint": "Demo gibt es erst nach Bewertung PASS und Bestätigung durch Echtzeit-Signale; abgeschaltet wird bei Verlustserie oder verlorenem Vorteil. Risiko, Modus, Limits und Live ändert das System nicht. Ausschalten — der Bot handelt wieder die unten gewählten Strategien auf allen gewählten Paaren.",
+      "now": "Handelt gerade:",
+      "none": "nichts — keine passende Strategie, der Bot bleibt draußen"
     }
   },
   "history": {
@@ -778,6 +798,33 @@
       "score_below_pass": "Bewertung unter 60",
       "none": "alle Bedingungen erfüllt"
     },
-    "legend": "Bestanden: Gewinn in beiden Zeiträumen, mindestens 30 Trades in der Prüfung, statistisch belastbar, Bewertung ab 60. Beobachten: Gewinn, aber wenig Belege. Abgelehnt: Verlust in mindestens einem Zeitraum. Das System misst nur — die Bot-Einstellungen ändert es nicht."
+    "legend": "Bestanden: Gewinn in beiden Zeiträumen, mindestens 30 Trades in der Prüfung, statistisch belastbar, Bewertung ab 60. Beobachten: Gewinn, aber wenig Belege. Abgelehnt: Verlust in mindestens einem Zeitraum. Das System misst nur — die Bot-Einstellungen ändert es nicht.",
+    "stage": {
+      "paper": "Stufe: Paper",
+      "demo": "Stufe: Demo",
+      "paused": "Stufe: pausiert"
+    },
+    "journal": {
+      "title": "Entscheidungen des Systems",
+      "intro": "Was die automatische Strategiewahl ein- und ausgeschaltet hat und warum. Risiko, Modus und Limits ändert sie nicht, Live gibt es nicht.",
+      "empty": "Noch keine Entscheidungen.",
+      "stage": {
+        "none": "nicht gewählt",
+        "paper": "Paper",
+        "demo": "Demo",
+        "paused": "pausiert"
+      },
+      "reason": {
+        "configured_by_user": "von dir eingeschaltet — bleibt",
+        "evaluation_pass": "Bewertung bestanden",
+        "forward_confirmed": "Echtzeit-Signale bestätigen den Test",
+        "evaluation_lost_pass": "Bewertung nicht mehr PASS",
+        "forward_negative": "Echtzeit-Signale im Minus",
+        "evaluation_reject": "neue Bewertung: REJECT",
+        "demo_losing_streak": "Verlustserie im Demo",
+        "demo_loss_limit": "Demo-Verlust über dem Limit",
+        "re_evaluated_pass": "neue Bewertung wieder PASS"
+      }
+    }
   }
 }

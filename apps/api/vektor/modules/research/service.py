@@ -54,12 +54,20 @@ def data_quality(df: pd.DataFrame) -> dict:
     }
 
 
-def _by_regime(trades: list, h4: pd.DataFrame) -> dict:
-    """Trade results grouped by the 4h market regime at the moment of entry (closed candles only)."""
-    groups: dict[str, list[float]] = {}
+def _states(trades: list, h4: pd.DataFrame) -> list:
+    """The 4h market regime at each trade's entry, from candles closed by then."""
+    out = []
     for t in trades:
         closed = h4.iloc[: h4.index.searchsorted(pd.Timestamp(t.entry_time) - engine.H4, side="right")]
-        groups.setdefault(classify(closed.iloc[-260:]).label, []).append(t.pnl)
+        out.append(classify(closed.iloc[-260:]))
+    return out
+
+
+def _by_regime(trades: list, states: list[str]) -> dict:
+    """Trade results grouped by a market state at the moment of entry."""
+    groups: dict[str, list[float]] = {}
+    for t, state in zip(trades, states, strict=True):
+        groups.setdefault(state, []).append(t.pnl)
     out = {}
     for label, pnls in groups.items():
         pf = scoring.profit_factor(pnls)
@@ -91,7 +99,13 @@ def evaluate(df: pd.DataFrame, instrument: Instrument, strategy_id: str, params=
     detail = {k: scoring.trade_metrics(pnls[k], INITIAL, spans[k]) for k in runs}
     everything = runs["in_sample"].trades + runs["out_of_sample"].trades
     detail["all"] = scoring.trade_metrics([t.pnl for t in everything], INITIAL, (end - start) / year)
-    detail["by_regime"] = _by_regime(everything, prep.h4)
+    states = _states(everything, prep.h4)
+    detail["by_regime"] = _by_regime(everything, [s.label for s in states])
+    detail["by_trend"] = _by_regime(everything, [s.trend for s in states])
+    detail["by_volatility"] = _by_regime(everything, [s.volatility for s in states])
+    n_is = len(runs["in_sample"].trades)
+    pairs = [(f"{s.trend}/{s.volatility}", t.pnl) for s, t in zip(states, everything, strict=True)]
+    detail["regime_filter"] = scoring.regime_filter(pairs[:n_is], pairs[n_is:])
     exits: dict[str, int] = {}
     for t in everything:
         exits[t.exit_reason] = exits.get(t.exit_reason, 0) + 1
@@ -206,6 +220,9 @@ def finish_run(db: Session, run_id: uuid.UUID) -> None:
         if old is not None and old.status != ev.status:
             changes.append((ev, old.status))
     notify(db, owner, "research", texts.research_done(texts.locale(db, owner), rows, changes))
+    from vektor.modules.research.manage import KIND as MANAGE
+
+    queue.enqueue(db, MANAGE, {}, max_attempts=1)  # verdicts changed: let the selector act on them
 
 
 def latest(db: Session) -> list[StrategyEvaluation]:
@@ -247,6 +264,9 @@ def _row(ev: StrategyEvaluation, deployed: str | None) -> dict:
         "in_sample": d.get("in_sample"),
         "out_of_sample": d.get("out_of_sample"),
         "by_regime": d.get("by_regime", {}),
+        "by_trend": d.get("by_trend", {}),
+        "by_volatility": d.get("by_volatility", {}),
+        "regime_filter": d.get("regime_filter"),
         "exits": d.get("exits", {}),
         "quality": d.get("quality"),
         "data": d.get("data"),
@@ -264,6 +284,18 @@ def ranking(auth: Authenticated = Depends(current), db: Session = Depends(get_db
     def deployed(ev):
         return bot.mode if ev.strategy_id in bot.strategies and ev.symbol in bot.symbols else None
 
+    from vektor.modules.research.models import StrategyStage
+
+    stages = {(s.strategy_id, s.symbol): s for s in db.scalars(select(StrategyStage))}
+    out_rows = []
+    for ev in rows:
+        r = _row(ev, deployed(ev))
+        st = stages.get((ev.strategy_id, ev.symbol))
+        r["stage"] = st.stage if st else "none"
+        r["stage_since"] = st.since.isoformat() if st else None
+        r["stage_evidence"] = st.evidence if st else {}
+        r["allowed_states"] = st.allowed_states if st else None
+        out_rows.append(r)
     return {
         "running": running(db),
         "evaluated_at": max((ev.created_at for ev in rows), default=None),
@@ -273,8 +305,28 @@ def ranking(auth: Authenticated = Depends(current), db: Session = Depends(get_db
             "min_significance": scoring.MIN_SIGNIFICANCE,
             "pass_score": scoring.PASS_SCORE,
         },
-        "rows": [_row(ev, deployed(ev)) for ev in rows],
+        "rows": out_rows,
     }
+
+
+@router.get("/research/decisions")
+def decisions(auth: Authenticated = Depends(current), db: Session = Depends(get_db)):
+    """The journal of the automatic management: what changed, when and why."""
+    from vektor.modules.research.models import StrategyDecision
+
+    rows = db.scalars(select(StrategyDecision).order_by(StrategyDecision.created_at.desc()).limit(50))
+    return [
+        {
+            "time": d.created_at.isoformat(),
+            "strategy": d.strategy_id,
+            "symbol": d.symbol,
+            "from": d.stage_from,
+            "to": d.stage_to,
+            "reasons": d.reasons,
+            "evidence": d.evidence,
+        }
+        for d in rows
+    ]
 
 
 @router.post("/research/run", status_code=202)

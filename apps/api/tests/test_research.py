@@ -49,6 +49,19 @@ def test_solid_evidence_passes_and_the_score_adds_up():
     assert scoring.quality(([WIN] * 3 + [LOSS] * 2) * 20, ([WIN] * 3 + [LOSS] * 2) * 14) == q  # reproducible
 
 
+def test_regime_filter_is_chosen_in_sample_and_judged_out_of_sample():
+    is_trades = [("bullish/normal", 1.0)] * 12 + [("bullish/normal", -0.5)] * 6 + [("sideways/low", -1.0)] * 12
+    oos = [("bullish/normal", 1.0)] * 8 + [("bullish/normal", -0.5)] * 4 + [("sideways/low", -1.0)] * 9
+    f = scoring.regime_filter(is_trades, oos)
+    assert f["allowed"] == ["bullish/normal"] and f["oos_trades"] == 12 and f["oos_net"] == 6.0
+    assert f["oos_net_unfiltered"] == -3.0 and f["helps"] is True
+    # a state that only looked good in the past does not get credit when it loses on unseen data
+    bad = scoring.regime_filter(is_trades, [("bullish/normal", -1.0)] * 12 + [("sideways/low", 1.0)] * 12)
+    assert bad["helps"] is False
+    # too few in-sample trades in a state: it is not allowed, however good it looked
+    assert scoring.regime_filter([("bullish/high", 5.0)] * 3, [("bullish/high", 5.0)] * 20)["allowed"] == []
+
+
 def test_evaluate_measures_both_periods_on_real_engine_runs():
     inst = Instrument("BTC/USDT", D("0.00001"), D("0.00001"), D("5"), D("0.01"))
     out = service.evaluate(synthetic(days=150), inst, "trend_momentum")
@@ -57,6 +70,9 @@ def test_evaluate_measures_both_periods_on_real_engine_runs():
     assert out["period_start"] < out["split_at"] < out["period_end"]
     assert d["all"]["trades"] == d["in_sample"]["trades"] + d["out_of_sample"]["trades"] == sum(d["exits"].values())
     assert sum(r["trades"] for r in d["by_regime"].values()) == d["all"]["trades"]
+    assert sum(r["trades"] for r in d["by_trend"].values()) == d["all"]["trades"]
+    assert set(d["by_volatility"]) <= {"high", "low", "expansion", "compression", "normal"}
+    assert "allowed" in d["regime_filter"]
     assert d["data"]["gaps"] == 0 and d["data"]["candles"] == 150 * 96
 
 
@@ -103,8 +119,10 @@ def test_run_goes_through_the_queue_one_combination_at_a_time(client, monkeypatc
     )
     assert r["rows"][1]["deployed"] is None
     with new_session() as db:
-        note = db.scalars(select(Notification).where(Notification.kind == "research")).one()
-        assert "PASS" in note.text and "Volatility Breakout SOL" in note.text
+        notes = [n.text for n in db.scalars(select(Notification).where(Notification.kind == "research"))]
+        summary = next(t for t in notes if "25" in t and "PASS" in t)
+        assert "Volatility Breakout SOL" in summary
+        assert any("Paper" in t for t in notes)  # the selector acted on the new PASS right after the run
         assert service.schedule_if_due(db) is False  # fresh results: nothing to do for a week
 
 
@@ -120,7 +138,8 @@ def test_changed_verdict_is_reported_and_history_is_kept(client, monkeypatch):
         pass
     with new_session() as db:
         assert len(db.scalars(select(StrategyEvaluation)).all()) == 2
-        assert "WATCH → PASS" in db.scalars(select(Notification).where(Notification.kind == "research")).one().text
+        notes = [n.text for n in db.scalars(select(Notification).where(Notification.kind == "research"))]
+        assert any("WATCH → PASS" in t for t in notes)
     assert len(client.get("/api/research/ranking").json()["rows"]) == 1  # only the newest per combination
 
 

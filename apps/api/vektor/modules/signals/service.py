@@ -68,6 +68,15 @@ def scan_symbol(db: Session, exchange: str, symbol: str, now: datetime | None = 
     return created
 
 
+def market_state(db: Session, exchange: str, symbol: str) -> str:
+    """The 4h market state as "trend/volatility" (e.g. bullish/compression), from closed candles."""
+    h4 = market.candles_frame(db, exchange, symbol, "4h", limit=H4_BARS)
+    if len(h4) < 210:
+        return "uncertain/normal"
+    reg = classify(add_all(h4).iloc[-260:])
+    return f"{reg.trend}/{reg.volatility}"
+
+
 # entry conditions per (symbol, strategy), reused until a new closed 1h candle arrives
 _readiness_cache: dict[tuple, list[dict]] = {}
 

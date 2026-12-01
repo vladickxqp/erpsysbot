@@ -138,6 +138,7 @@ def main() -> None:
                     if schedule_if_due(db):
                         log.info("weekly research run queued")
                     db.commit()
+                schedule_once("research.manage")  # hourly: forward results and demo trades move the stages
             except Exception:  # noqa: BLE001 - research must never stop the worker loop
                 log.warning("research scheduling failed", exc_info=True)
         if time.monotonic() - last_housekeeping > 600:

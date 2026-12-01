@@ -64,6 +64,8 @@ def analyse_frame(df: pd.DataFrame, higher: pd.DataFrame | None = None) -> dict:
         "structure": structure,
         "regime": {
             "label": reg.label,
+            "trend": reg.trend,
+            "volatility": reg.volatility,
             "confidence": reg.confidence,
             "score": reg.score,
             "evidence": reg.evidence,

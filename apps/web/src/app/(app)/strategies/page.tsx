@@ -5,6 +5,7 @@ import { getFormatter, getTranslations } from "next-intl/server";
 import { apiGet } from "@/lib/api-server";
 import type { Me } from "@/lib/api-types";
 import type { StrategyInfo } from "@/lib/trade-types";
+import { type Decision, Journal } from "./journal";
 import { type Ranking, RankingTable } from "./ranking";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -23,12 +24,13 @@ const VERDICT = {
 const ORDER = ["candidate", "insufficient", "rejected", "untested"];
 
 export default async function StrategiesPage() {
-  const [strategies, stats, bot, ranking, me] = await Promise.all([
+  const [strategies, stats, bot, ranking, me, decisions] = await Promise.all([
     apiGet<StrategyInfo[]>("/api/strategies"),
     apiGet<Stats>("/api/signals/stats"),
     apiGet<{ strategies: string[] }>("/api/bot"),
     apiGet<Ranking>("/api/research/ranking"),
     apiGet<Me>("/api/me"),
+    apiGet<Decision[]>("/api/research/decisions"),
   ]);
   const t = await getTranslations("strategiesPage");
   const tr = await getTranslations("regimes");
@@ -53,6 +55,7 @@ export default async function StrategiesPage() {
           isAdmin={me.ok && me.data.is_admin}
         />
       )}
+      {decisions.ok && <Journal rows={decisions.data} names={Object.fromEntries(list.map((s) => [s.id, s.name]))} />}
 
       {list.map((s) => {
         const a = s.assessment;

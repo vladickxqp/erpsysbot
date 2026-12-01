@@ -135,6 +135,36 @@ def halves_positive(pnls: list[float]) -> int:
     return int(sum(pnls[:mid]) > 0) + int(sum(pnls[mid:]) > 0)
 
 
+def regime_filter(
+    is_trades: list[tuple[str, float]], oos_trades: list[tuple[str, float]], min_trades: int = 10
+) -> dict:
+    """Would trading only in the market states that worked in-sample have helped on unseen data?
+
+    Each trade is (market state at entry, result). The allowed states are chosen on the in-sample trades only
+    (profit factor above 1 with at least `min_trades` trades); the out-of-sample trades in those states are the
+    honest check. Removing trades after the fact ignores that a skipped trade could have freed the slot for
+    another signal, so this is an estimate that has to be confirmed by a real run before it is used.
+    """
+    groups: dict[str, list[float]] = {}
+    for state, pnl in is_trades:
+        groups.setdefault(state, []).append(pnl)
+    allowed = sorted(s for s, p in groups.items() if len(p) >= min_trades and (profit_factor(p) or 0) > 1)
+    kept = [pnl for state, pnl in oos_trades if state in allowed]
+    everything = [pnl for _, pnl in oos_trades]
+    pf_all, pf_kept = profit_factor(everything), profit_factor(kept)
+    return {
+        "allowed": allowed,
+        "oos_trades": len(kept),
+        "oos_net": sum(kept),
+        "oos_profit_factor": None if pf_kept is None or math.isinf(pf_kept) else pf_kept,
+        "oos_net_unfiltered": sum(everything),
+        "helps": bool(allowed)
+        and len(kept) >= min_trades
+        and sum(kept) > sum(everything)
+        and (pf_kept or 0) > (pf_all or 0),
+    }
+
+
 def quality(is_pnls: list[float], oos_pnls: list[float], initial: float = 100.0) -> dict:
     """Score, its parts, the verdict and the reasons in plain codes (translated by the interface)."""
     pf_is, pf_oos = profit_factor(is_pnls), profit_factor(oos_pnls)

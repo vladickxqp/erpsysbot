@@ -31,6 +31,8 @@ def _bot(auth: Authenticated, db: Session) -> dict:
         "risk_limits": {k: [str(lo), str(hi)] for k, (lo, hi) in service.RISK_LIMITS.items()},
         "last_tick_at": bot.last_tick_at.isoformat() if bot.last_tick_at else None,
         "live_available": False,
+        "auto_manage": bot.auto_manage,
+        "combos": bot.combos,
     }
 
 
@@ -44,6 +46,7 @@ class SettingsIn(BaseModel):
     strategies: list[str] | None = Field(default=None, max_length=10)
     symbols: list[str] | None = Field(default=None, max_length=20)
     risk: dict[str, str | int | float] | None = None
+    auto_manage: bool | None = None
 
 
 @router.put("/bot")
@@ -52,6 +55,15 @@ def put_bot(data: SettingsIn, auth: Authenticated = Depends(current), db: Sessio
     if data.mode is not None:
         service.set_mode(db, bot, data.mode)
     service.update_settings(db, bot, data.strategies, data.symbols, data.risk)
+    if data.auto_manage is not None and data.auto_manage != bot.auto_manage:
+        bot.auto_manage = data.auto_manage
+        if not data.auto_manage:
+            bot.combos = None  # back to plain manual choice: every selected strategy on every selected pair
+        else:
+            from vektor.jobs import queue
+
+            queue.enqueue(db, "research.manage", {}, max_attempts=1)
+        service.event(db, auth.user.id, "settings", f"automatic management {'on' if data.auto_manage else 'off'}")
     return _bot(auth, db)
 
 

@@ -98,6 +98,22 @@ def test_regime_labels():
     assert flat.label not in ("strong_uptrend", "strong_downtrend")
 
 
+def test_regime_trend_and_volatility_views():
+    rng = np.random.default_rng(3)
+    up = classify(add_all(ohlc(100 * np.exp(np.cumsum(0.004 + 0.006 * rng.standard_normal(400))))))
+    assert up.trend == "bullish" and up.volatility in ("high", "low", "expansion", "compression", "normal")
+    assert classify(add_all(ohlc(np.linspace(100, 101, 50)))).trend == "uncertain"
+    # quiet market, then the candles suddenly get three times wider: volatility is high or expanding
+    calm = 100 + 0.2 * rng.standard_normal(400)
+    wild = calm.copy()
+    wild[-12:] = 100 + 3.0 * rng.standard_normal(12)
+    assert classify(add_all(ohlc(wild))).volatility in ("high", "expansion")
+    # and the other way round: wide candles first, then a tight range
+    tight = 100 + 3.0 * rng.standard_normal(400)
+    tight[-40:] = 100 + 0.1 * rng.standard_normal(40)
+    assert classify(add_all(ohlc(tight))).volatility in ("low", "compression")
+
+
 def test_regime_flags_higher_timeframe_conflict():
     up = add_all(ohlc(100 * np.exp(np.linspace(0, 0.8, 400))))
     agree, against = classify(up, higher_trend="bull"), classify(up, higher_trend="bear")

@@ -100,6 +100,11 @@ export default async function DashboardPage() {
   ]);
   const t = await getTranslations("overview");
   const tr = await getTranslations("regimes");
+  const regimeText = (r?: { label: string; volatility?: string }) => {
+    if (!r) return "—";
+    const vol = r.volatility === "expansion" || r.volatility === "compression" ? ` · ${tr(`vol.${r.volatility}`)}` : "";
+    return `${tr(r.label)}${vol}`;
+  };
   const f = await getFormatter();
   if (!dash.ok) throw new Error(dash.code);
   const d = dash.data;
@@ -261,7 +266,7 @@ export default async function DashboardPage() {
                 <span className="font-mono text-[18px] tabular">{row.ticker ? f.number(row.ticker.last, { maximumSignificantDigits: 7 }) : "—"}</span>
               </div>
               <div className="flex justify-between gap-3 text-[13px] text-text-2">
-                <span>{row.h1.regime ? tr(row.h1.regime.label) : "—"}</span>
+                <span>{regimeText(row.h1.regime)}</span>
                 {row.ticker?.change_pct != null && (
                   <span className={row.ticker.change_pct >= 0 ? "text-teal" : "text-danger"}>
                     {row.ticker.change_pct >= 0 ? "+" : ""}
@@ -499,7 +504,7 @@ export default async function DashboardPage() {
               <li key={m.symbol} className="flex items-center justify-between gap-3 border-b border-line/70 py-3 last:border-0">
                 <div className="flex min-w-0 flex-col">
                   <span className="text-[14px] font-medium">{m.symbol.split("/")[0]}</span>
-                  <span className="truncate text-[12px] text-text-2">{m.h1.regime ? tr(m.h1.regime.label) : "—"}</span>
+                  <span className="truncate text-[12px] text-text-2">{regimeText(m.h1.regime)}</span>
                 </div>
                 <div className="flex flex-col items-end">
                   <span className="font-mono text-[14px] tabular">{m.ticker ? f.number(m.ticker.last, { maximumSignificantDigits: 6 }) : "—"}</span>

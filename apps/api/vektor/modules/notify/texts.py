@@ -742,3 +742,73 @@ def research_done(loc: str, rows: list, changes: list) -> str:
         out.append(card([(name(ev), f"{old} → {ev.status}") for ev, old in changes]))
     out.append(f"<i>{esc(t['researchNote'])}</i>")
     return "\n".join(out)
+
+
+STAGE_NAMES = {
+    "ru": {"none": "не выбрана", "paper": "Paper (наблюдение)", "demo": "Demo", "paused": "приостановлена"},
+    "de": {"none": "nicht gewählt", "paper": "Paper (Beobachtung)", "demo": "Demo", "paused": "pausiert"},
+    "en": {"none": "not selected", "paper": "Paper (watching)", "demo": "Demo", "paused": "paused"},
+}
+DECISION_REASONS = {
+    "ru": {
+        "configured_by_user": "была включена тобой — сохраняется",
+        "evaluation_pass": "прошла оценку (PASS)",
+        "forward_confirmed": "сигналы в реальном времени подтвердили тест",
+        "evaluation_lost_pass": "оценка больше не PASS",
+        "forward_negative": "сигналы в реальном времени в минусе",
+        "evaluation_reject": "новая оценка: REJECT",
+        "demo_losing_streak": "серия убытков в Demo",
+        "demo_loss_limit": "убыток в Demo превысил лимит",
+        "re_evaluated_pass": "повторная оценка снова PASS",
+    },
+    "de": {
+        "configured_by_user": "von dir eingeschaltet — bleibt",
+        "evaluation_pass": "Bewertung bestanden (PASS)",
+        "forward_confirmed": "Echtzeit-Signale bestätigen den Test",
+        "evaluation_lost_pass": "Bewertung nicht mehr PASS",
+        "forward_negative": "Echtzeit-Signale im Minus",
+        "evaluation_reject": "neue Bewertung: REJECT",
+        "demo_losing_streak": "Verlustserie im Demo",
+        "demo_loss_limit": "Demo-Verlust über dem Limit",
+        "re_evaluated_pass": "neue Bewertung wieder PASS",
+    },
+    "en": {
+        "configured_by_user": "switched on by you — kept",
+        "evaluation_pass": "passed the evaluation (PASS)",
+        "forward_confirmed": "real-time signals confirmed the test",
+        "evaluation_lost_pass": "evaluation no longer PASS",
+        "forward_negative": "real-time signals are negative",
+        "evaluation_reject": "new evaluation: REJECT",
+        "demo_losing_streak": "losing streak in demo",
+        "demo_loss_limit": "demo loss over the limit",
+        "re_evaluated_pass": "re-evaluation PASS again",
+    },
+}
+DECISION_ICON = {"paper": "🧪", "demo": "🟢", "paused": "⏸", "none": "•"}
+DECISION_TITLE = {"ru": "Автоуправление стратегиями", "de": "Automatische Strategiewahl", "en": "Strategy management"}
+DECISION_LABELS = {
+    "ru": ("Оценка", "Сигналов вперёд", "Сделок Demo"),
+    "de": ("Bewertung", "Signale seither", "Demo-Trades"),
+    "en": ("Score", "Forward signals", "Demo trades"),
+}
+
+
+def decision_msg(loc: str, d) -> str:
+    """One stage change of a (strategy, pair) with the reasons and the numbers behind it."""
+    names, why = STAGE_NAMES[loc], DECISION_REASONS[loc]
+    score_l, fwd_l, demo_l = DECISION_LABELS[loc]
+    ev = d.evidence or {}
+    title = (
+        f"{strategy(d.strategy_id, loc)} · {d.symbol}: {names.get(d.stage_from, d.stage_from)} → "
+        f"{names.get(d.stage_to, d.stage_to)}"
+    )
+    sub = ", ".join(why.get(r, r) for r in d.reasons)
+    rows = []
+    if ev.get("score") is not None:
+        rows.append((score_l, f"{ev['score']:.0f} / 100 · {ev.get('evaluation') or '—'}"))
+    if ev.get("forward_signals"):
+        rows.append((fwd_l, f"{ev['forward_signals']} · {ev['forward_avg_r']:+.2f} R"))
+    if ev.get("demo_trades"):
+        rows.append((demo_l, f"{ev['demo_trades']} · {ev['demo_total_r']:+.2f} R"))
+    out = head(DECISION_ICON.get(d.stage_to, "•"), DECISION_TITLE[loc]) + f"\n<b>{esc(title)}</b>\n<i>{esc(sub)}</i>"
+    return out + (f"\n{card(rows)}" if rows else "")

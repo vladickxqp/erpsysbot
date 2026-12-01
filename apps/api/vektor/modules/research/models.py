@@ -31,3 +31,34 @@ class StrategyEvaluation(IdMixin, CreatedMixin, Base):
         Index("ix_strategy_evaluations_combo_created", "strategy_id", "symbol", "created_at"),
         Index("ix_strategy_evaluations_run", "run_id"),
     )
+
+
+class StrategyStage(Base):
+    """Where a (strategy, pair) stands in the automatic pipeline: none -> paper -> demo, or paused.
+
+    paper = followed forward through the scanner's signals (no orders), demo = traded by bots with automatic
+    management switched on. Live is never set here.
+    """
+
+    __tablename__ = "strategy_stages"
+    strategy_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    symbol: Mapped[str] = mapped_column(String(30), primary_key=True)
+    stage: Mapped[str] = mapped_column(String(10), nullable=False)  # none | paper | demo | paused
+    since: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    # market states (trend/volatility) the strategy may trade in; None = all
+    allowed_states: Mapped[list | None] = mapped_column(JSONB)
+    evidence: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+
+
+class StrategyDecision(IdMixin, CreatedMixin, Base):
+    """Every change the automatic management made, with its reasons and the numbers behind them."""
+
+    __tablename__ = "strategy_decisions"
+    strategy_id: Mapped[str] = mapped_column(String(40), nullable=False)
+    symbol: Mapped[str] = mapped_column(String(30), nullable=False)
+    stage_from: Mapped[str] = mapped_column(String(10), nullable=False)
+    stage_to: Mapped[str] = mapped_column(String(10), nullable=False)
+    reasons: Mapped[list] = mapped_column(JSONB, nullable=False)
+    evidence: Mapped[dict] = mapped_column(JSONB, nullable=False)
+
+    __table_args__ = (Index("ix_strategy_decisions_created", "created_at"),)

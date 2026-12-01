@@ -598,6 +598,22 @@ def client_order_id(owner_id: uuid.UUID, signal_id: uuid.UUID) -> str:
     return hashlib.sha256(f"{owner_id}:{signal_id}".encode()).hexdigest()[:32]
 
 
+def not_selected(db: Session, bot: Bot, sig: TradingSignal) -> str | None:
+    """Why the strategy selection keeps this bot from trading the signal (None = it may trade it)."""
+    if bot.combos is not None and f"{sig.strategy_id}|{sig.symbol}" not in bot.combos:
+        return "combination_not_selected"
+    if bot.auto_manage:
+        from vektor.modules.research.models import StrategyStage
+        from vektor.modules.signals.service import market_state
+
+        stage = db.get(StrategyStage, (sig.strategy_id, sig.symbol))
+        if stage is not None and stage.allowed_states:
+            state = market_state(db, sig.exchange, sig.symbol)
+            if state not in stage.allowed_states:
+                return "market_state_not_suitable"
+    return None
+
+
 def account_state(db: Session, bot: Bot, account: PaperAccount, eq: Decimal) -> AccountState:
     return AccountState(
         equity=eq,
@@ -881,6 +897,22 @@ def tick(db: Session, bot: Bot, quote: Quote = live_quote, now: datetime | None 
         .order_by(TradingSignal.created_at)
     ).all()
     for sig in signals:
+        blocked = not_selected(db, bot, sig)
+        if blocked:
+            if not db.scalar(
+                select(BotEvent.id).where(
+                    BotEvent.owner_id == bot.owner_id, BotEvent.data["signal"].astext == str(sig.id)
+                )
+            ):
+                event(
+                    db,
+                    bot.owner_id,
+                    "rejected",
+                    f"{sig.symbol} {sig.strategy_id}: {blocked}",
+                    signal=str(sig.id),
+                    reasons=[blocked],
+                )
+            continue
         _enter(db, bot, sig, settings, state, quotes, ex, account, now)
     bot.last_tick_at = now
 
