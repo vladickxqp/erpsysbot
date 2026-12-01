@@ -6,15 +6,18 @@ the project set before testing: profit factor above 1 in both periods and at lea
 """
 
 PASS_BAR = {"min_profit_factor": 1.0, "min_oos_trades": 30}
-SOURCE = "4-year comparison on 5 pairs, 2026-11-29 (ROADMAP.md)"
+SOURCE = "4-year comparison on 5 pairs, re-run 2026-12-01 after the strategy review (ROADMAP.md)"
 
 # all five pairs together: trades, net result in USDT on a 100 USDT account
 RESULTS = {
-    "trend_pullback": {"in_sample": {"trades": 281, "net": -8.89}, "out_of_sample": {"trades": 129, "net": -12.80}},
+    "trend_pullback": {"in_sample": {"trades": 264, "net": -27.99}, "out_of_sample": {"trades": 125, "net": -11.82}},
     "breakout": {"in_sample": {"trades": 143, "net": -1.79}, "out_of_sample": {"trades": 42, "net": -1.47}},
-    "mean_reversion": {"in_sample": {"trades": 78, "net": -15.45}, "out_of_sample": {"trades": 36, "net": -1.26}},
-    "trend_momentum": {"in_sample": {"trades": 353, "net": -19.16}, "out_of_sample": {"trades": 217, "net": -19.14}},
-    "volatility_breakout": {"in_sample": {"trades": 384, "net": -7.79}, "out_of_sample": {"trades": 244, "net": -5.13}},
+    "mean_reversion": {"in_sample": {"trades": 51, "net": -14.15}, "out_of_sample": {"trades": 32, "net": -1.83}},
+    "trend_momentum": {"in_sample": {"trades": 354, "net": -29.38}, "out_of_sample": {"trades": 221, "net": -18.13}},
+    "volatility_breakout": {
+        "in_sample": {"trades": 385, "net": -14.74},
+        "out_of_sample": {"trades": 251, "net": -5.66},
+    },
 }
 
 # the only combination that passed the bar, with its robustness check (2026-11-30)

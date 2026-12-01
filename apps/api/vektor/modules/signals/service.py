@@ -22,13 +22,16 @@ from vektor.modules.strategy import registry
 
 H1 = pd.Timedelta(hours=1)
 SIGNAL_TTL = timedelta(hours=72)
+# History given to the strategies. EMA 200 needs far more than 200 candles to settle: with 400 it still carries
+# ~14 % of its starting value, enough to flip the 4h trend filter compared with the backtest.
+H4_BARS, H1_BARS, M15_BARS = 1000, 600, 400
 
 
 def scan_symbol(db: Session, exchange: str, symbol: str, now: datetime | None = None) -> list[TradingSignal]:
     now = now or datetime.now(UTC)
-    h1 = market.candles_frame(db, exchange, symbol, "1h", limit=400)
-    h4 = market.candles_frame(db, exchange, symbol, "4h", limit=400)
-    m15 = market.candles_frame(db, exchange, symbol, "15m", limit=400)
+    h1 = market.candles_frame(db, exchange, symbol, "1h", limit=H1_BARS)
+    h4 = market.candles_frame(db, exchange, symbol, "4h", limit=H4_BARS)
+    m15 = market.candles_frame(db, exchange, symbol, "15m", limit=M15_BARS)
     if len(h1) < 210 or len(h4) < 210:
         return []
     f1, f4 = add_all(h1), add_all(h4)
@@ -83,9 +86,9 @@ def readiness(db: Session, exchange: str, symbol: str, strategy_ids: list[str]) 
         key = (exchange, symbol, sid, stamp)
         if key not in _readiness_cache:
             if frames is None:
-                h1 = market.candles_frame(db, exchange, symbol, "1h", limit=400)
-                h4 = market.candles_frame(db, exchange, symbol, "4h", limit=400)
-                m15 = market.candles_frame(db, exchange, symbol, "15m", limit=400)
+                h1 = market.candles_frame(db, exchange, symbol, "1h", limit=H1_BARS)
+                h4 = market.candles_frame(db, exchange, symbol, "4h", limit=H4_BARS)
+                m15 = market.candles_frame(db, exchange, symbol, "15m", limit=M15_BARS)
                 if len(h1) < 210 or len(h4) < 210:
                     return {}
                 frames = (add_all(h4), add_all(h1), add_all(m15) if len(m15) else None)

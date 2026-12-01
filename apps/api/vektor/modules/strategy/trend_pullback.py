@@ -12,7 +12,7 @@ from vektor.modules.strategy.base import Checks, Decision, StrategySpec, last, n
 
 SPEC = StrategySpec(
     id="trend_pullback",
-    version="1.0.0",
+    version="1.1.0",
     name="Trend Pullback",
     timeframes=("4h", "1h"),
     regimes=("strong_uptrend", "weak_uptrend"),
@@ -56,6 +56,8 @@ def evaluate(h4: pd.DataFrame, h1: pd.DataFrame, m15: pd.DataFrame | None, p: Pa
 
     c.add("4h close > EMA200", t["close"] > t["ema200"], t["close"] - t["ema200"], "> 0")
     c.add("4h EMA50 > EMA200", t["ema50"] > t["ema200"], t["ema50"] - t["ema200"], "> 0")
+    # the exit rule sells when the 4h close is below EMA 50: never enter in a state that is already an exit
+    c.add("4h close > EMA50", t["close"] > t["ema50"], t["close"] - t["ema50"], "> 0")
     c.add("4h ADX", t["adx"] >= p.adx_min, t["adx"], f">= {p.adx_min:g}")
 
     atr = float(s["atr14"])

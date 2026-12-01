@@ -37,6 +37,7 @@ from vektor.modules.risk.manager import (
     lock_state,
 )
 from vektor.modules.signals.models import TradingSignal
+from vektor.modules.signals.service import H1_BARS, H4_BARS
 from vektor.modules.strategy import registry
 
 D = Decimal
@@ -461,8 +462,9 @@ def manage(db: Session, pos: Position, now: datetime, ex=None) -> None:
             return
         params = module.Params()
         max_hold = getattr(params, "max_hold_hours", 0) or 0
-        h4 = market.candles_frame(db, pos.exchange, pos.symbol, "4h", limit=300)
-        h1 = market.candles_frame(db, pos.exchange, pos.symbol, "1h", limit=300)
+        # same history depth as the scanner: a short window would shift EMA 200 and trigger wrong exits
+        h4 = market.candles_frame(db, pos.exchange, pos.symbol, "4h", limit=H4_BARS)
+        h1 = market.candles_frame(db, pos.exchange, pos.symbol, "1h", limit=H1_BARS)
         if len(h4) >= 30 and len(h1) >= 30:
             reason = module.exit_signal(add_all(h4), add_all(h1), params)
         if reason is None and max_hold and now - pos.opened_at >= timedelta(hours=max_hold):

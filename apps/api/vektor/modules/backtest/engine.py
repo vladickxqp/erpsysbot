@@ -219,8 +219,6 @@ def run(
             if reason:
                 pos["exit_next"] = reason
             continue
-        if pos is not None:
-            continue
 
         # 3) look for an entry with closed candles only
         m15_closed = f15.iloc[: f15.index.searchsorted(close_time - M15, side="right")]
