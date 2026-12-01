@@ -24,6 +24,7 @@ class RegisterIn(BaseModel):
     accept_terms: bool
     accept_privacy: bool
     confirm_age: bool
+    invite: str | None = Field(default=None, max_length=100)
 
     check_password = field_validator("password")(_password)
 

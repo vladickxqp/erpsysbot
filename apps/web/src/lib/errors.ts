@@ -5,6 +5,8 @@ export const KNOWN_ERRORS = [
   "consent_required",
   "rate_limited",
   "registration_closed",
+  "invite_required",
+  "invite_invalid",
   "invalid_input",
   "password_too_short",
   "unauthenticated",

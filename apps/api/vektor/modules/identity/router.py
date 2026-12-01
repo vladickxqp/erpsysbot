@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session, object_session
 
 from vektor.core import ratelimit, security
 from vektor.core.config import get_settings
-from vektor.core.db import get_db
+from vektor.core.db import get_db, utcnow
 from vektor.core.errors import AppError, not_found
 from vektor.modules.identity import service
 from vektor.modules.identity.deps import current
@@ -65,7 +65,12 @@ def register(data: RegisterIn, request: Request, response: Response, db: Session
     ip = security.client_ip(request)
     ratelimit.hit(db, f"register:{security.hash_ip(ip)}", limit=5, window_seconds=3600)
     db.commit()
+    from vektor.modules.identity import invites
+
+    invite = invites.check(db, data.invite)
     user = service.register(db, data)
+    if invite is not None:
+        invite.used_at, invite.used_by = utcnow(), user.id
     token = service.open_session(db, user, request.headers.get("user-agent"))
     service.audit(db, user.id, "register", ip)
     _set_cookie(response, token)

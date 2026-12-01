@@ -57,7 +57,9 @@
     "unknown": "Something went wrong. Please try again.",
     "reconnecting": "Server is updating, the page will open by itself",
     "unavailable": "Server unavailable right now",
-    "reload": "Reload"
+    "reload": "Reload",
+    "invite_required": "Registration is by invitation only.",
+    "invite_invalid": "The invitation link is not valid: already used, revoked or expired."
   },
   "home": {
     "welcome": "Welcome, {name}",
@@ -901,6 +903,26 @@
       "best": "Best (PASS)",
       "nothing": "none",
       "legend": "Green = passed, yellow = watch, red = rejected. ● trades in Demo, ○ watched in Paper."
+    }
+  },
+  "invites": {
+    "title": "Invitations",
+    "create": "Create link",
+    "copy": "Copy",
+    "copied": "Copied",
+    "once": "The link is shown only once. Valid for 7 days, for one registration.",
+    "revoke": "Revoke",
+    "none": "No invitations yet.",
+    "mode": {
+      "open": "Registration open to everyone",
+      "invite": "Registration by invitation only",
+      "closed": "Registration closed"
+    },
+    "state": {
+      "open": "valid until {date}",
+      "used": "used {date}",
+      "revoked": "revoked",
+      "expired": "expired"
     }
   }
 }

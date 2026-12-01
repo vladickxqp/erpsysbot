@@ -77,7 +77,7 @@ export function LoginForm() {
   );
 }
 
-export function RegisterForm() {
+export function RegisterForm({ invite }: { invite?: string }) {
   const t = useTranslations("auth");
   const tl = useTranslations("locales");
   const current = useLocale() as Locale;
@@ -106,6 +106,7 @@ export function RegisterForm() {
               accept_terms: form.get("accept_terms") === "on",
               accept_privacy: form.get("accept_privacy") === "on",
               confirm_age: form.get("confirm_age") === "on",
+              invite: invite || null,
             },
           }),
         );

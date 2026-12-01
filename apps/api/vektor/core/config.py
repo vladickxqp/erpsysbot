@@ -24,7 +24,7 @@ class Settings(BaseSettings):
     secret_key: str = ""
     session_days: int = 30
     min_age: int = 16
-    registration: str = "open"
+    registration: str = "open"  # open | invite | closed
     legal_dir: str = "/app/legal"
 
     ai_provider: str = "anthropic"

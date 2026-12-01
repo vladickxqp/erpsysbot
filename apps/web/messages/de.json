@@ -57,7 +57,9 @@
     "unknown": "Etwas ist schiefgelaufen. Bitte erneut versuchen.",
     "reconnecting": "Server wird aktualisiert, die Seite öffnet sich von selbst",
     "unavailable": "Server gerade nicht erreichbar",
-    "reload": "Neu laden"
+    "reload": "Neu laden",
+    "invite_required": "Registrierung nur mit Einladung.",
+    "invite_invalid": "Der Einladungslink ist ungültig: schon benutzt, widerrufen oder abgelaufen."
   },
   "home": {
     "welcome": "Willkommen, {name}",
@@ -901,6 +903,26 @@
       "best": "Beste (PASS)",
       "nothing": "keine",
       "legend": "Grün = bestanden, gelb = Beobachtung, rot = verworfen. ● handelt im Demo, ○ wird im Paper beobachtet."
+    }
+  },
+  "invites": {
+    "title": "Einladungen",
+    "create": "Link erstellen",
+    "copy": "Kopieren",
+    "copied": "Kopiert",
+    "once": "Der Link wird nur einmal angezeigt. Gültig 7 Tage, für eine Registrierung.",
+    "revoke": "Widerrufen",
+    "none": "Noch keine Einladungen.",
+    "mode": {
+      "open": "Registrierung für alle offen",
+      "invite": "Registrierung nur mit Einladung",
+      "closed": "Registrierung geschlossen"
+    },
+    "state": {
+      "open": "gültig bis {date}",
+      "used": "benutzt am {date}",
+      "revoked": "widerrufen",
+      "expired": "abgelaufen"
     }
   }
 }

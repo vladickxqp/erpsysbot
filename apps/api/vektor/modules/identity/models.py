@@ -79,3 +79,17 @@ class AuditEntry(IdMixin, CreatedMixin, Base):
     ip_hash: Mapped[str | None] = mapped_column(String(32))
 
     __table_args__ = (Index("ix_audit_log_user_created", "user_id", "created_at"),)
+
+
+class Invite(IdMixin, CreatedMixin, Base):
+    """A one-time registration link. Only the token's hash is stored."""
+
+    __tablename__ = "invites"
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    used_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

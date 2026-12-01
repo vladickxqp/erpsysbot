@@ -5,6 +5,7 @@ import { apiGet } from "@/lib/api-server";
 import type { Me, SessionInfo } from "@/lib/api-types";
 import { DataControls, PasswordForm, ProfileForm, SessionList } from "./settings-forms";
 import { ExchangeKey, type ExchangeStatus } from "./exchange-key";
+import { type InviteList, Invites } from "./invites";
 import { TelegramLink, type TelegramStatus } from "./telegram-link";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -12,16 +13,18 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function SettingsPage() {
-  const [me, sessions, telegram, demoKey, liveKey] = await Promise.all([
+  const [me, sessions, telegram, demoKey, liveKey, invites] = await Promise.all([
     apiGet<Me>("/api/me"),
     apiGet<SessionInfo[]>("/api/me/sessions"),
     apiGet<TelegramStatus>("/api/telegram"),
     apiGet<ExchangeStatus>("/api/exchange/credentials/demo"),
     apiGet<ExchangeStatus>("/api/exchange/credentials/live"),
+    apiGet<InviteList>("/api/admin/invites"),
   ]);
   const tt = await getTranslations("telegram");
   const tx = await getTranslations("exchangeKey");
   const t = await getTranslations("settings");
+  const ti = await getTranslations("invites");
   if (!me.ok) throw new Error(me.code);
   return (
     <div className="max-w-3xl space-y-5">
@@ -41,6 +44,11 @@ export default async function SettingsPage() {
       <Panel title={tx("title")}>
         <ExchangeKey environment="live" initial={liveKey.ok ? liveKey.data : { configured: false, connected: false }} />
       </Panel>
+      {me.data.is_admin && invites.ok && (
+        <Panel title={ti("title")}>
+          <Invites initial={invites.data} />
+        </Panel>
+      )}
       <Panel title={t("sessions")}>
         <SessionList sessions={sessions.ok ? sessions.data : []} />
       </Panel>

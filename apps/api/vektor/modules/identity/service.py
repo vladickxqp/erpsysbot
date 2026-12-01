@@ -30,9 +30,7 @@ def audit(db: Session, user_id: uuid.UUID | None, action: str, ip: str | None = 
 
 
 def register(db: Session, data: RegisterIn) -> User:
-    settings = get_settings()
-    if settings.registration != "open":
-        raise AppError("registration_closed", 403)
+    # who may register at all is decided by identity.invites.check before this is called
     if not (data.accept_terms and data.accept_privacy and data.confirm_age):
         raise AppError("consent_required", 422)
     email = data.email.strip().lower()

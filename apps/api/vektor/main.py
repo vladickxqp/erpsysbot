@@ -22,6 +22,7 @@ def create_app() -> FastAPI:
     from vektor.modules.backtest.service import router as backtest_router
     from vektor.modules.bot.router import router as bot_router
     from vektor.modules.exchange.service import router as exchange_router
+    from vektor.modules.identity.invites import router as invites_router
     from vektor.modules.identity.router import router as identity_router
     from vektor.modules.marketdata.router import router as market_router
     from vektor.modules.notify.router import router as notify_router
@@ -34,6 +35,7 @@ def create_app() -> FastAPI:
     app.add_middleware(OriginCheck)
     errors.install(app)
     app.include_router(identity_router, prefix="/api")
+    app.include_router(invites_router, prefix="/api")
     app.include_router(ai_router, prefix="/api")
     app.include_router(market_router, prefix="/api")
     app.include_router(signals_router, prefix="/api")
