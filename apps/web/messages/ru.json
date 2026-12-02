@@ -1001,7 +1001,7 @@
     "pipeline": "Путь в Demo",
     "signals": "Сигналы",
     "days": "Дни",
-    "inDemo": "в Demo с {d}",
+    "inDemo": "торгует с {d}",
     "next": "Следующий пересчёт",
     "nothing": "Нет комбинаций в Paper или Demo",
     "kinds": {
@@ -1014,6 +1014,18 @@
       "notify.telegram": "Отправка в Telegram",
       "notify.daily_report": "Ежедневный отчёт",
       "sentiment.fng": "Индекс страха и жадности"
-    }
+    },
+    "seconds": "сек до такта",
+    "botOn": "Бот следит за рынком",
+    "botOff": "Бот не торгует ({s})",
+    "botLine": "Demo, {market} · открытых позиций: {n}",
+    "futures": "фьючерсы",
+    "spot": "спот",
+    "liveOn": "данные обновляются",
+    "liveLost": "нет связи с сервером, пробую снова",
+    "rule": "Demo после {s} сигналов за {d}+ дней",
+    "laneAria": "{s} сигналов, {d} дней",
+    "computing": "Расчёты",
+    "idleUntil": "Следующий пересчёт через {d} д {h} ч — {when}"
   }
 }

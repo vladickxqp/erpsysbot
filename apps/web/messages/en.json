@@ -1001,7 +1001,7 @@
     "pipeline": "Path to Demo",
     "signals": "Signals",
     "days": "Days",
-    "inDemo": "in Demo since {d}",
+    "inDemo": "trading since {d}",
     "next": "Next evaluation",
     "nothing": "No combination in Paper or Demo",
     "kinds": {
@@ -1014,6 +1014,18 @@
       "notify.telegram": "Sending to Telegram",
       "notify.daily_report": "Daily report",
       "sentiment.fng": "Fear & greed"
-    }
+    },
+    "seconds": "s to next check",
+    "botOn": "The bot is watching the market",
+    "botOff": "The bot is not trading ({s})",
+    "botLine": "Demo, {market} · open positions: {n}",
+    "futures": "futures",
+    "spot": "spot",
+    "liveOn": "data is updating",
+    "liveLost": "no connection, trying again",
+    "rule": "Demo after {s} signals over {d}+ days",
+    "laneAria": "{s} signals, {d} days",
+    "computing": "Computations",
+    "idleUntil": "Next evaluation in {d} d {h} h — {when}"
   }
 }
