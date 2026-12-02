@@ -185,3 +185,22 @@ def test_short_side_is_measured_with_the_same_evaluation():
     d = out["detail"]
     assert out["status"] in scoring.STATUSES and d["all"]["trades"] > 0
     assert d["all"]["trades"] == d["in_sample"]["trades"] + d["out_of_sample"]["trades"]
+
+
+def test_market_phases_show_the_state_and_what_worked_in_that_trend(client):
+    from vektor.modules.signals.models import MarketState
+
+    register(client)
+    with new_session() as db:
+        now = service.datetime.now(service.UTC)
+        db.add(MarketState(exchange="bybit", symbol="SOL/USDT", state="bearish/compression", since=now))
+        ev = fake_evaluate(db, uuid.uuid4(), "SOL/USDT", "donchian_trend.short")
+        ev.detail = {
+            "quality": {"reasons": []},
+            "by_trend": {"bearish": {"trades": 12, "net_profit": 3.5, "profit_factor": 1.6}},
+        }
+        db.commit()
+    rows = {r["symbol"]: r for r in client.get("/api/market/phases").json()}
+    sol = rows["SOL/USDT"]
+    assert sol["state"] == "bearish/compression" and sol["history"][0]["strategy"] == "donchian_trend.short"
+    assert rows["BTC/USDT"]["state"] is None and rows["BTC/USDT"]["history"] == []

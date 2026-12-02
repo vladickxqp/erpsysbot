@@ -937,5 +937,13 @@
       "account_disabled": "Dieses Konto ist deaktiviert.",
       "unknown": "Anmeldung fehlgeschlagen. Bitte erneut versuchen."
     }
+  },
+  "phases": {
+    "title": "Marktphasen",
+    "intro": "Trend und Volatilität jedes Coins auf 4-Stunden-Kerzen, und welche Strategien in so einem Trend in 4 Jahren verdient haben.",
+    "since": "seit {date}",
+    "history": "In so einer Phase in 4 Jahren (Ergebnis · Trades):",
+    "noHistory": "Zu wenige Trades in dieser Phase für eine Aussage.",
+    "legend": "Die Historie ist Vergangenheit, kein Versprechen. Der Bot handelt nur, was die Bewertung und die Bestätigung durch Signale bestanden hat."
   }
 }

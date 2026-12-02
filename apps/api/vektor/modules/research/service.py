@@ -366,3 +366,43 @@ def run_now(auth: Authenticated = Depends(require_admin), db: Session = Depends(
     run_id = start_run(db)
     audit(db, auth.user.id, "research_run", None)
     return {"started": True, "run": str(run_id)}
+
+
+@router.get("/market/phases")
+def phases(auth: Authenticated = Depends(current), db: Session = Depends(get_db)):
+    """Per pair: the market phase now, since when, and how each strategy did in this kind of trend (4 years)."""
+    from vektor.modules.signals.models import MarketState
+
+    settings = get_settings()
+    newest: dict[tuple[str, str], StrategyEvaluation] = {(e.strategy_id, e.symbol): e for e in latest(db)}
+    out = []
+    for symbol in settings.symbols:
+        row = db.get(MarketState, (settings.exchange, symbol))
+        state = row.state if row else None
+        trend = state.split("/")[0] if state else None
+        history = []
+        for (sid, sym), ev in newest.items():
+            if sym != symbol or ev.status == "ERROR":
+                continue
+            r = (ev.detail.get("by_trend") or {}).get(trend) if trend else None
+            if not r or r["trades"] < 5:
+                continue
+            history.append(
+                {
+                    "strategy": sid,
+                    "status": ev.status,
+                    "trades": r["trades"],
+                    "net_profit": r["net_profit"],
+                    "profit_factor": r["profit_factor"],
+                }
+            )
+        history.sort(key=lambda h: -h["net_profit"])
+        out.append(
+            {
+                "symbol": symbol,
+                "state": state,
+                "since": row.since.isoformat() if row else None,
+                "history": history[:4],
+            }
+        )
+    return out
