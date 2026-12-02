@@ -90,3 +90,16 @@ def test_demo_futures_check_trade_goes_through_the_futures_executor(demo, monkey
         db.commit()
         pos = db.get(Position, pid)
         assert pos.status == "closed" and pos.exit_reason == "stop_loss" and pos.pnl < 0
+
+
+def test_check_trades_do_not_count_towards_the_losing_streak(user):  # noqa: F811
+    with new_session() as db:
+        setup_market(db)
+        bot, account = running_bot(db, user)
+        db.commit()
+        for i in range(3):
+            pos = service.test_trade(db, bot, quote(), now=NOW + timedelta(hours=i), market_kind="perp")
+            service.close_position(db, pos, pos.entry_price, "test_done", NOW + timedelta(hours=i, minutes=15))
+            db.commit()
+        assert account.consecutive_losses == 0 and account.last_loss_at is None
+        assert service.test_trade(db, bot, quote(), now=NOW + timedelta(hours=4)) is not None

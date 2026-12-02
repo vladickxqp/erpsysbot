@@ -364,7 +364,9 @@ def close_position(
         pos.pnl = proceeds - fee - (pos.qty * pos.entry_price + pos.entry_fee)
     pos.exit_price, pos.exit_fee, pos.exit_reason, pos.closed_at = price, fee, reason, when
     pos.status = "closed"
-    if pos.pnl <= 0:
+    if pos.strategy_id == TEST:
+        pass  # a check trade loses its fees by design: it must not start the pause after a losing streak
+    elif pos.pnl <= 0:
         account.consecutive_losses += 1
         account.last_loss_at = when
     else:
@@ -1011,10 +1013,19 @@ def tick(db: Session, bot: Bot, quote: Quote = live_quote, now: datetime | None 
     for sig in signals:
         blocked = not_selected(db, bot, sig)
         if blocked:
-            if not db.scalar(select(BotEvent.id).where(BotEvent.owner_id == bot.owner_id,
-                                                       BotEvent.data["signal"].astext == str(sig.id))):
-                event(db, bot.owner_id, "rejected", f"{sig.symbol} {sig.strategy_id}: {blocked}",
-                      signal=str(sig.id), reasons=[blocked])
+            if not db.scalar(
+                select(BotEvent.id).where(
+                    BotEvent.owner_id == bot.owner_id, BotEvent.data["signal"].astext == str(sig.id)
+                )
+            ):
+                event(
+                    db,
+                    bot.owner_id,
+                    "rejected",
+                    f"{sig.symbol} {sig.strategy_id}: {blocked}",
+                    signal=str(sig.id),
+                    reasons=[blocked],
+                )
             continue
         _enter(db, bot, sig, settings, state, quotes, ex, account, now)
     bot.last_tick_at = now
