@@ -98,6 +98,7 @@ def main() -> None:
     last_poll = 0.0
     last_beat = 0.0
     last_sentiment = 0.0
+    last_watch = time.monotonic()  # first check after the start has settled
     done_jobs = 0
     report_day = None
     while not _stop:
@@ -141,6 +142,16 @@ def main() -> None:
                 schedule_once("research.manage")  # hourly: forward results and demo trades move the stages
             except Exception:  # noqa: BLE001 - research must never stop the worker loop
                 log.warning("research scheduling failed", exc_info=True)
+        from vektor.modules.admin import watch
+
+        if time.monotonic() - last_watch > watch.EVERY_SECONDS:
+            last_watch = time.monotonic()
+            try:
+                with new_session() as db:
+                    watch.run(db, get_settings().app_url.rstrip("/") + "/api/healthz")
+                    db.commit()
+            except Exception:  # noqa: BLE001 - watching must never stop the worker loop
+                log.warning("public check failed", exc_info=True)
         if time.monotonic() - last_housekeeping > 600:
             with new_session() as db:
                 queue.recover_stale(db)

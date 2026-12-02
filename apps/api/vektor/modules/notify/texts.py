@@ -117,6 +117,10 @@ T = {
         "serverStopText": "Перезапуск или выключение. Стоп-ордера на бирже остаются.",
         "backOnline": "Сервер снова на связи",
         "backOnlineText": "Перерыв {minutes} мин · {start} – {end} UTC\nБот продолжает работу.",
+        "publicDown": "Сайт недоступен из интернета",
+        "publicDownText": "С {start} UTC сайт не открывается снаружи (туннель или интернет ноутбука). Бот внутри продолжает работать, стопы лежат на бирже.",
+        "publicUp": "Сайт снова доступен",
+        "publicUpText": "Перерыв {minutes} мин · {start} – {end} UTC",
         "never": "ещё не было",
         "noPositions": "Открытых позиций нет.",
         "noSignals": "Сигналов пока не было.",
@@ -255,6 +259,10 @@ T = {
         "serverStopText": "Neustart oder Abschaltung. Stop-Orders auf der Börse bleiben bestehen.",
         "backOnline": "Server wieder erreichbar",
         "backOnlineText": "Unterbrechung {minutes} min · {start} – {end} UTC\nDer Bot arbeitet weiter.",
+        "publicDown": "Website von außen nicht erreichbar",
+        "publicDownText": "Seit {start} UTC öffnet sich die Website von außen nicht (Tunnel oder Internet des Laptops). Der Bot arbeitet intern weiter, die Stops liegen an der Börse.",
+        "publicUp": "Website wieder erreichbar",
+        "publicUpText": "Unterbrechung {minutes} min · {start} – {end} UTC",
         "never": "noch nie",
         "noPositions": "Keine offenen Positionen.",
         "noSignals": "Noch keine Signale.",
@@ -393,6 +401,10 @@ T = {
         "serverStopText": "Restart or shutdown. Stop orders on the exchange stay in place.",
         "backOnline": "Server back online",
         "backOnlineText": "Gap {minutes} min · {start} – {end} UTC\nThe bot carries on.",
+        "publicDown": "Website not reachable from the internet",
+        "publicDownText": "Since {start} UTC the website does not open from outside (tunnel or the laptop's internet). The bot keeps working inside, the stops rest on the exchange.",
+        "publicUp": "Website reachable again",
+        "publicUpText": "Break {minutes} min · {start} – {end} UTC",
         "never": "never",
         "noPositions": "No open positions.",
         "noSignals": "No signals yet.",
@@ -601,6 +613,16 @@ def server_stop(loc: str) -> str:
 def back_online(loc: str, minutes: int, start: str, end: str) -> str:
     t = T[loc]
     return head("🔌", t["backOnline"], t["backOnlineText"].format(minutes=minutes, start=start, end=end))
+
+
+def public_down(loc: str, start: str) -> str:
+    t = T[loc]
+    return head("🌐", t["publicDown"], t["publicDownText"].format(start=start))
+
+
+def public_up(loc: str, minutes: int, start: str, end: str) -> str:
+    t = T[loc]
+    return head("🌐", t["publicUp"], t["publicUpText"].format(minutes=minutes, start=start, end=end))
 
 
 # --- replies to commands ------------------------------------------------------------------------------------
