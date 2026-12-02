@@ -224,7 +224,7 @@ export function BotControls({ initial, strategies, symbols }: { initial: BotStat
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm text-text-2">{t("futures.maxLeverage")}:</span>
-            {(bot.leverages ?? [1, 5, 10, 25, 50, 100]).map((x) => {
+            {(bot.leverages ?? [1, 2, 3, 5, 10, 15, 20, 25, 50, 100]).map((x) => {
               const active = Number(bot.risk.max_leverage ?? 1) === x;
               return (
                 <button

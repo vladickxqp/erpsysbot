@@ -147,7 +147,7 @@ def executor_for(db: Session, bot: Bot):
 
 
 PERP_FEE = D("0.00055")
-LEVERAGES = (1, 5, 10, 25, 50, 100)  # the ceilings offered in the interface
+LEVERAGES = (1, 2, 3, 5, 10, 15, 20, 25, 50, 100)  # the ceilings offered in the interface
 
 
 def perp_executor_for(base, side: str, leverage: int = 1):
@@ -1011,19 +1011,10 @@ def tick(db: Session, bot: Bot, quote: Quote = live_quote, now: datetime | None 
     for sig in signals:
         blocked = not_selected(db, bot, sig)
         if blocked:
-            if not db.scalar(
-                select(BotEvent.id).where(
-                    BotEvent.owner_id == bot.owner_id, BotEvent.data["signal"].astext == str(sig.id)
-                )
-            ):
-                event(
-                    db,
-                    bot.owner_id,
-                    "rejected",
-                    f"{sig.symbol} {sig.strategy_id}: {blocked}",
-                    signal=str(sig.id),
-                    reasons=[blocked],
-                )
+            if not db.scalar(select(BotEvent.id).where(BotEvent.owner_id == bot.owner_id,
+                                                       BotEvent.data["signal"].astext == str(sig.id))):
+                event(db, bot.owner_id, "rejected", f"{sig.symbol} {sig.strategy_id}: {blocked}",
+                      signal=str(sig.id), reasons=[blocked])
             continue
         _enter(db, bot, sig, settings, state, quotes, ex, account, now)
     bot.last_tick_at = now
