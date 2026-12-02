@@ -103,3 +103,71 @@ def test_check_trades_do_not_count_towards_the_losing_streak(user):  # noqa: F81
             db.commit()
         assert account.consecutive_losses == 0 and account.last_loss_at is None
         assert service.test_trade(db, bot, quote(), now=NOW + timedelta(hours=4)) is not None
+
+
+def test_funding_is_part_of_a_futures_result(user):  # noqa: F811
+    from vektor.modules.marketdata.models import Candle, DerivativesMetric
+
+    with new_session() as db:
+        setup_market(db)
+        bot, account = running_bot(db, user)
+        bot.market = "perp"
+        add_signal(db, created=NOW - timedelta(minutes=5))
+        db.commit()
+        service.tick(db, bot, quote(), now=NOW)
+        db.commit()
+        pos = db.scalars(select(Position)).one()
+        at = (NOW + timedelta(hours=8)).replace(hour=16, minute=0, second=0, microsecond=0)
+        db.add(DerivativesMetric(exchange="bybit", symbol="BTC/USDT", metric="funding", ts=at, value=D("0.0001")))
+        for i in range(-2, 3):
+            t = at + timedelta(minutes=15 * i)
+            db.add(
+                Candle(
+                    exchange="bybit",
+                    symbol="BTC/USDT",
+                    timeframe="15m",
+                    ts=t,
+                    open=D("60100"),
+                    high=D("60200"),
+                    low=D("60000"),
+                    close=D("60100"),
+                    volume=D("1"),
+                )
+            )
+        db.commit()
+        service.manage(db, pos, at + timedelta(hours=1))
+        assert pos.funding == pytest.approx(pos.qty * D("60100") * D("0.0001"))  # a long pays
+        service.close_position(db, pos, D("60100"), "take_profit", at + timedelta(hours=1))
+        move = pos.qty * (D("60100") - pos.entry_price)
+        assert pos.pnl == pytest.approx(move - pos.entry_fee - pos.exit_fee - pos.funding)
+        assert account.cash == pytest.approx(D("100") + pos.pnl)
+
+
+def test_risk_base_moves_in_steps():
+    from vektor.modules.bot.models import PaperAccount
+
+    a = PaperAccount(initial_balance=D("100"), cash=D("100"), peak_equity=D("100"), day_start_equity=D("100"))
+    assert service.step_risk_base(a, D("100"), NOW) and a.risk_base == D("100")
+    assert not service.step_risk_base(a, D("103"), NOW + timedelta(days=1))  # a small swing keeps the base
+    assert service.step_risk_base(a, D("106"), NOW + timedelta(days=2)) and a.risk_base == D("106")  # 5 % step
+    assert service.step_risk_base(a, D("107"), NOW + timedelta(days=9)) and a.risk_base == D("107")  # weekly
+
+
+def test_unknown_exchange_position_blocks_that_coin(demo, monkeypatch):  # noqa: F811
+    fake, owner = demo
+
+    class Ccxt:
+        def fetch_positions(self, symbols):
+            return [{"symbol": "BTC/USDT:USDT", "side": "long", "contracts": 0.5}]
+
+    fake.ex = Ccxt()
+    with new_session() as db:
+        bot, _ = service.get_or_create(db, owner)
+        service.tick(db, bot, quote(), now=NOW)
+        db.commit()
+        assert db.scalars(select(Position)).all() == []  # the signal on BTC was not taken
+        from vektor.modules.bot.models import BotEvent
+
+        msgs = [e.message for e in db.scalars(select(BotEvent))]
+        assert any("does not know" in m for m in msgs)
+        assert any("unknown_exchange_position" in m for m in msgs)

@@ -162,3 +162,12 @@ def test_market_state_change_is_reported_once_and_small_shifts_are_not(client, m
         notes = [n.text for n in db.scalars(select(Notification).where(Notification.kind == "regime"))]
         assert len(notes) == 1 and "SOL" in notes[0] and "боковик" in notes[0] and "падение" in notes[0]
         assert db.get(MarketState, ("bybit", "SOL/USDT")).state == "sideways/compression"
+
+
+def test_a_spike_bar_gives_no_signal():
+    idx = pd.date_range("2026-11-01", periods=40, freq="1h", tz="UTC")
+    calm = pd.DataFrame({"high": 101.0, "low": 99.0, "atr14": 2.0, "close": 100.0}, index=idx)
+    assert not service.spike(calm)
+    spiky = calm.copy()
+    spiky.iloc[-1, spiky.columns.get_loc("high")] = 115.0
+    assert service.spike(spiky)

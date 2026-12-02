@@ -147,6 +147,16 @@ def executor_for(db: Session, bot: Bot):
 
 
 PERP_FEE = D("0.00055")
+FUNDING_HOURS = (0, 8, 16)
+
+
+def funding_rate(db: Session, exchange: str, symbol: str, at: datetime) -> Decimal | None:
+    from vektor.modules.marketdata.models import DerivativesMetric
+
+    row = db.get(DerivativesMetric, (exchange, symbol, "funding", at))
+    return row.value if row is not None else None
+
+
 LEVERAGES = (1, 2, 3, 5, 10, 15, 20, 25, 50, 100)  # the ceilings offered in the interface
 
 
@@ -356,8 +366,9 @@ def close_position(
     if pos.market == "perp":
         fee = proceeds * PERP_FEE if fee is None else fee
         move = _sign(pos) * sold * (price - pos.entry_price)
-        account.cash += (pos.margin or 0) + move - fee
-        pos.pnl = move - fee - pos.entry_fee
+        paid = pos.funding or 0
+        account.cash += (pos.margin or 0) + move - fee - paid
+        pos.pnl = move - fee - pos.entry_fee - paid
     else:
         fee = proceeds * FEE if fee is None else fee
         account.cash += proceeds - fee
@@ -478,6 +489,11 @@ def manage(db: Session, pos: Position, now: datetime, ex=None) -> None:
         end = (ts + M15).to_pydatetime()
         if end > now:
             break
+        settles = ts.minute == 0 and ts.hour in FUNDING_HOURS and ts.to_pydatetime() > pos.opened_at
+        if pos.market == "perp" and settles:
+            rate = funding_rate(db, pos.exchange, pos.symbol, ts.to_pydatetime())
+            if rate is not None:  # a positive rate: longs pay, shorts receive
+                pos.funding = (pos.funding or 0) + _sign(pos) * rate * pos.qty * D(str(bar["open"]))
         low, high, opn = D(str(bar["low"])), D(str(bar["high"])), D(str(bar["open"]))
         short = pos.side == "short"
         best, worst = (low, high) if short else (high, low)
@@ -669,6 +685,20 @@ def not_selected(db: Session, bot: Bot, sig: TradingSignal) -> str | None:
     return None
 
 
+RISK_BASE_STEP = D("0.05")  # a 5 % change of the capital moves the base for the trade size
+RISK_BASE_EVERY = timedelta(days=7)
+
+
+def step_risk_base(account: PaperAccount, eq: Decimal, now: datetime) -> bool:
+    """Move the base for the trade size only weekly or after a 5 % change, not with every swing of the capital."""
+    base = account.risk_base
+    due = base is None or account.risk_base_at is None or now - account.risk_base_at >= RISK_BASE_EVERY
+    if not due and base and abs(eq / base - 1) < RISK_BASE_STEP:
+        return False
+    account.risk_base, account.risk_base_at = eq, now
+    return True
+
+
 def account_state(db: Session, bot: Bot, account: PaperAccount, eq: Decimal) -> AccountState:
     return AccountState(
         equity=eq,
@@ -679,6 +709,7 @@ def account_state(db: Session, bot: Bot, account: PaperAccount, eq: Decimal) -> 
         open_positions=len(open_positions(db, bot.owner_id)) + _opening(db, bot.owner_id),
         consecutive_losses=account.consecutive_losses,
         last_loss_at=account.last_loss_at,
+        risk_equity=account.risk_base or D(0),
         open_risk_long=sum((p.initial_risk for p in open_positions(db, bot.owner_id) if p.side != "short"), D(0)),
         open_risk_short=sum((p.initial_risk for p in open_positions(db, bot.owner_id) if p.side == "short"), D(0)),
         open_symbols=frozenset(
@@ -939,6 +970,42 @@ def _enter(
     return pos, []
 
 
+def unknown_positions(db: Session, bot: Bot, ex) -> set[str]:
+    """Futures positions on the exchange without a position in the bot (opened by hand or lost): reported, and
+    the bot opens nothing new on that coin until they are gone."""
+    if ex is None or not hasattr(ex, "ex"):
+        return set()
+    from vektor.modules.execution.bybit_perp import perp
+
+    try:
+        rows = ex.ex.fetch_positions([perp(s) for s in bot.symbols])
+    except Exception:  # noqa: BLE001 - unknown state: no entries is the careful answer only for real trouble
+        return set()
+    known = {
+        (p.symbol, p.side)
+        for p in db.scalars(
+            select(Position).where(
+                Position.owner_id == bot.owner_id, Position.market == "perp", Position.status.in_(("open", "opening"))
+            )
+        )
+    }
+    found = set()
+    for r in rows:
+        size = D(str(r.get("contracts") or 0))
+        symbol = (r.get("symbol") or "").split(":")[0]
+        if size > 0 and (symbol, r.get("side")) not in known:
+            found.add(symbol)
+            event(
+                db,
+                bot.owner_id,
+                "error",
+                f"{symbol}: {r.get('side')} position of {size} on the exchange that the bot does not know; "
+                "no new trades on this coin until it is closed",
+                symbol=symbol,
+            )
+    return found
+
+
 def tick(db: Session, bot: Bot, quote: Quote = live_quote, now: datetime | None = None) -> None:
     now = now or datetime.now(UTC)
     _, account = get_or_create(db, bot.owner_id)
@@ -971,6 +1038,7 @@ def tick(db: Session, bot: Bot, quote: Quote = live_quote, now: datetime | None 
     week = f"{iso.year}-W{iso.week:02d}"
     if account.week != week:
         account.week, account.week_start_equity = week, eq
+    step_risk_base(account, eq, now)
     account.peak_equity = max(account.peak_equity, eq)
     floor = capital_floor(bot, account)
     if eq <= floor and (bot.status != "STOPPED" or held):
@@ -1016,8 +1084,9 @@ def tick(db: Session, bot: Bot, quote: Quote = live_quote, now: datetime | None 
         )
         .order_by(TradingSignal.created_at)
     ).all()
+    unknown = unknown_positions(db, bot, ex)
     for sig in signals:
-        blocked = not_selected(db, bot, sig)
+        blocked = "unknown_exchange_position" if sig.symbol in unknown else not_selected(db, bot, sig)
         if blocked:
             if not db.scalar(
                 select(BotEvent.id).where(

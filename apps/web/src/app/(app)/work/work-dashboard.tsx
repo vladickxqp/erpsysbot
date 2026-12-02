@@ -22,7 +22,7 @@ const TICK_S = 120; // the bot looks at the market every two minutes
 
 function prettyName(sid: string) {
   const base = sid.replace(/\.short$/, "").replace(/_/g, " ");
-  const name = base.charAt(0).toUpperCase() + base.slice(1);
+  const name = base.replace(/(^|\s)\w/g, (c) => c.toUpperCase());
   return { name, short: sid.endsWith(".short") };
 }
 

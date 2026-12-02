@@ -54,6 +54,7 @@ class AccountState:
     # highest correlation of the candidate with an open position (hourly returns, 30 days); None = nothing open
     correlation: Decimal | None = None
     open_risk_long: Decimal = D(0)  # sum of the planned risk of open long positions
+    risk_equity: Decimal = D(0)  # capital the trade size is computed from (stepped); 0 = the current equity
     open_risk_short: Decimal = D(0)
 
 
@@ -178,7 +179,8 @@ def approve(p: Proposal, s: RiskSettings, a: AccountState, inst: Instrument, m: 
     per_unit_reward = (take - fill) - take * (s.fee_rate + s.slippage_rate) - fill * s.fee_rate
     if per_unit_reward / per_unit_risk < s.min_reward_risk:
         return RiskDecision(False, ["reward_too_small"])
-    risk_amount = min(a.equity * s.risk_per_trade, a.equity * s.max_portfolio_heat - a.open_risk_long)
+    sized_on = a.risk_equity or a.equity
+    risk_amount = min(sized_on * s.risk_per_trade, a.equity * s.max_portfolio_heat - a.open_risk_long)
     if risk_amount <= 0:
         return RiskDecision(False, ["portfolio_heat"])
     if a.day_start_equity > 0:  # never risk more than what is left of today's loss limit
@@ -252,7 +254,8 @@ def _approve_perp(p: Proposal, s: RiskSettings, a: AccountState, inst: Instrumen
         return RiskDecision(False, ["reward_too_small"])
     leverage = safe_leverage(move_risk / fill, s)
     open_same = a.open_risk_short if short else a.open_risk_long
-    risk_amount = min(a.equity * s.risk_per_trade, a.equity * s.max_portfolio_heat - open_same)
+    sized_on = a.risk_equity or a.equity
+    risk_amount = min(sized_on * s.risk_per_trade, a.equity * s.max_portfolio_heat - open_same)
     if risk_amount <= 0:
         return RiskDecision(False, ["portfolio_heat"])
     if a.day_start_equity > 0:

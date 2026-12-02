@@ -58,6 +58,9 @@ class PaperAccount(IdMixin, UpdatedMixin, Base):
     week_start_equity: Mapped[Decimal | None] = mapped_column(Numeric(28, 8))
     consecutive_losses: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     last_loss_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # capital the trade size is computed from; moves in steps (weekly or on a 5 % change), not on every tick
+    risk_base: Mapped[Decimal | None] = mapped_column(Numeric(28, 8))
+    risk_base_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Position(IdMixin, UpdatedMixin, Base):
@@ -102,6 +105,8 @@ class Position(IdMixin, UpdatedMixin, Base):
     leverage: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
     margin: Mapped[Decimal | None] = mapped_column(Numeric(28, 12))
     liquidation: Mapped[Decimal | None] = mapped_column(Numeric(28, 12))
+    # futures: funding paid (+) or received (-) while the position was open, part of its result
+    funding: Mapped[Decimal] = mapped_column(Numeric(28, 12), nullable=False, default=0, server_default="0")
 
     __table_args__ = (
         Index("ix_positions_owner_status", "owner_id", "status"),

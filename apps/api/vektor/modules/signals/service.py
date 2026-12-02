@@ -39,6 +39,8 @@ def scan_symbol(db: Session, exchange: str, symbol: str, now: datetime | None = 
     candle_close = f1.index[-1] + H1
     if now - candle_close > timedelta(hours=2):
         return []  # data is stale: never signal on old candles
+    if spike(f1):
+        return []  # a bar far outside the usual range is more often a bad print than a real move
     reg = classify(f4, higher_trend=None)
     # short sides: the same strategies on the mirrored price (k / price); their levels come back as k / level
     k = float(h1["close"].iloc[-1]) ** 2
@@ -73,6 +75,17 @@ def scan_symbol(db: Session, exchange: str, symbol: str, now: datetime | None = 
             if signal is not None:
                 created.append(signal)
     return created
+
+
+SPIKE_ATR = 6.0
+
+
+def spike(f1: pd.DataFrame) -> bool:
+    """The last closed hour spans more than SPIKE_ATR times the usual range (ATR of the hours before)."""
+    if len(f1) < 20:
+        return False
+    last, atr = f1.iloc[-1], f1["atr14"].iloc[-2]
+    return bool(atr and not pd.isna(atr) and (last["high"] - last["low"]) > SPIKE_ATR * atr)
 
 
 def _mirror(df: pd.DataFrame, k: float) -> pd.DataFrame:
