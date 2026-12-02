@@ -29,6 +29,11 @@ class RiskSettings:
     min_reward_risk: Decimal = D("1.2")  # at the live fill price, after costs
     # a second position that moves almost like an open one doubles the same bet
     max_correlation: Decimal = D("0.8")
+    # futures: the owner's ceiling; the trade uses the highest leverage at which the liquidation price stays
+    # at least liquidation_safety times as far away as the stop. Leverage never changes the risk of a trade.
+    max_leverage: int = 1
+    maintenance_margin: Decimal = D("0.005")
+    liquidation_safety: Decimal = D("2")
 
 
 @dataclass
@@ -74,6 +79,7 @@ class Proposal:
     take: Decimal
     signal_id: str
     side: str = "long"  # short: stop above the entry, target below
+    market: str = "spot"  # spot | perp (USDT perpetual future; shorts are always perp)
 
 
 @dataclass
@@ -87,6 +93,9 @@ class RiskDecision:
     take: Decimal = D(0)
     risk_amount: Decimal = D(0)
     notional: Decimal = D(0)
+    leverage: int = 1
+    margin: Decimal = D(0)  # own money locked for the position (= notional on spot)
+    liquidation: Decimal | None = None  # futures only
 
 
 def floor_step(value: Decimal, step: Decimal) -> Decimal:
@@ -149,8 +158,8 @@ def approve(p: Proposal, s: RiskSettings, a: AccountState, inst: Instrument, m: 
     if reasons:
         return RiskDecision(False, reasons)
 
-    if short:
-        return _approve_short(p, s, a, inst, m)
+    if short or p.market == "perp":
+        return _approve_perp(p, s, a, inst, m)
     # Levels on the price grid: stop rounded up (closer, less risk), target rounded down.
     stop = ceil_step(p.stop, inst.price_tick)
     take = floor_step(p.take, inst.price_tick)
@@ -196,48 +205,76 @@ def approve(p: Proposal, s: RiskSettings, a: AccountState, inst: Instrument, m: 
     )
 
 
-def _size(
-    s: RiskSettings, a: AccountState, inst: Instrument, fill: Decimal, per_unit_risk: Decimal
-) -> RiskDecision | Decimal:
-    """Quantity from the risk budget, capped by free money; or the refusal."""
+def safe_leverage(stop_distance: Decimal, s: RiskSettings) -> int:
+    """Highest whole leverage <= the owner's ceiling whose liquidation is safely beyond the stop.
+
+    Isolated margin: liquidation sits about (1 / leverage - maintenance margin) away from the entry.
+    """
+    if stop_distance <= 0:
+        return 1
+    limit = 1 / (s.liquidation_safety * stop_distance + s.maintenance_margin)
+    return max(1, min(int(s.max_leverage), int(limit)))
+
+
+def liquidation_price(entry: Decimal, leverage: int, side: str, s: RiskSettings) -> Decimal:
+    gap = D(1) / D(leverage) - s.maintenance_margin
+    return entry * (1 - gap) if side == "long" else entry * (1 + gap)
+
+
+def _approve_perp(p: Proposal, s: RiskSettings, a: AccountState, inst: Instrument, m: Market) -> RiskDecision:
+    """USDT perpetual, either side. Same risk budget and limits as spot; leverage only reduces the margin."""
+    short = p.side == "short"
+    if short:  # sell at the bid, stop above (rounded down = closer), target below (rounded up)
+        stop, take = floor_step(p.stop, inst.price_tick), ceil_step(p.take, inst.price_tick)
+        fill = m.bid * (1 - s.slippage_rate)
+        if stop <= fill:
+            return RiskDecision(False, ["stop_below_fill"])
+        if take >= fill:
+            return RiskDecision(False, ["target_already_reached"])
+        move_risk, move_reward = stop - fill, fill - take
+    else:  # buy at the ask, stop below (rounded up = closer), target above (rounded down)
+        stop, take = ceil_step(p.stop, inst.price_tick), floor_step(p.take, inst.price_tick)
+        fill = m.ask * (1 + s.slippage_rate)
+        if stop >= fill:
+            return RiskDecision(False, ["stop_above_fill"])
+        if take <= fill:
+            return RiskDecision(False, ["target_already_reached"])
+        move_risk, move_reward = fill - stop, take - fill
+    per_unit_risk = move_risk + fill * s.fee_rate + stop * (s.fee_rate + s.slippage_rate)
+    per_unit_reward = move_reward - take * (s.fee_rate + s.slippage_rate) - fill * s.fee_rate
+    if per_unit_reward / per_unit_risk < s.min_reward_risk:
+        return RiskDecision(False, ["reward_too_small"])
+    leverage = safe_leverage(move_risk / fill, s)
     risk_amount = a.equity * s.risk_per_trade
     if a.day_start_equity > 0:
-        day_left = a.day_start_equity * s.daily_loss_limit - max(a.day_start_equity - a.equity, D(0))
-        risk_amount = min(risk_amount, day_left)
+        risk_amount = min(
+            risk_amount, a.day_start_equity * s.daily_loss_limit - max(a.day_start_equity - a.equity, D(0))
+        )
     if a.week_start_equity > 0:
-        week_left = a.week_start_equity * s.weekly_loss_limit - max(a.week_start_equity - a.equity, D(0))
-        risk_amount = min(risk_amount, week_left)
+        risk_amount = min(
+            risk_amount, a.week_start_equity * s.weekly_loss_limit - max(a.week_start_equity - a.equity, D(0))
+        )
     if risk_amount <= 0:
         return RiskDecision(False, ["daily_budget_used"])
-    qty = risk_amount / per_unit_risk
     usable = min(a.available - a.equity * s.reserve, a.equity * s.max_position_exposure)
     if usable <= 0:
         return RiskDecision(False, ["insufficient_balance"])
-    # leverage 1: the whole notional is backed by own money, exactly like a spot purchase
-    qty = min(qty, usable / (fill * (1 + s.fee_rate)))
-    return floor_step(qty, inst.qty_step)
-
-
-def _approve_short(p: Proposal, s: RiskSettings, a: AccountState, inst: Instrument, m: Market) -> RiskDecision:
-    """Mirror of the long rules: sell at the bid, stop above (rounded down = closer), target below (rounded up)."""
-    stop = floor_step(p.stop, inst.price_tick)
-    take = ceil_step(p.take, inst.price_tick)
-    fill = m.bid * (1 - s.slippage_rate)
-    per_unit_risk = (stop - fill) + fill * s.fee_rate + stop * (s.fee_rate + s.slippage_rate)
-    if per_unit_risk <= 0 or stop <= fill:
-        return RiskDecision(False, ["stop_below_fill"])
-    if take >= fill:
-        return RiskDecision(False, ["target_already_reached"])
-    per_unit_reward = (fill - take) - take * (s.fee_rate + s.slippage_rate) - fill * s.fee_rate
-    if per_unit_reward / per_unit_risk < s.min_reward_risk:
-        return RiskDecision(False, ["reward_too_small"])
-    sized = _size(s, a, inst, fill, per_unit_risk)
-    if isinstance(sized, RiskDecision):
-        return sized
-    qty = sized
+    # the margin (notional / leverage) and the fees must fit into the usable money
+    qty = min(risk_amount / per_unit_risk, usable / (fill * (D(1) / leverage + s.fee_rate)))
+    qty = floor_step(qty, inst.qty_step)
     notional = qty * fill
     if qty < inst.min_qty or notional < inst.min_notional:
         return RiskDecision(False, ["below_min_order"], qty=qty, notional=notional)
     return RiskDecision(
-        True, [], qty=qty, entry=fill, stop=stop, take=take, risk_amount=qty * per_unit_risk, notional=notional
+        True,
+        [],
+        qty=qty,
+        entry=fill,
+        stop=stop,
+        take=take,
+        risk_amount=qty * per_unit_risk,
+        notional=notional,
+        leverage=leverage,
+        margin=notional / leverage,
+        liquidation=liquidation_price(fill, leverage, p.side, s),
     )

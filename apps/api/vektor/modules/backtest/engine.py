@@ -7,7 +7,7 @@ Bias protection:
 - Indicators are causal (tested: appending future data does not change past values).
 """
 
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import timedelta
 from decimal import Decimal as D
 
@@ -164,14 +164,30 @@ def run(
     signal_prep: Prepared | None = None,
     funding: pd.Series | None = None,
     mirror_scale: float | None = None,
+    market: str = "spot",
+    max_leverage: int = 1,
 ) -> Result:
     """m15: UTC DatetimeIndex (candle open time), columns open/high/low/close/volume (base volume)."""
     module = registry.get(strategy)
     params = params if params is not None else module.Params()
     prep = m15 if isinstance(m15, Prepared) else prepare(m15)
-    if side == "short":
-        return _run_short(
-            prep, module, params, risk, instrument, initial, spread, start, end, signal_prep, funding, mirror_scale
+    if side == "short" or market == "perp":  # shorts exist only on futures
+        params = replace(params, fee_rate=PERP_FEE)
+        return _run_futures(
+            prep,
+            module,
+            params,
+            risk,
+            instrument,
+            initial,
+            spread,
+            start,
+            end,
+            side,
+            signal_prep,
+            funding,
+            mirror_scale,
+            max_leverage,
         )
     m15, f15, h1, h4, quote_vol_24h = prep.m15, prep.f15, prep.h1, prep.h4, prep.quote_vol_24h
     instrument = instrument or Instrument("X", D("0.00001"), D("0.00001"), D("5"), D("0.01"))
@@ -361,22 +377,38 @@ def walk_forward(m15: pd.DataFrame, grid: list, train: timedelta, test: timedelt
 FUNDING_HOURS = (0, 8, 16)  # Bybit settles perpetual funding at these UTC hours
 
 
-def _run_short(prep, module, params, risk, instrument, initial, spread, start, end, signal_prep, funding, k) -> Result:
-    """Shorts on a USDT perpetual with leverage 1: the notional is backed by own money like a spot purchase.
+PERP_FEE = 0.00055  # Bybit USDT perpetual, taker
 
-    Decisions come from the strategy on the mirrored price (signal_prep); execution, stops, targets, fees and
-    funding use the real price. Funding: a positive rate means longs pay shorts, so the short receives it.
+
+def _run_futures(
+    prep, module, params, risk, instrument, initial, spread, start, end, side, signal_prep, funding, k, max_leverage
+) -> Result:
+    """USDT perpetual, isolated margin, either side.
+
+    Long: the strategy on the real price. Short: the strategy on the mirrored price (signal_prep), its levels mapped
+    back with k / level. Execution, stops, targets, fees, funding and liquidation always use the real price.
+    Funding: at a positive rate longs pay and shorts receive.
     """
     m15, f15, h1, quote_vol_24h = prep.m15, prep.f15, prep.h1, prep.quote_vol_24h
-    k = k if k is not None else mirror_k(m15)
-    sig = signal_prep if signal_prep is not None else prepare(mirror(m15))
+    short = side == "short"
+    if short:
+        k = k if k is not None else mirror_k(m15)
+        sig = signal_prep if signal_prep is not None else prepare(mirror(m15))
+    else:
+        sig = prep
     sh1, sh4, sf15 = sig.h1, sig.h4, sig.f15
     instrument = instrument or Instrument("X", D("0.00001"), D("0.00001"), D("5"), D("0.01"))
     risk = RiskSettings(
-        **{**asdict(risk), "fee_rate": D(str(params.fee_rate)), "slippage_rate": D(str(params.slippage_rate))}
+        **{
+            **asdict(risk),
+            "fee_rate": D(str(params.fee_rate)),
+            "slippage_rate": D(str(params.slippage_rate)),
+            "max_leverage": max_leverage,
+        }
     )
     max_hold = pd.Timedelta(hours=getattr(params, "max_hold_hours", 0) or 0)
     fee, slip = params.fee_rate, params.slippage_rate
+    sign = -1.0 if short else 1.0  # profit per unit = sign * (exit - entry)
     cash, qty, pos = initial, 0.0, None
     peak, day, day_start, week, week_start = initial, None, initial, None, initial
     losses_in_row, last_loss = 0, None
@@ -388,11 +420,13 @@ def _run_short(prep, module, params, risk, instrument, initial, spread, start, e
         v = funding.get(t)
         return float(v) if v is not None and not pd.isna(v) else 0.0
 
-    def close_short(t, exit_price, reason):
+    def close(t, exit_price, reason):
         nonlocal cash, qty, pos, losses_in_row, last_loss
         exit_fee = qty * exit_price * fee
-        pnl = qty * (pos["entry"] - exit_price) - pos["fee"] - exit_fee - pos["funding"]
-        cash += pos["collateral"] + pnl + pos["fee"]  # collateral back, entry fee was already paid
+        pnl = sign * qty * (exit_price - pos["entry"]) - pos["fee"] - exit_fee - pos["funding"]
+        if reason == "liquidation":  # the exchange keeps the whole margin; nothing beyond it is lost
+            pnl = -pos["margin"] - pos["fee"]
+        cash += pos["margin"] + pnl + pos["fee"]  # margin back, the entry fee was already paid
         res.trades.append(
             Trade(
                 str(pos["time"]),
@@ -402,11 +436,11 @@ def _run_short(prep, module, params, risk, instrument, initial, spread, start, e
                 qty,
                 pos["fee"] + exit_fee,
                 pnl,
-                pnl / pos["collateral"] * 100,
+                pnl / pos["margin"] * 100,
                 reason,
                 pos["stop"],
                 pos["take"],
-                "short",
+                side,
                 pos["funding"],
             )
         )
@@ -425,17 +459,26 @@ def _run_short(prep, module, params, risk, instrument, initial, spread, start, e
                 if t < pos["since"]:
                     continue
                 if t.minute == 0 and t.hour in FUNDING_HOURS and t > pos["time"]:
-                    pos["funding"] -= rate_at(t) * qty * float(bar["open"])
-                if pos.get("exit_next"):
-                    close_short(t + M15, bar["open"] * (1 + slip), pos["exit_next"])
-                elif bar["high"] >= pos["stop"]:
-                    close_short(t + M15, max(pos["stop"], bar["open"]) * (1 + slip), "stop_loss")
-                elif bar["low"] <= pos["take"]:
-                    close_short(t + M15, min(pos["take"], bar["open"]), "take_profit")
+                    pos["funding"] += sign * rate_at(t) * qty * float(bar["open"])
+                o, hi, lo = bar["open"], bar["high"], bar["low"]
+                against = hi if short else lo
+                gap_beyond_liq = o >= pos["liq"] if short else o <= pos["liq"]
+                hit_stop = against >= pos["stop"] if short else against <= pos["stop"]
+                hit_take = lo <= pos["take"] if short else hi >= pos["take"]
+                if gap_beyond_liq:  # opened beyond the liquidation price: the stop could not help
+                    close(t + M15, pos["liq"], "liquidation")
+                elif pos.get("exit_next"):
+                    close(t + M15, o * (1 + sign * -slip), pos["exit_next"])
+                elif hit_stop:
+                    worst = max(pos["stop"], o) if short else min(pos["stop"], o)
+                    close(t + M15, worst * (1 - sign * slip), "stop_loss")
+                elif hit_take:
+                    close(t + M15, min(pos["take"], o) if short else max(pos["take"], o), "take_profit")
                 if pos is None:
                     break
         price = float(h1["close"].iloc[i])
-        equity = cash + (pos["collateral"] + qty * (pos["entry"] - price) if pos is not None else 0.0)
+        unreal = sign * qty * (price - pos["entry"]) if pos is not None else 0.0
+        equity = cash + (pos["margin"] + unreal if pos is not None else 0.0)
         peak = max(peak, equity)
         if day != close_time.date():
             day, day_start = close_time.date(), equity
@@ -460,7 +503,7 @@ def _run_short(prep, module, params, risk, instrument, initial, spread, start, e
         nxt = f15.iloc[f15.index.searchsorted(close_time) :]
         if nxt.empty:
             break
-        bid = float(nxt["open"].iloc[0]) * (1 - spread / 2)
+        mid = float(nxt["open"].iloc[0])
         acc = AccountState(
             equity=D(str(round(equity, 8))),
             available=D(str(round(cash, 8))),
@@ -472,20 +515,15 @@ def _run_short(prep, module, params, risk, instrument, initial, spread, start, e
         )
         qv = quote_vol_24h.loc[: close_time - M15]
         mkt = Market(
-            bid=D(str(bid)),
-            ask=D(str(bid * (1 + spread))),
+            bid=D(str(mid * (1 - spread / 2))),
+            ask=D(str(mid * (1 + spread / 2))),
             data_time=close_time.to_pydatetime(),
             quote_volume_24h=D(str(float(qv.iloc[-1]) if len(qv) and not np.isnan(qv.iloc[-1]) else 0)),
         )
-        # levels of the mirrored long, back on the real price: k / level (stop above, target below)
-        prop = Proposal(
-            "X",
-            D(str(k / decision.entry)),
-            D(str(k / decision.stop)),
-            D(str(k / decision.take)),
-            str(close_time),
-            side="short",
-        )
+        levels = (decision.entry, decision.stop, decision.take)
+        if short:  # levels of the mirrored long, back on the real price (stop above, target below)
+            levels = tuple(k / v for v in levels)
+        prop = Proposal("X", *(D(str(v)) for v in levels), str(close_time), side=side, market="perp")
         verdict = approve(prop, risk, acc, instrument, mkt, close_time.to_pydatetime())
         if not verdict.approved:
             for r in verdict.reasons:
@@ -493,22 +531,24 @@ def _run_short(prep, module, params, risk, instrument, initial, spread, start, e
             continue
         qty = float(verdict.qty)
         fill = float(verdict.entry)
-        collateral = qty * fill
-        entry_fee = collateral * fee
-        cash -= collateral + entry_fee
+        margin = float(verdict.margin)
+        entry_fee = qty * fill * fee
+        cash -= margin + entry_fee
         pos = {
             "time": nxt.index[0],
             "since": nxt.index[0],
             "entry": fill,
             "stop": float(verdict.stop),
             "take": float(verdict.take),
-            "collateral": collateral,
+            "margin": margin,
             "fee": entry_fee,
             "funding": 0.0,
+            "liq": float(verdict.liquidation),
+            "leverage": verdict.leverage,
         }
 
     if pos is not None:
-        close_short(f15.index[-1] + M15, float(f15["close"].iloc[-1]) * (1 + slip), "end_of_test")
+        close(f15.index[-1] + M15, float(f15["close"].iloc[-1]) * (1 - sign * slip), "end_of_test")
     res.final = cash
     res.metrics = metrics(res)
     return res

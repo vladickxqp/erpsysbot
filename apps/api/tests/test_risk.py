@@ -164,3 +164,25 @@ def test_short_levels_mirror_the_long_rules():
     assert approve(wrong, S, account(), BTC, market(), NOW).reasons == ["invalid_levels"]
     tight = proposal(entry=D("60000"), stop=D("61200"), take=D("59500"), side="short")
     assert approve(tight, S, account(), BTC, market(), NOW).reasons == ["reward_too_small"]
+
+
+def test_leverage_is_the_highest_safe_one_under_the_ceiling():
+    from vektor.modules.risk.manager import liquidation_price, safe_leverage
+
+    s = replace(S, max_leverage=100)
+    # stop 3 % away: liquidation must be >= 6 % away -> 1 / (0.06 + 0.005) = 15.4 -> 15x
+    assert safe_leverage(D("0.03"), s) == 15
+    assert safe_leverage(D("0.03"), replace(S, max_leverage=5)) == 5  # never above the owner's ceiling
+    assert safe_leverage(D("0.6"), s) == 1
+    liq = liquidation_price(D("100"), 15, "long", s)
+    assert liq < D("94")  # more than twice the 3 % stop distance away
+    assert liquidation_price(D("100"), 15, "short", s) > D("106")
+
+
+def test_perp_long_risks_the_same_as_spot_but_locks_less_money():
+    p = proposal(market="perp")
+    spot = approve(proposal(), S, account(), BTC, market(), NOW)
+    lev = approve(p, replace(S, max_leverage=10, fee_rate=D("0.00055")), account(), BTC, market(), NOW)
+    assert spot.approved and lev.approved and lev.leverage > 1
+    assert lev.risk_amount <= D("0.5") + D("0.001") and spot.risk_amount <= D("0.5") + D("0.001")
+    assert lev.margin < lev.notional and lev.liquidation < lev.stop < lev.entry

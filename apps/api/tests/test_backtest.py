@@ -159,3 +159,30 @@ def test_long_results_do_not_change_with_the_short_code(result):
     again = engine.run(synthetic(), LOOSE, side="long")
     assert [(t.entry_time, t.pnl) for t in again.trades] == [(t.entry_time, t.pnl) for t in result.trades]
     assert all(t.side == "long" and t.funding == 0 for t in again.trades)
+
+
+def test_futures_long_uses_lower_fees_and_pays_positive_funding():
+    rising = synthetic()
+    spot = engine.run(rising, LOOSE)
+    perp = engine.run(rising, LOOSE, market="perp")
+    assert perp.trades and all(t.side == "long" for t in perp.trades)
+    for t in perp.trades:
+        assert t.stop < t.entry < t.take
+        assert t.pnl == pytest.approx(t.qty * (t.exit - t.entry) - t.fees - t.funding)
+        assert t.fees == pytest.approx(t.qty * (t.entry + t.exit) * engine.PERP_FEE)
+    assert perp.final == pytest.approx(perp.initial + sum(t.pnl for t in perp.trades))
+    idx = pd.date_range(rising.index[0].floor("D"), rising.index[-1], freq="8h")
+    paying = engine.run(rising, LOOSE, market="perp", funding=pd.Series(0.0001, index=idx))
+    assert any(t.funding > 0 for t in paying.trades) and paying.final < perp.final
+    assert len(spot.trades) > 0
+
+
+def test_leverage_changes_the_margin_not_the_risk():
+    rising = synthetic()
+    one = engine.run(rising, LOOSE, market="perp", max_leverage=1)
+    ten = engine.run(rising, LOOSE, market="perp", max_leverage=10)
+    assert not any(t.exit_reason == "liquidation" for t in ten.trades)  # liquidation stays beyond the stop
+    # with leverage the size is no longer capped by the cash, but every loss stays near the 0.5 % risk budget
+    worst = max(-t.pnl for t in ten.trades)
+    assert worst <= 0.01 * max(e for _, e in ten.equity)
+    assert len(one.trades) > 0 and len(ten.trades) > 0
