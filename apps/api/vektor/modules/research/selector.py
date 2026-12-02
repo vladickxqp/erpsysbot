@@ -19,11 +19,16 @@ The selector never changes risk, mode, limits or leverage; it only decides which
 from dataclasses import dataclass, field
 from datetime import datetime
 
-FORWARD_MIN = 15
-FORWARD_MIN_DAYS = 21
-FORWARD_MIN_R = 0.1
-FORWARD_MIN_PF = 1.3
-FORWARD_PAUSE_MIN = 8  # clear losses pause a combination earlier than gains can promote it
+# Paper -> Demo is a light check: Demo trades play money and is itself the real forward test. The strict bar
+# (LIVE_*) belongs where real money starts; it is shown to the owner, who alone decides about Live.
+FORWARD_MIN = 5
+FORWARD_MIN_DAYS = 14
+FORWARD_MIN_R = 0.0
+FORWARD_MIN_PF = 1.0
+FORWARD_PAUSE_MIN = 8  # clear losses pause a combination
+LIVE_MIN_TRADES = 30
+LIVE_MIN_PF = 1.35
+LIVE_MAX_DRAWDOWN_R = 8.0  # deepest fall of the cumulative demo result, in R
 FORWARD_STOP_R = -0.3  # average forward R that pauses a running combination
 DEMO_MAX_STREAK = 6
 DEMO_MAX_LOSS_R = -6.0
@@ -69,24 +74,45 @@ def summary(f: Facts) -> dict:
     }
 
 
+def max_drawdown_r(rs: list[float]) -> float:
+    peak = total = worst = 0.0
+    for r in rs:
+        total += r
+        peak = max(peak, total)
+        worst = max(worst, peak - total)
+    return worst
+
+
+def live_ready(demo_r: list[float]) -> dict:
+    """Whether a Demo combination meets the bar for real money. Information for the owner; nothing is switched."""
+    pf = profit_factor_r(demo_r)
+    checks = {
+        "trades": (len(demo_r), LIVE_MIN_TRADES, len(demo_r) >= LIVE_MIN_TRADES),
+        "profit_factor": (
+            None if pf is None or pf == float("inf") else round(pf, 2),
+            LIVE_MIN_PF,
+            pf is not None and pf >= LIVE_MIN_PF,
+        ),
+        "max_drawdown_r": (
+            round(max_drawdown_r(demo_r), 2),
+            LIVE_MAX_DRAWDOWN_R,
+            max_drawdown_r(demo_r) <= LIVE_MAX_DRAWDOWN_R,
+        ),
+    }
+    return {"ready": all(ok for *_, ok in checks.values()), "checks": checks}
+
+
 def decide(f: Facts) -> tuple[str, list[str]]:
     """New stage and the reasons. Same stage and no reasons = nothing to do."""
     fwd_avg = sum(f.forward_r) / len(f.forward_r) if f.forward_r else None
+    # Demo trades play money and is itself the forward test, so a PASS goes there directly; the strict bar
+    # (live_ready) is the one before real money, and only the owner crosses it.
     if f.stage == "none":
-        return ("paper", ["evaluation_pass"]) if f.evaluation == "PASS" else ("none", [])
-    if f.stage == "paper":
+        return ("demo", ["evaluation_pass"]) if f.evaluation == "PASS" else ("none", [])
+    if f.stage == "paper":  # combinations that were in Paper before Demo became direct
         if f.evaluation != "PASS":
             return "paused", ["evaluation_lost_pass"]
-        if len(f.forward_r) >= FORWARD_PAUSE_MIN and fwd_avg < 0:
-            return "paused", ["forward_negative"]
-        if (
-            len(f.forward_r) >= FORWARD_MIN
-            and f.forward_days >= FORWARD_MIN_DAYS
-            and fwd_avg >= FORWARD_MIN_R
-            and (profit_factor_r(f.forward_r) or 0) >= FORWARD_MIN_PF
-        ):
-            return "demo", ["forward_confirmed"]
-        return "paper", []
+        return "demo", ["evaluation_pass"]
     if f.stage == "demo":
         reasons = []
         if f.evaluation == "REJECT":
@@ -100,5 +126,5 @@ def decide(f: Facts) -> tuple[str, list[str]]:
         return ("paused", reasons) if reasons else ("demo", [])
     if f.stage == "paused":
         fresh = f.evaluated_at is not None and f.evaluated_at > f.since
-        return ("paper", ["re_evaluated_pass"]) if fresh and f.evaluation == "PASS" else ("paused", [])
+        return ("demo", ["re_evaluated_pass"]) if fresh and f.evaluation == "PASS" else ("paused", [])
     return f.stage, []

@@ -1026,6 +1026,8 @@
     "rule": "Demo after {s} signals over {d}+ days",
     "laneAria": "{s} signals, {d} days",
     "computing": "Computations",
-    "idleUntil": "Next evaluation in {d} d {h} h — {when}"
+    "idleUntil": "Next evaluation in {d} d {h} h — {when}",
+    "liveNeed": "to Live: trades {n}/{nmin}, PF {pf} (needs {pfmin})",
+    "liveReady": "Live conditions met — the decision is yours"
   }
 }

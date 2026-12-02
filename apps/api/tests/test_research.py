@@ -122,7 +122,7 @@ def test_run_goes_through_the_queue_one_combination_at_a_time(client, monkeypatc
         notes = [n.text for n in db.scalars(select(Notification).where(Notification.kind == "research"))]
         summary = next(t for t in notes if "60" in t and "PASS" in t)
         assert "Volatility Breakout SOL" in summary
-        assert any("Paper" in t for t in notes)  # the selector acted on the new PASS right after the run
+        assert any("Demo" in t for t in notes)  # the selector acted on the new PASS right after the run
         assert service.schedule_if_due(db) is False  # fresh results: nothing to do for a week
 
 

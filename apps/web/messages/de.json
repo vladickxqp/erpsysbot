@@ -1026,6 +1026,8 @@
     "rule": "Demo nach {s} Signalen über {d}+ Tage",
     "laneAria": "{s} Signale, {d} Tage",
     "computing": "Berechnungen",
-    "idleUntil": "Nächste Bewertung in {d} T {h} h — {when}"
+    "idleUntil": "Nächste Bewertung in {d} T {h} h — {when}",
+    "liveNeed": "bis Live: Trades {n}/{nmin}, PF {pf} (nötig {pfmin})",
+    "liveReady": "Bedingungen für Live erfüllt — die Entscheidung liegt bei dir"
   }
 }

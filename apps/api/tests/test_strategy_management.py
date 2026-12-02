@@ -23,23 +23,28 @@ def facts(stage, evaluation="PASS", forward=(), demo=(), since=T0, evaluated_at=
 # --- the rules --------------------------------------------------------------------------------------------
 
 
-def test_only_a_pass_enters_and_paper_comes_before_demo():
-    assert selector.decide(facts("none")) == ("paper", ["evaluation_pass"])
+def test_only_a_pass_enters_and_goes_straight_to_demo():
+    assert selector.decide(facts("none")) == ("demo", ["evaluation_pass"])
     assert selector.decide(facts("none", "WATCH")) == ("none", [])
-    assert selector.decide(facts("paper", forward=[1.0] * 14)) == ("paper", [])  # not enough forward evidence yet
-    good = [1.5, -1.0] * 7 + [1.5]  # 15 signals, PF 2.4, avg +0.33 R
-    assert selector.decide(facts("paper", forward=good)) == ("demo", ["forward_confirmed"])
-    # the same results within one week can be one market move: wait
-    assert selector.decide(facts("paper", forward=good, days=6)) == ("paper", [])
-    # positive on average but a weak profit factor: wait
-    assert selector.decide(facts("paper", forward=[1.0, -1.0] * 7 + [1.6])) == ("paper", [])
-
-
-def test_paper_that_does_not_hold_up_is_paused():
-    assert selector.decide(facts("paper", forward=[-1.0, 0.5] * 4)) == ("paused", ["forward_negative"])
+    assert selector.decide(facts("paper")) == ("demo", ["evaluation_pass"])  # left over from before
     assert selector.decide(facts("paper", "WATCH")) == ("paused", ["evaluation_lost_pass"])
-    # small but positive forward edge below the bar: keep watching, do not promote
-    assert selector.decide(facts("paper", forward=[1.0, -1.0] * 7 + [0.2])) == ("paper", [])
+
+
+def test_demo_with_clearly_negative_real_time_signals_is_paused():
+    # average -0.4 R over 8 signals, below the -0.3 R line
+    assert selector.decide(facts("demo", forward=[-1.0, 0.2] * 4)) == ("paused", ["forward_negative"])
+    assert selector.decide(facts("demo", forward=[1.0, -1.0] * 4)) == ("demo", [])
+
+
+def test_live_readiness_is_strict_and_only_information():
+    assert not selector.live_ready([1.0] * 10)["ready"]  # too few trades
+    good = [2.0, -1.0] * 15
+    r = selector.live_ready(good)
+    assert r["ready"] and r["checks"]["trades"][0] == 30 and r["checks"]["profit_factor"][0] == 2.0
+    weak = [1.2, -1.0] * 15  # PF 1.2
+    assert not selector.live_ready(weak)["ready"]
+    deep = [-1.0] * 9 + [2.0] * 21  # 9 R fall before recovering
+    assert not selector.live_ready(deep)["ready"] and selector.max_drawdown_r(deep) == 9.0
 
 
 def test_demo_is_paused_on_real_damage_but_not_on_thinner_evidence():
@@ -56,7 +61,7 @@ def test_demo_is_paused_on_real_damage_but_not_on_thinner_evidence():
 def test_paused_comes_back_only_after_a_new_evaluation():
     assert selector.decide(facts("paused", evaluated_at=T0 - timedelta(days=1))) == ("paused", [])
     assert selector.decide(facts("paused", "WATCH")) == ("paused", [])
-    assert selector.decide(facts("paused")) == ("paper", ["re_evaluated_pass"])
+    assert selector.decide(facts("paused")) == ("demo", ["re_evaluated_pass"])
 
 
 def test_the_selector_never_reaches_live():
@@ -121,16 +126,16 @@ def test_pass_goes_to_paper_and_a_reject_takes_demo_away(client):
         changes = manage.manage(db, now=T0 + timedelta(hours=2))
         db.commit()
         assert {(d.strategy_id, d.stage_to) for d in changes} == {
-            ("trend_pullback", "paper"),
+            ("trend_pullback", "demo"),
             ("volatility_breakout", "paused"),
         }
         xrp = db.get(StrategyStage, ("trend_pullback", "XRP/USDT"))
-        assert xrp.stage == "paper" and xrp.allowed_states == ["bullish/normal"]
+        assert xrp.stage == "demo" and xrp.allowed_states == ["bullish/normal"]
         bot, _ = bot_service.get_or_create(db, owner)
-        assert bot.combos == [] and bot.status == "RUNNING"  # stays on, but nothing qualifies: no new trades
+        assert bot.combos == ["trend_pullback|XRP/USDT"] and bot.status == "RUNNING"
         texts = [n.text for n in db.scalars(select(Notification).where(Notification.kind == "research"))]
         assert any("приостановлена" in t and "REJECT" in t for t in texts)
-        assert any("Paper" in t and "прошла оценку" in t for t in texts)
+        assert any("Demo" in t and "прошла оценку" in t for t in texts)
 
 
 def test_bot_trades_only_selected_combinations(client):

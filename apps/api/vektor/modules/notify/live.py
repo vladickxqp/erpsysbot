@@ -250,7 +250,7 @@ def data(db: Session, now: datetime | None = None) -> dict:
     """Everything the work dashboard shows, as plain data."""
     from vektor.modules.bot.models import Bot, Position
     from vektor.modules.research import selector
-    from vektor.modules.research.manage import forward_days, forward_r
+    from vektor.modules.research.manage import demo_r, forward_days, forward_r
     from vektor.modules.research.models import DiscoveryExperiment, StrategyEvaluation, StrategyStage
     from vektor.modules.research.service import RUN_EVERY
 
@@ -295,9 +295,13 @@ def data(db: Session, now: datetime | None = None) -> dict:
                 "signals": len(forward_r(db, s.strategy_id, s.symbol, s.since)) if s.stage == "paper" else None,
                 "days": round(forward_days(db, s.strategy_id, s.symbol, s.since), 1) if s.stage == "paper" else None,
                 "since": s.since.isoformat(),
+                "live": selector.live_ready(demo_r(db, s.strategy_id, s.symbol, s.since))
+                if s.stage == "demo"
+                else None,
             }
             for s in stages
         ],
         "need": {"signals": selector.FORWARD_MIN, "days": selector.FORWARD_MIN_DAYS},
+        "live_need": {"trades": selector.LIVE_MIN_TRADES, "pf": selector.LIVE_MIN_PF},
         "next_run": (newest + RUN_EVERY).isoformat() if newest else None,
     }

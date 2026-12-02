@@ -12,8 +12,17 @@ export type WorkData = {
   running: { kind: string; seconds: number }[];
   queued: number;
   bot: { mode: string; status: string; market: string; last_tick_at: string | null; open_positions: number } | null;
-  stages: { strategy: string; symbol: string; stage: "paper" | "demo"; signals: number | null; days: number | null; since: string }[];
+  stages: {
+    strategy: string;
+    symbol: string;
+    stage: "paper" | "demo";
+    signals: number | null;
+    days: number | null;
+    since: string;
+    live: { ready: boolean; checks: { trades: [number, number, boolean]; profit_factor: [number | null, number, boolean] } } | null;
+  }[];
   need: { signals: number; days: number };
+  live_need?: { trades: number; pf: number };
   next_run: string | null;
 };
 
@@ -60,6 +69,7 @@ function Lane({
   days,
   need,
   sinceText,
+  live,
 }: {
   label: string;
   short: boolean;
@@ -69,6 +79,7 @@ function Lane({
   days: number;
   need: { signals: number; days: number };
   sinceText: string;
+  live: WorkData["stages"][number]["live"];
 }) {
   const t = useTranslations("work");
   const demo = stage === "demo";
@@ -96,6 +107,18 @@ function Lane({
         />
         <span className={`absolute right-0 top-1/2 size-3 -translate-y-1/2 rotate-45 border-2 ${demo ? "border-teal bg-teal" : "border-line-strong"}`} />
       </div>
+      {demo && live && (
+        <p className="text-[12px] text-text-2">
+          {live.ready
+            ? t("liveReady")
+            : t("liveNeed", {
+                n: live.checks.trades[0],
+                nmin: live.checks.trades[1],
+                pf: live.checks.profit_factor[0] ?? "—",
+                pfmin: live.checks.profit_factor[1],
+              })}
+        </p>
+      )}
       {!demo && (
         <div className="flex justify-between text-[12px] text-text-2">
           <span>
@@ -204,6 +227,7 @@ export function WorkDashboard({ initial }: { initial: WorkData }) {
                   days={s.days ?? 0}
                   need={d.need}
                   sinceText={when(s.since)}
+                  live={s.live}
                 />
               );
             })}
