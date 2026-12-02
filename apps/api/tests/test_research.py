@@ -204,3 +204,12 @@ def test_market_phases_show_the_state_and_what_worked_in_that_trend(client):
     sol = rows["SOL/USDT"]
     assert sol["state"] == "bearish/compression" and sol["history"][0]["strategy"] == "donchian_trend.short"
     assert rows["BTC/USDT"]["state"] is None and rows["BTC/USDT"]["history"] == []
+
+
+def test_long_side_can_be_measured_on_futures():
+    inst = Instrument("BTC/USDT", D("0.00001"), D("0.00001"), D("5"), D("0.01"))
+    df = synthetic(days=150)
+    spot = service.evaluate(df, inst, "trend_momentum")
+    perp = service.evaluate(df, inst, "trend_momentum", market_kind="perp")
+    assert perp["detail"]["all"]["trades"] > 0 and spot["detail"]["all"]["trades"] > 0
+    assert perp["detail"]["all"]["net_profit"] != spot["detail"]["all"]["net_profit"]  # other fees and sizes

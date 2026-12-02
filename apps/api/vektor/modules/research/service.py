@@ -80,8 +80,25 @@ def _by_regime(trades: list, states: list[str]) -> dict:
     return out
 
 
+RESEARCH_LEVERAGE = 10  # ceiling used when measuring futures; the risk per trade does not depend on it
+
+
+def long_market(db: Session) -> str:
+    """Where the owner's bot trades long signals; research measures the long side there."""
+    from vektor.modules.bot.models import Bot
+
+    owner = admin_id(db)
+    bot = db.scalar(select(Bot).where(Bot.owner_id == owner)) if owner else None
+    return bot.market if bot is not None else "spot"
+
+
 def evaluate(
-    df: pd.DataFrame, instrument: Instrument, strategy_id: str, params=None, funding: pd.Series | None = None
+    df: pd.DataFrame,
+    instrument: Instrument,
+    strategy_id: str,
+    params=None,
+    funding: pd.Series | None = None,
+    market_kind: str = "spot",
 ) -> dict:
     """Measure one strategy on one pair's 15m candles. Pure: no database.
 
@@ -94,12 +111,10 @@ def evaluate(
     start, end = df.index[0], df.index[-1]
     split = start + (end - start) * TRAIN_SHARE
     kw = {"instrument": instrument, "initial": INITIAL, "strategy": base, "side": side}
+    if side == "short" or market_kind == "perp":
+        kw |= {"market": "perp", "max_leverage": RESEARCH_LEVERAGE, "funding": funding}
     if side == "short":
-        kw |= {
-            "signal_prep": engine.prepare(engine.mirror(df)),
-            "funding": funding,
-            "mirror_scale": engine.mirror_k(df),
-        }
+        kw |= {"signal_prep": engine.prepare(engine.mirror(df)), "mirror_scale": engine.mirror_k(df)}
     runs = {
         "in_sample": engine.run(prep, params, end=split, **kw),
         "out_of_sample": engine.run(prep, params, start=split, **kw),
@@ -155,12 +170,14 @@ def evaluate_and_store(db: Session, run_id: uuid.UUID, symbol: str, strategy_id:
         if df.empty or row is None:
             raise ValueError("no market data")
         inst = Instrument(symbol, row.qty_step, row.min_qty, row.min_notional, row.price_tick)
+        market_kind = "perp" if registry.split(strategy_id)[1] == "short" else long_market(db)
         funding = None
-        if registry.split(strategy_id)[1] == "short":
+        if market_kind == "perp":
             from vektor.modules.marketdata import derivatives
 
             funding = derivatives.frame(db, exchange, symbol, "funding")
-        result = evaluate(df, inst, strategy_id, funding=funding)
+        result = evaluate(df, inst, strategy_id, funding=funding, market_kind=market_kind)
+        result["detail"]["market"] = market_kind
     except Exception as exc:  # noqa: BLE001 - stored as a failed evaluation; the run goes on
         log.exception("evaluation of %s on %s failed", strategy_id, symbol)
         result = {

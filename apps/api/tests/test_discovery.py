@@ -64,11 +64,11 @@ def test_search_stores_every_experiment_opens_unseen_data_once_and_never_repeats
     run_id = uuid.uuid4()
     looked = []
 
-    def fake_in_sample(df, inst, strategy_id, changes):
+    def fake_in_sample(df, inst, strategy_id, changes, market_kind="spot", funding=None):
         best = changes.get("entry_bars") == 30
         return {"trades": 40, "net_profit": 5.0 if best else -1.0, "profit_factor": 1.5 if best else 0.8}
 
-    def fake_full(df, inst, strategy_id, params):
+    def fake_full(df, inst, strategy_id, params, funding=None, market_kind="spot"):
         looked.append(params)
         q = {"status": "PASS", "score": 71.0, "significance": 0.93, "reasons": [], "parts": {}, "monte_carlo": None}
         m = {"trades": 40, "net_profit": 5.0, "profit_factor": 1.5}

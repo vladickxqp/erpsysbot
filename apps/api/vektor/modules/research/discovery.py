@@ -30,7 +30,7 @@ from vektor.modules.marketdata import service as market
 from vektor.modules.marketdata.models import Instrument as InstrumentRow
 from vektor.modules.research import scoring
 from vektor.modules.research.models import DiscoveryExperiment, StrategyEvaluation
-from vektor.modules.research.service import INITIAL, TRAIN_SHARE, evaluate
+from vektor.modules.research.service import INITIAL, RESEARCH_LEVERAGE, TRAIN_SHARE, evaluate, long_market
 from vektor.modules.risk.manager import Instrument
 from vektor.modules.strategy import registry
 
@@ -117,11 +117,27 @@ def _frame(db: Session, symbol: str) -> tuple[pd.DataFrame, Instrument]:
     return df, Instrument(symbol, row.qty_step, row.min_qty, row.min_notional, row.price_tick)
 
 
-def in_sample(df: pd.DataFrame, inst: Instrument, strategy_id: str, changes: dict) -> dict:
+def _funding(db: Session, symbol: str) -> pd.Series:
+    from vektor.modules.marketdata import derivatives
+
+    return derivatives.frame(db, get_settings().exchange, symbol, "funding")
+
+
+def in_sample(
+    df: pd.DataFrame,
+    inst: Instrument,
+    strategy_id: str,
+    changes: dict,
+    market_kind: str = "spot",
+    funding: pd.Series | None = None,
+) -> dict:
     params = replace(registry.get(strategy_id).Params(), **changes)
     start, end = df.index[0], df.index[-1]
     split = start + (end - start) * TRAIN_SHARE
-    run = engine.run(engine.prepare(df), params, instrument=inst, initial=INITIAL, end=split, strategy=strategy_id)
+    kw = {"market": "perp", "max_leverage": RESEARCH_LEVERAGE, "funding": funding} if market_kind == "perp" else {}
+    run = engine.run(
+        engine.prepare(df), params, instrument=inst, initial=INITIAL, end=split, strategy=strategy_id, **kw
+    )
     return scoring.trade_metrics([t.pnl for t in run.trades], INITIAL, (split - start) / pd.Timedelta(days=365))
 
 
@@ -168,7 +184,8 @@ def explore(db: Session, run_id: uuid.UUID, symbol: str, strategy_id: str, chang
     )
     try:
         df, inst = _frame(db, symbol)
-        m = in_sample(df, inst, strategy_id, changes)
+        kind = long_market(db)
+        m = in_sample(df, inst, strategy_id, changes, kind, _funding(db, symbol) if kind == "perp" else None)
         exp.detail = {"in_sample": m}
         if m["trades"] < MIN_IS_TRADES:
             exp.reasons = ["few_is_trades"]
@@ -217,7 +234,15 @@ def decide(db: Session, run_id: uuid.UUID, symbol: str, strategy_id: str) -> Dis
         )
     )
     df, inst = _frame(db, symbol)
-    result = evaluate(df, inst, strategy_id, replace(registry.get(strategy_id).Params(), **exp.params))
+    kind = long_market(db)
+    result = evaluate(
+        df,
+        inst,
+        strategy_id,
+        replace(registry.get(strategy_id).Params(), **exp.params),
+        funding=_funding(db, symbol) if kind == "perp" else None,
+        market_kind=kind,
+    )
     q = result["detail"]["quality"]
     exp.status, exp.reasons = verdict(q, float(base or 0), int(before or 0))
     exp.unseen_tested, exp.score = True, q["score"]
