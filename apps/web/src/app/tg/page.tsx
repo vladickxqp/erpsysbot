@@ -25,7 +25,11 @@ export default function TelegramApp() {
   useEffect(() => {
     if (!data) return;
     api<{ ok: boolean }>("/telegram/webapp-login", { body: { init_data: data } })
-      .then(() => window.location.replace("/"))
+      .then(() => {
+        // an inner page may be asked for (?next=/work); only paths of this site are followed
+        const next = new URLSearchParams(window.location.search).get("next") ?? "/";
+        window.location.replace(next.startsWith("/") && !next.startsWith("//") ? next : "/");
+      })
       .catch((e) => setFailed(e instanceof ApiError ? e.code : "unknown"));
   }, [data]);
 

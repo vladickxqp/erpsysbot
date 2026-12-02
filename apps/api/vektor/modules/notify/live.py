@@ -244,3 +244,60 @@ def start_thread() -> threading.Event:
     stop = threading.Event()
     threading.Thread(target=run_forever, args=(stop,), name="telegram-live", daemon=True).start()
     return stop
+
+
+def data(db: Session, now: datetime | None = None) -> dict:
+    """Everything the work dashboard shows, as plain data."""
+    from vektor.modules.bot.models import Bot, Position
+    from vektor.modules.research import selector
+    from vektor.modules.research.manage import forward_days, forward_r
+    from vektor.modules.research.models import DiscoveryExperiment, StrategyEvaluation, StrategyStage
+    from vektor.modules.research.service import RUN_EVERY
+
+    now = now or datetime.now(UTC)
+    chains = {}
+    for key, kind, model in (
+        ("research", "research.evaluate", StrategyEvaluation),
+        ("discovery", "research.discover", DiscoveryExperiment),
+    ):
+        chains[key] = _chain(db, kind, model, now)
+    running = [
+        {"kind": j.kind, "seconds": int((now - j.started_at).total_seconds()) if j.started_at else 0}
+        for j in db.scalars(
+            select(Job).where(Job.status == "running", Job.kind.not_in(("research.evaluate", "research.discover")))
+        )
+    ]
+    queued = db.scalar(select(func.count()).select_from(Job).where(Job.status == "queued")) or 0
+    bot = db.scalar(select(Bot))
+    stages = list(db.scalars(select(StrategyStage).where(StrategyStage.stage.in_(("paper", "demo")))))
+    newest = db.scalar(select(func.max(StrategyEvaluation.created_at)))
+    return {
+        "now": now.isoformat(),
+        "research": chains["research"],
+        "discovery": chains["discovery"],
+        "running": running,
+        "queued": queued,
+        "bot": None
+        if bot is None
+        else {
+            "mode": bot.mode,
+            "status": bot.status,
+            "market": bot.market,
+            "last_tick_at": bot.last_tick_at.isoformat() if bot.last_tick_at else None,
+            "open_positions": db.scalar(select(func.count()).select_from(Position).where(Position.status == "open"))
+            or 0,
+        },
+        "stages": [
+            {
+                "strategy": s.strategy_id,
+                "symbol": s.symbol,
+                "stage": s.stage,
+                "signals": len(forward_r(db, s.strategy_id, s.symbol, s.since)) if s.stage == "paper" else None,
+                "days": round(forward_days(db, s.strategy_id, s.symbol, s.since), 1) if s.stage == "paper" else None,
+                "since": s.since.isoformat(),
+            }
+            for s in stages
+        ],
+        "need": {"signals": selector.FORWARD_MIN, "days": selector.FORWARD_MIN_DAYS},
+        "next_run": (newest + RUN_EVERY).isoformat() if newest else None,
+    }

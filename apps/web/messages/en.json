@@ -25,7 +25,8 @@
     "menu": "Menu",
     "admin": "System",
     "strategies": "Strategies",
-    "more": "More"
+    "more": "More",
+    "work": "System at work"
   },
   "auth": {
     "loginTitle": "Sign in",
@@ -983,5 +984,36 @@
       "dd": "Days in drawdown now (max)"
     },
     "target": "target {v}"
+  },
+  "work": {
+    "title": "System at work",
+    "live": "live",
+    "research": "Strategy evaluation",
+    "discovery": "Settings search",
+    "now": "Now",
+    "left": "≈ {m} min left",
+    "idle": "Nothing is being computed",
+    "running": "Running",
+    "queued": "queued: {n}",
+    "bot": "Bot",
+    "tick": "last tick {s} s ago",
+    "positions": "open positions: {n}",
+    "pipeline": "Path to Demo",
+    "signals": "Signals",
+    "days": "Days",
+    "inDemo": "in Demo since {d}",
+    "next": "Next evaluation",
+    "nothing": "No combination in Paper or Demo",
+    "kinds": {
+      "marketdata.sync": "Loading candles",
+      "marketdata.derivatives": "Funding and open interest",
+      "signals.scan": "Signal scan",
+      "bot.tick": "Bot tick",
+      "backtest.run": "Backtest",
+      "research.manage": "Strategy selection",
+      "notify.telegram": "Sending to Telegram",
+      "notify.daily_report": "Daily report",
+      "sentiment.fng": "Fear & greed"
+    }
   }
 }

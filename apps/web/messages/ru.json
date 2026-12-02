@@ -25,7 +25,8 @@
     "menu": "Меню",
     "admin": "Система",
     "strategies": "Стратегии",
-    "more": "Ещё"
+    "more": "Ещё",
+    "work": "Работа системы"
   },
   "auth": {
     "loginTitle": "Вход",
@@ -983,5 +984,36 @@
       "dd": "Дней в просадке сейчас (макс.)"
     },
     "target": "цель {v}"
+  },
+  "work": {
+    "title": "Работа системы",
+    "live": "в реальном времени",
+    "research": "Пересчёт стратегий",
+    "discovery": "Поиск настроек",
+    "now": "Сейчас",
+    "left": "осталось ≈ {m} мин",
+    "idle": "Сейчас ничего не считается",
+    "running": "Выполняется",
+    "queued": "в очереди: {n}",
+    "bot": "Бот",
+    "tick": "последний такт {s} с назад",
+    "positions": "открытых позиций: {n}",
+    "pipeline": "Путь в Demo",
+    "signals": "Сигналы",
+    "days": "Дни",
+    "inDemo": "в Demo с {d}",
+    "next": "Следующий пересчёт",
+    "nothing": "Нет комбинаций в Paper или Demo",
+    "kinds": {
+      "marketdata.sync": "Загрузка свечей",
+      "marketdata.derivatives": "Фандинг и открытый интерес",
+      "signals.scan": "Поиск сигналов",
+      "bot.tick": "Такт бота",
+      "backtest.run": "Бэктест",
+      "research.manage": "Автоматика стратегий",
+      "notify.telegram": "Отправка в Telegram",
+      "notify.daily_report": "Ежедневный отчёт",
+      "sentiment.fng": "Индекс страха и жадности"
+    }
   }
 }

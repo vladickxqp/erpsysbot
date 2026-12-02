@@ -5,6 +5,7 @@ import {
   Bot,
   CandlestickChart,
   FlaskConical,
+  Gauge,
   History,
   Layers,
   House,
@@ -83,7 +84,15 @@ function NavLinks({ onNavigate, isAdmin }: { onNavigate?: () => void; isAdmin?: 
   const pathname = usePathname();
   return (
     <ul className="space-y-0.5">
-      {[...ITEMS, ...(isAdmin ? ([{ href: "/admin", key: "admin", icon: Activity }] as const) : [])].map(({ href, key, icon: Icon }) => {
+      {[
+        ...ITEMS,
+        ...(isAdmin
+          ? ([
+              { href: "/work", key: "work", icon: Gauge },
+              { href: "/admin", key: "admin", icon: Activity },
+            ] as const)
+          : []),
+      ].map(({ href, key, icon: Icon }) => {
         const active = isActive(pathname, href);
         return (
           <li key={href}>

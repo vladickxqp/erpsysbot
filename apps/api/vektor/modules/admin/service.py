@@ -118,6 +118,14 @@ def system(db: Session, now: datetime | None = None) -> dict:
 router = APIRouter()
 
 
+@router.get("/admin/live")
+def live_view(_: Authenticated = Depends(require_admin), db: Session = Depends(get_db)):
+    """What the system is working on right now, for the live dashboard (polled every few seconds)."""
+    from vektor.modules.notify import live
+
+    return live.data(db)
+
+
 @router.get("/admin/system")
 def system_view(_: Authenticated = Depends(require_admin), db: Session = Depends(get_db)):
     return system(db)

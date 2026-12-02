@@ -25,7 +25,8 @@
     "menu": "Menü",
     "admin": "System",
     "strategies": "Strategien",
-    "more": "Mehr"
+    "more": "Mehr",
+    "work": "Arbeit des Systems"
   },
   "auth": {
     "loginTitle": "Anmelden",
@@ -983,5 +984,36 @@
       "dd": "Tage im Drawdown jetzt (max.)"
     },
     "target": "Ziel {v}"
+  },
+  "work": {
+    "title": "Arbeit des Systems",
+    "live": "in Echtzeit",
+    "research": "Bewertung der Strategien",
+    "discovery": "Suche nach Einstellungen",
+    "now": "Jetzt",
+    "left": "noch ≈ {m} min",
+    "idle": "Gerade wird nichts berechnet",
+    "running": "Läuft",
+    "queued": "in der Warteschlange: {n}",
+    "bot": "Bot",
+    "tick": "letzter Takt vor {s} s",
+    "positions": "offene Positionen: {n}",
+    "pipeline": "Weg ins Demo",
+    "signals": "Signale",
+    "days": "Tage",
+    "inDemo": "im Demo seit {d}",
+    "next": "Nächste Bewertung",
+    "nothing": "Keine Kombination in Paper oder Demo",
+    "kinds": {
+      "marketdata.sync": "Kerzen laden",
+      "marketdata.derivatives": "Funding und Open Interest",
+      "signals.scan": "Signalsuche",
+      "bot.tick": "Bot-Takt",
+      "backtest.run": "Backtest",
+      "research.manage": "Strategiewahl",
+      "notify.telegram": "Telegram senden",
+      "notify.daily_report": "Tagesbericht",
+      "sentiment.fng": "Fear & Greed"
+    }
   }
 }

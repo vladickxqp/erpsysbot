@@ -68,7 +68,12 @@ def to_plain(text: str) -> str:
 def keyboard(loc: str, admin: bool = False) -> dict:
     b = texts.T[loc]["buttons"]
     return {
-        "keyboard": [[{"text": b[k]} for k in row] for row in texts.BUTTON_ROWS + (texts.ADMIN_ROW if admin else ())],
+        "keyboard": [[{"text": b[k]} for k in row] for row in texts.BUTTON_ROWS]
+        + (
+            [[{"text": b["live"], "web_app": {"url": f"{get_settings().app_url.rstrip('/')}/tg?next=/work"}}]]
+            if admin
+            else []
+        ),
         "resize_keyboard": True,
         "is_persistent": True,
     }
