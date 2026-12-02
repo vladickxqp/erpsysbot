@@ -92,6 +92,9 @@ def main() -> None:
 
     sync_on_start()
     lifecycle_notice("start")
+    from vektor.modules.notify import live
+
+    live.start_thread()  # keeps the /live messages fresh even while a long job runs
     last_housekeeping = 0.0
     last_market_sync = 0.0
     last_bot_tick = time.monotonic()

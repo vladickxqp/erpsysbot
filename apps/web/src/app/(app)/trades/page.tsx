@@ -6,6 +6,7 @@ import { Input, Select } from "@/components/ui/field";
 import { apiGet } from "@/lib/api-server";
 import type { PositionRow, StrategyInfo } from "@/lib/trade-types";
 import { num, tone } from "@/lib/trade-types";
+import { type Performance, Quality } from "./quality";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslations("history"))("title") };
@@ -18,10 +19,11 @@ export default async function TradesPage({ searchParams }: Props) {
   const params = new URLSearchParams();
   for (const key of ["symbol", "strategy", "start", "end"]) if (sp[key]) params.set(key, sp[key]!);
   const qs = params.toString();
-  const [trades, strategies, instruments] = await Promise.all([
+  const [trades, strategies, instruments, perf] = await Promise.all([
     apiGet<PositionRow[]>(`/api/trades${qs ? `?${qs}` : ""}`),
     apiGet<StrategyInfo[]>("/api/strategies"),
     apiGet<{ symbol: string }[]>("/api/market/instruments"),
+    apiGet<Performance>("/api/performance"),
   ]);
   const t = await getTranslations("history");
   const f = await getFormatter();
@@ -36,6 +38,8 @@ export default async function TradesPage({ searchParams }: Props) {
           {t("csv")}
         </a>
       </div>
+
+      {perf.ok && <Quality data={perf.data} />}
 
       <form className="flex flex-wrap items-end gap-2 rounded-md border border-line bg-surface p-3">
         <Select name="symbol" defaultValue={sp.symbol ?? ""} aria-label={t("pair")} className="w-40">

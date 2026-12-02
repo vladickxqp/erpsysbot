@@ -186,3 +186,16 @@ def test_perp_long_risks_the_same_as_spot_but_locks_less_money():
     assert spot.approved and lev.approved and lev.leverage > 1
     assert lev.risk_amount <= D("0.5") + D("0.001") and spot.risk_amount <= D("0.5") + D("0.001")
     assert lev.margin < lev.notional and lev.liquidation < lev.stop < lev.entry
+
+
+def test_open_risk_in_one_direction_is_capped():
+    three = replace(S, max_open_positions=5)
+    small = replace(BTC, min_notional=D("1"))
+    # 1.5 % of 100 = 1.5 in total; 1.2 already open long: at most 0.3 for a new long
+    d = approve(proposal(), three, account(open_risk_long=D("1.2")), small, market(), NOW)
+    assert d.approved and d.risk_amount <= D("0.3") + D("0.001")
+    full = approve(proposal(), three, account(open_risk_long=D("1.5")), small, market(), NOW)
+    assert not full.approved and full.reasons == ["portfolio_heat"]
+    # open longs do not block a short: the cap is per direction
+    short = proposal(entry=D("60000"), stop=D("61200"), take=D("57600"), side="short")
+    assert approve(short, three, account(open_risk_long=D("1.5")), small, market(), NOW).approved

@@ -16,8 +16,8 @@ from vektor.modules.research.models import StrategyDecision, StrategyEvaluation,
 T0 = datetime(2026, 12, 1, tzinfo=UTC)
 
 
-def facts(stage, evaluation="PASS", forward=(), demo=(), since=T0, evaluated_at=T0 + timedelta(days=1)):
-    return selector.Facts(stage, since, evaluation, evaluated_at, list(forward), list(demo))
+def facts(stage, evaluation="PASS", forward=(), demo=(), since=T0, evaluated_at=T0 + timedelta(days=1), days=30.0):
+    return selector.Facts(stage, since, evaluation, evaluated_at, list(forward), list(demo), days)
 
 
 # --- the rules --------------------------------------------------------------------------------------------
@@ -26,15 +26,20 @@ def facts(stage, evaluation="PASS", forward=(), demo=(), since=T0, evaluated_at=
 def test_only_a_pass_enters_and_paper_comes_before_demo():
     assert selector.decide(facts("none")) == ("paper", ["evaluation_pass"])
     assert selector.decide(facts("none", "WATCH")) == ("none", [])
-    assert selector.decide(facts("paper", forward=[1.0] * 7)) == ("paper", [])  # not enough forward evidence yet
-    assert selector.decide(facts("paper", forward=[1.0, -1.0] * 4 + [1.0])) == ("demo", ["forward_confirmed"])
+    assert selector.decide(facts("paper", forward=[1.0] * 14)) == ("paper", [])  # not enough forward evidence yet
+    good = [1.5, -1.0] * 7 + [1.5]  # 15 signals, PF 2.4, avg +0.33 R
+    assert selector.decide(facts("paper", forward=good)) == ("demo", ["forward_confirmed"])
+    # the same results within one week can be one market move: wait
+    assert selector.decide(facts("paper", forward=good, days=6)) == ("paper", [])
+    # positive on average but a weak profit factor: wait
+    assert selector.decide(facts("paper", forward=[1.0, -1.0] * 7 + [1.6])) == ("paper", [])
 
 
 def test_paper_that_does_not_hold_up_is_paused():
     assert selector.decide(facts("paper", forward=[-1.0, 0.5] * 4)) == ("paused", ["forward_negative"])
     assert selector.decide(facts("paper", "WATCH")) == ("paused", ["evaluation_lost_pass"])
     # small but positive forward edge below the bar: keep watching, do not promote
-    assert selector.decide(facts("paper", forward=[1.0, -1.0] * 4 + [0.2])) == ("paper", [])
+    assert selector.decide(facts("paper", forward=[1.0, -1.0] * 7 + [0.2])) == ("paper", [])
 
 
 def test_demo_is_paused_on_real_damage_but_not_on_thinner_evidence():

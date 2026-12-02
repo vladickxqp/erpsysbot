@@ -16,6 +16,7 @@ ignore = ["S101", "B008"]
 "migrations/*" = ["E501"]
 "vektor/modules/*/prompts.py" = ["E501"]
 "vektor/modules/notify/texts.py" = ["E501"]
+"vektor/modules/notify/live.py" = ["E501"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -65,10 +65,10 @@ def to_plain(text: str) -> str:
     return html.unescape(TAG.sub("", text))
 
 
-def keyboard(loc: str) -> dict:
+def keyboard(loc: str, admin: bool = False) -> dict:
     b = texts.T[loc]["buttons"]
     return {
-        "keyboard": [[{"text": b[k]} for k in row] for row in texts.BUTTON_ROWS],
+        "keyboard": [[{"text": b[k]} for k in row] for row in texts.BUTTON_ROWS + (texts.ADMIN_ROW if admin else ())],
         "resize_keyboard": True,
         "is_persistent": True,
     }
@@ -153,10 +153,10 @@ def unlink(db: Session, owner_id: uuid.UUID) -> None:
         db.delete(link)
 
 
-def _reply(chat_id: int, text: str, loc: str | None = None) -> None:
+def _reply(chat_id: int, text: str, loc: str | None = None, admin: bool = False) -> None:
     """Answer in the chat; linked users (loc given) also get the button keyboard."""
     try:
-        send_html(chat_id, text, **({"reply_markup": keyboard(loc)} if loc else {}))
+        send_html(chat_id, text, **({"reply_markup": keyboard(loc, admin)} if loc else {}))
     except Exception:  # noqa: BLE001
         log.warning("telegram reply failed")
 
@@ -193,13 +193,24 @@ def handle_update(db: Session, update: dict) -> None:
         db.add(link)
         db.delete(row)
         loc = texts.locale(db, row.owner_id)
-        _reply(chat_id, texts.linked(loc), loc)
+        from vektor.modules.admin.service import admin_id
+
+        _reply(chat_id, texts.linked(loc), loc, admin_id(db) == row.owner_id)
         return
     link = db.scalar(select(TelegramLink).where(TelegramLink.chat_id == chat_id))
     if link is None:
         _reply(chat_id, texts.plain(_guess_locale(msg), "notLinked", "🔗"))
         return
-    _reply(chat_id, command_reply(db, link.owner_id, command), texts.locale(db, link.owner_id))
+    loc = texts.locale(db, link.owner_id)
+    from vektor.modules.admin.service import admin_id
+
+    is_admin = admin_id(db) == link.owner_id
+    if command == "/live":
+        from vektor.modules.notify import live
+
+        live.start(db, link.owner_id, chat_id, loc)
+        return
+    _reply(chat_id, command_reply(db, link.owner_id, command), loc, is_admin)
 
 
 def command_reply(db: Session, owner_id: uuid.UUID, command: str) -> str:

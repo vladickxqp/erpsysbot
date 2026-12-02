@@ -108,3 +108,16 @@ def test_search_stores_every_experiment_opens_unseen_data_once_and_never_repeats
     data = client.get("/api/research/discovery").json()
     assert len(data["rows"]) == 2 * discovery.VARIANTS and sum(data["counts"].values()) == len(data["rows"])
     assert data["rows"][0]["strategy_name"] == "Donchian Trend"
+
+
+def test_a_lone_peak_is_not_a_candidate():
+    n = discovery.neighbours("donchian_trend", {"entry_bars": 30})
+    # one step in each searched parameter: entry 20/40, exit 5/15, stop 2.5 (2.0 is already the lowest)
+    assert {"entry_bars": 20} not in n and {} in n  # 20 is the default: no change left
+    assert {"entry_bars": 40} in n and {"entry_bars": 30, "exit_bars": 5} in n
+    assert {"entry_bars": 30, "stop_atr": 2.5} in n
+    win = {"trades": 40, "profit_factor": 1.3, "net_profit": 2.0}
+    lose = {"trades": 40, "profit_factor": 0.8, "net_profit": -2.0}
+    assert discovery.on_plateau([win, win, win, lose])
+    assert not discovery.on_plateau([win, lose, lose, lose, win])
+    assert not discovery.on_plateau([])

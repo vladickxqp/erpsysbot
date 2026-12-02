@@ -965,5 +965,23 @@
     "history": "In this phase over 4 years (result · trades):",
     "noHistory": "Too few trades in this phase to tell.",
     "legend": "History is the past, not a promise. The bot trades only what passed the evaluation and the confirmation by signals."
+  },
+  "performance": {
+    "title": "Trading quality",
+    "intro": "From the bot's closed trades, check trades excluded. R = result in multiples of the planned risk, so trades with different stops compare.",
+    "empty": "No trades yet — the figures appear after the first closed trades.",
+    "m": {
+      "trades": "Trades",
+      "expectancy": "Expectancy per trade",
+      "pf": "Profit factor",
+      "win": "Win rate",
+      "fees": "Fees of gross profit",
+      "slip": "Entry slippage",
+      "mfe": "Avg MFE / MAE",
+      "kept": "Winners kept of MFE",
+      "sortino": "Sortino",
+      "dd": "Days in drawdown now (max)"
+    },
+    "target": "target {v}"
   }
 }

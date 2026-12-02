@@ -84,6 +84,34 @@ def variants(strategy_id: str, tried: set[str], n: int, rng: random.Random) -> l
     return fresh[:n]
 
 
+def neighbours(strategy_id: str, changes: dict) -> list[dict]:
+    """Settings one step away from `changes` in a single parameter (from the strategy's search space)."""
+    space = SPACE.get(strategy_id) or {}
+    base = asdict(registry.get(strategy_id).Params())
+    full = {k: changes.get(k, base[k]) for k in space}
+    out = []
+    for name, values in space.items():
+        if full[name] not in values:
+            continue
+        i = values.index(full[name])
+        for j in (i - 1, i + 1):
+            if 0 <= j < len(values):
+                n = {**full, name: values[j]}
+                out.append({k: v for k, v in n.items() if v != base[k]})
+    return out
+
+
+PLATEAU_SHARE = 2 / 3  # of the neighbouring settings must also be profitable in-sample
+
+
+def on_plateau(results: list[dict]) -> bool:
+    """A real edge does not vanish one step away; a lone peak is most likely luck."""
+    if not results:
+        return False
+    ok = sum(1 for m in results if m["trades"] >= MIN_IS_TRADES // 2 and (m["profit_factor"] or 0) > 1)
+    return ok / len(results) >= PLATEAU_SHARE
+
+
 def required_significance(unseen_tests_before: int) -> float:
     """Each earlier look at the unseen period makes a lucky hit more likely, so the bar rises."""
     return 1 - (1 - scoring.MIN_SIGNIFICANCE) / (unseen_tests_before + 1)
@@ -217,6 +245,15 @@ def decide(db: Session, run_id: uuid.UUID, symbol: str, strategy_id: str) -> Dis
     if best is None:
         return None
     exp = next(e for e in exps if e.id == best["id"])
+    df, inst = _frame(db, symbol)
+    kind = long_market(db)
+    funding = _funding(db, symbol) if kind == "perp" else None
+    around = [in_sample(df, inst, strategy_id, n, kind, funding) for n in neighbours(strategy_id, exp.params)]
+    if not on_plateau(around):
+        exp.reasons = ["isolated_peak"]
+        exp.detail = {**exp.detail, "neighbours": around}
+        db.flush()
+        return exp
     before = db.scalar(
         select(func.count())
         .select_from(DiscoveryExperiment)
@@ -233,14 +270,12 @@ def decide(db: Session, run_id: uuid.UUID, symbol: str, strategy_id: str) -> Dis
             StrategyEvaluation.symbol == symbol,
         )
     )
-    df, inst = _frame(db, symbol)
-    kind = long_market(db)
     result = evaluate(
         df,
         inst,
         strategy_id,
         replace(registry.get(strategy_id).Params(), **exp.params),
-        funding=_funding(db, symbol) if kind == "perp" else None,
+        funding=funding,
         market_kind=kind,
     )
     q = result["detail"]["quality"]
@@ -252,6 +287,7 @@ def decide(db: Session, run_id: uuid.UUID, symbol: str, strategy_id: str) -> Dis
         "quality": q,
         "base_score": float(base or 0),
         "required_significance": required_significance(int(before or 0)),
+        "neighbours": around,
     }
     db.flush()
     return exp

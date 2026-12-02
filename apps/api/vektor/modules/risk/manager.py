@@ -29,6 +29,8 @@ class RiskSettings:
     min_reward_risk: Decimal = D("1.2")  # at the live fill price, after costs
     # a second position that moves almost like an open one doubles the same bet
     max_correlation: Decimal = D("0.8")
+    # all open risk in one direction together; correlated coins tend to hit their stops at the same time
+    max_portfolio_heat: Decimal = D("0.015")
     # futures: the owner's ceiling; the trade uses the highest leverage at which the liquidation price stays
     # at least liquidation_safety times as far away as the stop. Leverage never changes the risk of a trade.
     max_leverage: int = 1
@@ -51,6 +53,8 @@ class AccountState:
     week_start_equity: Decimal = D(0)  # 0 = unknown: the weekly limit is not applied
     # highest correlation of the candidate with an open position (hourly returns, 30 days); None = nothing open
     correlation: Decimal | None = None
+    open_risk_long: Decimal = D(0)  # sum of the planned risk of open long positions
+    open_risk_short: Decimal = D(0)
 
 
 @dataclass(frozen=True)
@@ -174,7 +178,9 @@ def approve(p: Proposal, s: RiskSettings, a: AccountState, inst: Instrument, m: 
     per_unit_reward = (take - fill) - take * (s.fee_rate + s.slippage_rate) - fill * s.fee_rate
     if per_unit_reward / per_unit_risk < s.min_reward_risk:
         return RiskDecision(False, ["reward_too_small"])
-    risk_amount = a.equity * s.risk_per_trade
+    risk_amount = min(a.equity * s.risk_per_trade, a.equity * s.max_portfolio_heat - a.open_risk_long)
+    if risk_amount <= 0:
+        return RiskDecision(False, ["portfolio_heat"])
     if a.day_start_equity > 0:  # never risk more than what is left of today's loss limit
         day_left = a.day_start_equity * s.daily_loss_limit - max(a.day_start_equity - a.equity, D(0))
         risk_amount = min(risk_amount, day_left)
@@ -245,7 +251,10 @@ def _approve_perp(p: Proposal, s: RiskSettings, a: AccountState, inst: Instrumen
     if per_unit_reward / per_unit_risk < s.min_reward_risk:
         return RiskDecision(False, ["reward_too_small"])
     leverage = safe_leverage(move_risk / fill, s)
-    risk_amount = a.equity * s.risk_per_trade
+    open_same = a.open_risk_short if short else a.open_risk_long
+    risk_amount = min(a.equity * s.risk_per_trade, a.equity * s.max_portfolio_heat - open_same)
+    if risk_amount <= 0:
+        return RiskDecision(False, ["portfolio_heat"])
     if a.day_start_equity > 0:
         risk_amount = min(
             risk_amount, a.day_start_equity * s.daily_loss_limit - max(a.day_start_equity - a.equity, D(0))

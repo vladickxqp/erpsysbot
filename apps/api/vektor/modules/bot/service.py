@@ -679,6 +679,8 @@ def account_state(db: Session, bot: Bot, account: PaperAccount, eq: Decimal) -> 
         open_positions=len(open_positions(db, bot.owner_id)) + _opening(db, bot.owner_id),
         consecutive_losses=account.consecutive_losses,
         last_loss_at=account.last_loss_at,
+        open_risk_long=sum((p.initial_risk for p in open_positions(db, bot.owner_id) if p.side != "short"), D(0)),
+        open_risk_short=sum((p.initial_risk for p in open_positions(db, bot.owner_id) if p.side == "short"), D(0)),
         open_symbols=frozenset(
             db.scalars(
                 select(Position.symbol).where(
@@ -918,6 +920,10 @@ def _enter(
             return None, ["stop_refused"]
         qty, entry = pos.qty, pos.entry_price
     state.open_positions += 1
+    if side == "short":
+        state.open_risk_short += verdict.risk_amount
+    else:
+        state.open_risk_long += verdict.risk_amount
     state.available = account.cash
     state.open_symbols = state.open_symbols | {sig.symbol}
     event(
@@ -1113,3 +1119,9 @@ def daily_report_job(db: Session, job: Job) -> None:
         wins = sum(1 for p in closed if (p.pnl or 0) > 0)
         loc = texts.locale(db, bot.owner_id)
         notify(db, bot.owner_id, "report", texts.report(loc, s, bot, len(closed), wins, datetime.now(UTC)))
+        if datetime.now(UTC).weekday() == 0:  # Monday: how healthy was the trading over the last 30 days
+            from vektor.modules.bot import performance
+
+            notify(
+                db, bot.owner_id, "report", texts.performance_msg(loc, performance.report(db, bot.owner_id, days=30))
+            )

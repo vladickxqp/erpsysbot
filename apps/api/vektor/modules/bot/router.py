@@ -171,6 +171,14 @@ def dashboard(auth: Authenticated = Depends(current), db: Session = Depends(get_
     return data
 
 
+@router.get("/performance")
+def performance_view(days: int | None = None, auth: Authenticated = Depends(current), db: Session = Depends(get_db)):
+    """Health of the trading on the bot's own closed trades: expectancy in R, costs, excursions, drawdown time."""
+    from vektor.modules.bot import performance
+
+    return performance.as_json(performance.report(db, auth.user.id, days=days if days and days > 0 else None))
+
+
 @router.get("/bot/live")
 def live(auth: Authenticated = Depends(current), db: Session = Depends(get_db)):
     """Current prices of the open positions, for the cards that refresh every few seconds."""

@@ -53,6 +53,21 @@ def forward_r(db: Session, strategy_id: str, symbol: str, since: datetime) -> li
     return [float(r.result_r) if r.result_r is not None else 0.0 for r in rows]
 
 
+def forward_days(db: Session, strategy_id: str, symbol: str, since: datetime) -> float:
+    """Days between the first and the last resolved forward signal since `since`."""
+    from sqlalchemy import func
+
+    first, last = db.execute(
+        select(func.min(TradingSignal.candle_time), func.max(TradingSignal.candle_time)).where(
+            TradingSignal.strategy_id == strategy_id,
+            TradingSignal.symbol == symbol,
+            TradingSignal.candle_time >= since,
+            TradingSignal.status.in_(("hit_take", "hit_stop", "expired")),
+        )
+    ).one()
+    return (last - first).total_seconds() / 86400 if first and last else 0.0
+
+
 def demo_r(db: Session, strategy_id: str, symbol: str, since: datetime) -> list[float]:
     """Closed demo trades of this combination since `since`, as result / planned risk (after costs)."""
     rows = db.scalars(
@@ -112,6 +127,7 @@ def apply_rules(db: Session, now: datetime) -> list[StrategyDecision]:
                 evaluated_at=ev.created_at if ev else None,
                 forward_r=forward_r(db, sid, symbol, row.since) if row.stage in ("paper", "demo") else [],
                 demo_r=demo_r(db, sid, symbol, row.since) if row.stage == "demo" else [],
+                forward_days=forward_days(db, sid, symbol, row.since) if row.stage == "paper" else 0.0,
             )
             new, reasons = selector.decide(facts)
             evidence = selector.summary(facts)

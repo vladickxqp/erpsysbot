@@ -150,6 +150,7 @@ T = {
         "discoveryNote": "Торговля не менялась. Кандидат — это предложение.",
         "buttons": {
             "stats": "📊 Статистика",
+            "live": "⚙️ Live",
             "position": "💼 Позиции",
             "today": "📅 Сегодня",
             "status": "🤖 Статус",
@@ -292,6 +293,7 @@ T = {
         "discoveryNote": "Der Handel wurde nicht geändert. Ein Kandidat ist ein Vorschlag.",
         "buttons": {
             "stats": "📊 Statistik",
+            "live": "⚙️ Live",
             "position": "💼 Positionen",
             "today": "📅 Heute",
             "status": "🤖 Status",
@@ -434,6 +436,7 @@ T = {
         "discoveryNote": "Trading was not changed. A candidate is a proposal.",
         "buttons": {
             "stats": "📊 Statistics",
+            "live": "⚙️ Live",
             "position": "💼 Positions",
             "today": "📅 Today",
             "status": "🤖 Status",
@@ -454,6 +457,7 @@ STRATEGY_NAMES = {
 STATUS_ICON = {"RUNNING": "▶️", "PAUSED": "⏸", "STOPPED": "⏹", "RISK_LOCKED": "🛡", "ERROR": "⛔", "STARTING": "⏳"}
 SIGNAL_ICON = {"open": "⏳", "hit_take": "🎯", "hit_stop": "🛑", "expired": "⌛"}
 BUTTON_ROWS = (("stats", "position"), ("today", "status"), ("signals", "help"))
+ADMIN_ROW = (("live",),)  # only the administrator gets this button
 
 
 def locale(db: Session, owner_id: uuid.UUID | None) -> str:
@@ -863,6 +867,76 @@ def regime_changed(loc: str, changes: list[tuple]) -> str:
     for symbol, old, new in changes:
         out.append(card([(symbol.split("/")[0], words(new)), ("←", words(old))]))
     return "\n".join(out)
+
+
+PERF_TEXT = {
+    "ru": {
+        "title": "Качество торговли · 30 дней",
+        "empty": "Сделок пока нет — оценивать нечего.",
+        "trades": "Сделок",
+        "expectancy": "Ожидание",
+        "pf": "Profit factor",
+        "win": "Доля прибыльных",
+        "fees": "Комиссии от валовой прибыли",
+        "slip": "Проскальзывание входа",
+        "mfe": "Средний MFE / MAE",
+        "kept": "Прибыльные удержали от MFE",
+        "sortino": "Sortino",
+        "dd": "Дней в просадке (макс.)",
+    },
+    "de": {
+        "title": "Qualität des Handels · 30 Tage",
+        "empty": "Noch keine Trades — nichts zu bewerten.",
+        "trades": "Trades",
+        "expectancy": "Erwartung",
+        "pf": "Profit-Faktor",
+        "win": "Trefferquote",
+        "fees": "Gebühren vom Bruttogewinn",
+        "slip": "Schlupf beim Einstieg",
+        "mfe": "Mittl. MFE / MAE",
+        "kept": "Gewinner behielten vom MFE",
+        "sortino": "Sortino",
+        "dd": "Tage im Drawdown (max.)",
+    },
+    "en": {
+        "title": "Trading quality · 30 days",
+        "empty": "No trades yet — nothing to judge.",
+        "trades": "Trades",
+        "expectancy": "Expectancy",
+        "pf": "Profit factor",
+        "win": "Win rate",
+        "fees": "Fees of gross profit",
+        "slip": "Entry slippage",
+        "mfe": "Avg MFE / MAE",
+        "kept": "Winners kept of MFE",
+        "sortino": "Sortino",
+        "dd": "Days in drawdown (max)",
+    },
+}
+
+
+def performance_msg(loc: str, r: dict) -> str:
+    """The weekly health card: expectancy in R, costs, excursions, drawdown time (check trades excluded)."""
+    t = PERF_TEXT[loc]
+    if not r["trades"]:
+        return f"{head('📐', t['title'])}\n{esc(t['empty'])}"
+
+    def num(v, fmt="{:.2f}", unit=""):
+        return "—" if v is None else fmt.format(v) + unit
+
+    rows = [
+        (t["trades"], str(r["trades"])),
+        (t["expectancy"], num(r["expectancy_r"], "{:+.2f}", " R")),
+        (t["pf"], num(r["profit_factor"])),
+        (t["win"], num(r["win_rate"], "{:.0f}", " %")),
+        (t["fees"], num(r["fee_share_of_gross"], "{:.0f}", " %")),
+        (t["slip"], num(r["slippage_pct_avg"], "{:+.3f}", " %")),
+        (t["mfe"], f"{num(r['mfe_r_avg'], '{:+.2f}')} / {num(r['mae_r_avg'], '{:+.2f}')} R"),
+        (t["kept"], num(None if r["winners_kept_of_mfe"] is None else r["winners_kept_of_mfe"] * 100, "{:.0f}", " %")),
+        (t["sortino"], num(r["sortino"])),
+        (t["dd"], f"{r['days_in_drawdown']:.0f} ({r['longest_drawdown_days']:.0f})"),
+    ]
+    return f"{head('📐', t['title'])}\n{card(rows)}"
 
 
 STAGE_NAMES = {
