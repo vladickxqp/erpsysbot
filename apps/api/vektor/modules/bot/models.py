@@ -32,6 +32,8 @@ class Bot(IdMixin, UpdatedMixin, Base):
     combos: Mapped[list | None] = mapped_column(JSONB)
     # the research pipeline may choose the combinations (never risk, mode or limits)
     auto_manage: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    # where long signals are traded: spot or USDT perpetual futures (shorts are always futures)
+    market: Mapped[str] = mapped_column(String(5), nullable=False, default="spot", server_default="spot")
 
     __table_args__ = (
         CheckConstraint("mode in ('paper','demo','live')", name="mode"),
@@ -94,6 +96,12 @@ class Position(IdMixin, UpdatedMixin, Base):
     stop_order_id: Mapped[str | None] = mapped_column(String(64))
     take_order_id: Mapped[str | None] = mapped_column(String(64))
     exit_order_id: Mapped[str | None] = mapped_column(String(64))
+    # futures: direction, leverage of this trade, own money locked for it and the liquidation price
+    market: Mapped[str] = mapped_column(String(5), nullable=False, default="spot", server_default="spot")
+    side: Mapped[str] = mapped_column(String(5), nullable=False, default="long", server_default="long")
+    leverage: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+    margin: Mapped[Decimal | None] = mapped_column(Numeric(28, 12))
+    liquidation: Mapped[Decimal | None] = mapped_column(Numeric(28, 12))
 
     __table_args__ = (
         Index("ix_positions_owner_status", "owner_id", "status"),

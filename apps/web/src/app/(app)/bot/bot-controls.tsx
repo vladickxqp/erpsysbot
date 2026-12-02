@@ -60,12 +60,38 @@ export function BotControls({ initial, strategies, symbols }: { initial: BotStat
       }
     });
 
-  const testTrade = () => {
-    if (!window.confirm(t("testTrade.confirm", { mode: t(`modes.${bot.mode}`) }))) return;
+  const setMarket = (market: "spot" | "perp") =>
+    startTransition(async () => {
+      setMessage(null);
+      try {
+        setBot(await api<BotState>("/bot", { method: "PUT", body: { market } }));
+      } catch (e) {
+        const code = e instanceof ApiError ? e.code : "unknown";
+        setMessage({ ok: false, text: t.has(`modeErrors.${code}`) ? t(`modeErrors.${code}`) : code });
+      }
+    });
+
+  const setLeverage = (max: number) =>
+    startTransition(async () => {
+      setMessage(null);
+      try {
+        setBot(await api<BotState>("/bot", { method: "PUT", body: { risk: { max_leverage: max } } }));
+        setRisk((r) => ({ ...r, max_leverage: String(max) }));
+      } catch (e) {
+        setMessage({ ok: false, text: e instanceof ApiError ? e.code : te("unknown") });
+      }
+    });
+
+  const testTrade = (market: "spot" | "perp", side: "long" | "short") => {
+    const kind = t(`testTrade.kinds.${market}_${side}`);
+    if (!window.confirm(t("testTrade.confirm", { mode: `${t(`modes.${bot.mode}`)} · ${kind}` }))) return;
     startTransition(async () => {
       setTestMessage(null);
       try {
-        const p = await api<{ symbol: string; qty: string; entry_price: string }>("/bot/test-trade", { method: "POST" });
+        const p = await api<{ symbol: string; qty: string; entry_price: string }>("/bot/test-trade", {
+          method: "POST",
+          body: { market, side },
+        });
         setTestMessage({ ok: true, text: t("testTrade.done", { qty: Number(p.qty), symbol: p.symbol, price: Number(p.entry_price) }) });
       } catch (e) {
         if (!(e instanceof ApiError)) return setTestMessage({ ok: false, text: te("unknown") });
@@ -175,12 +201,65 @@ export function BotControls({ initial, strategies, symbols }: { initial: BotStat
         )}
       </Panel>
 
+      <Panel title={t("futures.title")}>
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-sm text-text-2">{t("futures.longOn")}:</span>
+            <div className="inline-flex rounded-sm border border-line p-0.5" role="group" aria-label={t("futures.longOn")}>
+              {(["spot", "perp"] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  disabled={pending || bot.market === m}
+                  onClick={() => setMarket(m)}
+                  aria-pressed={bot.market === m}
+                  className={`h-8 rounded-[3px] px-3 text-[12px] font-semibold uppercase tracking-[0.06em] transition-colors ${
+                    bot.market === m ? "bg-primary/15 text-primary" : "text-text-2 hover:text-text disabled:opacity-50"
+                  }`}
+                >
+                  {t(`futures.markets.${m}`)}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm text-text-2">{t("futures.maxLeverage")}:</span>
+            {(bot.leverages ?? [1, 5, 10, 25, 50, 100]).map((x) => {
+              const active = Number(bot.risk.max_leverage ?? 1) === x;
+              return (
+                <button
+                  key={x}
+                  type="button"
+                  disabled={pending || active}
+                  onClick={() => setLeverage(x)}
+                  aria-pressed={active}
+                  className={`h-8 min-w-11 rounded-sm border px-2.5 font-mono text-[13px] transition-colors ${
+                    active ? "border-primary/50 bg-primary/15 text-primary" : "border-line text-text-2 hover:text-text"
+                  } ${x >= 25 && !active ? "border-danger/30" : ""}`}
+                >
+                  {x}x
+                </button>
+              );
+            })}
+          </div>
+          <p className="max-w-3xl text-[13px] text-text-2">{t("futures.rule")}</p>
+        </div>
+      </Panel>
+
       <Panel title={t("testTrade.title")}>
         <p className="max-w-3xl text-[13px] text-text-2">{t("testTrade.text")}</p>
         <div className="mt-3 flex flex-wrap items-center gap-3">
-          <Button variant="secondary" onClick={testTrade} disabled={pending}>
+          <Button variant="secondary" onClick={() => testTrade("spot", "long")} disabled={pending}>
             <FlaskConical className="size-4" />
-            {t("testTrade.button")}
+            {t("testTrade.kinds.spot_long")}
+          </Button>
+          <Button variant="secondary" onClick={() => testTrade("perp", "long")} disabled={pending}>
+            <FlaskConical className="size-4" />
+            {t("testTrade.kinds.perp_long")}
+          </Button>
+          <Button variant="secondary" onClick={() => testTrade("perp", "short")} disabled={pending}>
+            <FlaskConical className="size-4" />
+            {t("testTrade.kinds.perp_short")}
           </Button>
           {testMessage && <p className={`text-sm ${testMessage.ok ? "text-teal" : "text-danger"}`}>{testMessage.text}</p>}
         </div>

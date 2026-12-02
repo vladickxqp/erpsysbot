@@ -345,6 +345,11 @@
         "locked_weekly_loss": "Wochenverlustlimit",
         "locked_drawdown": "maximaler Drawdown",
         "locked_cooldown": "Pause nach Verlustserie"
+      },
+      "kinds": {
+        "spot_long": "Spot · Long",
+        "perp_long": "Future · Long",
+        "perp_short": "Future · Short"
       }
     },
     "auto": {
@@ -353,6 +358,16 @@
       "hint": "Demo gibt es erst nach Bewertung PASS und Bestätigung durch Echtzeit-Signale; abgeschaltet wird bei Verlustserie oder verlorenem Vorteil. Risiko, Modus, Limits und Live ändert das System nicht. Ausschalten — der Bot handelt wieder die unten gewählten Strategien auf allen gewählten Paaren.",
       "now": "Handelt gerade:",
       "none": "nichts — keine passende Strategie, der Bot bleibt draußen"
+    },
+    "futures": {
+      "title": "Markt und Hebel",
+      "longOn": "Long handeln auf",
+      "markets": {
+        "spot": "Spot",
+        "perp": "Futures"
+      },
+      "maxLeverage": "Maximaler Hebel",
+      "rule": "Der Hebel erhöht das Risiko eines Trades nicht: es bleibt 0,5 % des Kapitals bis zum Stop, der Hebel verringert nur die Margin. Der Bot nimmt den höchsten Hebel bis zum gewählten, bei dem die Liquidation mindestens doppelt so weit entfernt ist wie der Stop; isolierte Margin. Short immer auf Futures. Nur Demo."
     }
   },
   "history": {
@@ -699,7 +714,12 @@
       "1h ATR%": "1h: Volatilität normal",
       "15m close > EMA20": "15m: Kurs über EMA20",
       "1h close > EMA20": "1h: Kurs über EMA20"
-    }
+    },
+    "futures": "Future",
+    "leverage": "Hebel",
+    "margin": "Margin",
+    "liquidation": "Liquidation",
+    "toLiquidation": "Bis Liquidation"
   },
   "strategiesPage": {
     "title": "Strategien",

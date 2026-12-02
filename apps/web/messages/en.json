@@ -345,6 +345,11 @@
         "locked_weekly_loss": "weekly loss limit",
         "locked_drawdown": "maximum drawdown",
         "locked_cooldown": "pause after a losing streak"
+      },
+      "kinds": {
+        "spot_long": "Spot · long",
+        "perp_long": "Futures · long",
+        "perp_short": "Futures · short"
       }
     },
     "auto": {
@@ -353,6 +358,16 @@
       "hint": "A strategy reaches demo only after a PASS and confirmation by real-time signals; it is switched off after a losing streak or a lost edge. The system never changes risk, mode, limits or live. Switch off — the bot again trades the strategies chosen below on every chosen pair.",
       "now": "Trading now:",
       "none": "nothing — no strategy qualifies, the bot stays out"
+    },
+    "futures": {
+      "title": "Market and leverage",
+      "longOn": "Trade longs on",
+      "markets": {
+        "spot": "Spot",
+        "perp": "Futures"
+      },
+      "maxLeverage": "Maximum leverage",
+      "rule": "Leverage does not raise a trade's risk: it stays 0.5 % of capital to the stop, leverage only lowers the margin. The bot takes the highest leverage up to the chosen one at which liquidation is at least twice as far away as the stop; isolated margin. Shorts are always futures. Demo only."
     }
   },
   "history": {
@@ -699,7 +714,12 @@
       "1h ATR%": "1h: volatility normal",
       "15m close > EMA20": "15m: price above EMA20",
       "1h close > EMA20": "1h: price above EMA20"
-    }
+    },
+    "futures": "Futures",
+    "leverage": "Leverage",
+    "margin": "Margin",
+    "liquidation": "Liquidation",
+    "toLiquidation": "To liquidation"
   },
   "strategiesPage": {
     "title": "Strategies",

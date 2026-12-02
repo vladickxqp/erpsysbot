@@ -4,10 +4,11 @@ import Link from "next/link";
 import { getFormatter, getTranslations } from "next-intl/server";
 import type { Sentiment } from "@/components/fear-greed";
 import { apiGet } from "@/lib/api-server";
-import type { BotEvent, Dashboard, MarketRow, PositionRow } from "@/lib/trade-types";
+import type { BotEvent, Dashboard, MarketRow } from "@/lib/trade-types";
 import { num } from "@/lib/trade-types";
 import { LiveRefresh } from "@/components/live-refresh";
 import { EmergencyButton } from "./emergency-button";
+import { type LivePosition, PositionCard } from "./position-card";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslations("nav"))("home") };
@@ -30,7 +31,7 @@ type Overview = Omit<Dashboard, "open_positions"> & {
     telegram: { configured: boolean; linked: boolean };
   };
   readiness: { symbol: string; strategy: string; checks: { name: string; ok: boolean }[] }[];
-  open_positions: (PositionRow & { price: string | null; stop_on_exchange: boolean; take_on_exchange: boolean })[];
+  open_positions: LivePosition[];
 };
 
 const STALE_MINUTES = 35;
@@ -283,87 +284,9 @@ export default async function DashboardPage() {
         </article>
       </section>
 
-      {d.open_positions.map((p) => {
-        const stop = Number(p.stop);
-        const take = Number(p.take);
-        const entry = Number(p.entry_price);
-        const price = p.price ? Number(p.price) : entry;
-        const qty = Number(p.qty);
-        const pnl = (price - entry) * qty - Number(p.fees);
-        const pos = Math.min(100, Math.max(0, ((price - stop) / (take - stop)) * 100));
-        const entryAt = Math.min(100, Math.max(0, ((entry - stop) / (take - stop)) * 100));
-        const r = (price - entry) / (entry - stop || 1);
-        return (
-          <article key={p.id} className="card flex flex-col gap-7 border-primary/25 p-6 sm:p-8">
-            <div className="flex flex-wrap items-start justify-between gap-5">
-              <div className="flex items-center gap-4">
-                <div className="flex size-[52px] items-center justify-center rounded-2xl bg-primary/12 text-[13px] font-bold text-primary">
-                  {p.symbol.split("/")[0]}
-                </div>
-                <div className="flex flex-col gap-1">
-                  <span className="text-[19px] font-semibold">{t("positionTitle", { symbol: p.symbol.replace("/", " / ") })}</span>
-                  <span className="text-[13px] text-text-2">
-                    {strategyName(p.strategy)} · {t("openedAgo", { time: f.relativeTime(new Date(p.opened_at), new Date(now)) })}
-                  </span>
-                </div>
-              </div>
-              <div className="flex flex-col items-end gap-1">
-                <span className="text-[13px] text-text-2">{t("resultNow")}</span>
-                <span className={`font-mono text-[32px] font-medium leading-none tabular ${toneOf(pnl)}`}>
-                  {signed(pnl)} {cur}
-                </span>
-                <span className={`font-mono text-[13px] tabular ${toneOf(pnl)}`}>
-                  {r >= 0 ? "+" : "−"}
-                  {f.number(Math.abs(r), { maximumFractionDigits: 1 })} R
-                </span>
-              </div>
-            </div>
-            <div className="flex flex-col gap-4">
-              <div
-                className="relative h-3.5 rounded-full"
-                style={{
-                  background: `linear-gradient(90deg, rgb(248 113 113 / 0.55) 0%, rgb(248 113 113 / 0.15) ${entryAt}%, rgb(74 222 155 / 0.15) ${entryAt}%, rgb(74 222 155 / 0.55) 100%)`,
-                }}
-                role="img"
-                aria-label={t("ladderAria", { price: money(price, 4) })}
-              >
-                <div className="absolute -top-1.5 h-[26px] w-0.5 bg-text" style={{ left: `${entryAt}%` }} />
-                <div
-                  className="absolute -top-2 size-[30px] -translate-x-1/2 rounded-full border-2 border-primary bg-bg shadow-[0_0_0_6px_rgb(226_184_102/0.15)]"
-                  style={{ left: `${pos}%` }}
-                />
-              </div>
-              <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-                <div className="flex flex-col gap-1">
-                  <dt className="text-[12px] text-danger">{t("stop")}{p.stop_on_exchange ? ` · ${t("onExchange")}` : ""}</dt>
-                  <dd className="font-mono text-[18px] tabular">{money(stop, 4)}</dd>
-                  <dd className="text-[12px] text-text-2">−{money(p.initial_risk)} {cur}</dd>
-                </div>
-                <div className="flex flex-col gap-1">
-                  <dt className="text-[12px] text-text-2">{t("entry")}</dt>
-                  <dd className="font-mono text-[18px] tabular">{money(entry, 4)}</dd>
-                  <dd className="text-[12px] text-text-2">{f.number(qty, { maximumSignificantDigits: 6 })} {p.symbol.split("/")[0]}</dd>
-                </div>
-                <div className="flex flex-col gap-1">
-                  <dt className="text-[12px] text-primary">{t("priceNow")}</dt>
-                  <dd className="font-mono text-[18px] tabular">{p.price ? money(price, 4) : "—"}</dd>
-                </div>
-                <div className="flex flex-col gap-1 sm:items-end">
-                  <dt className="text-[12px] text-teal">{t("target")}{p.take_on_exchange ? ` · ${t("onExchange")}` : ""}</dt>
-                  <dd className="font-mono text-[18px] tabular">{money(take, 4)}</dd>
-                  <dd className="text-[12px] text-text-2">+{money((take - entry) * qty)} {cur}</dd>
-                </div>
-              </dl>
-            </div>
-            {(p.stop_on_exchange || d.mode === "paper") && (
-              <p className="flex items-center gap-2.5 border-t border-line pt-5 text-[14px] text-text-2">
-                <ShieldCheck className="size-[18px] shrink-0 text-teal" aria-hidden />
-                {d.mode === "paper" ? t("protectedPaper") : t("protectedExchange")}
-              </p>
-            )}
-          </article>
-        );
-      })}
+      {d.open_positions.map((p) => (
+        <PositionCard key={p.id} p={p} cur={cur} paper={d.mode === "paper"} strategyName={strategyName(p.strategy)} />
+      ))}
 
       <section className="grid gap-4 lg:grid-cols-3">
         <article className="card flex flex-col gap-5 p-6 sm:p-7 lg:col-span-2">

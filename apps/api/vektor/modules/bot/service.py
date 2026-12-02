@@ -55,6 +55,7 @@ RISK_LIMITS = {  # name: (min, max) — what the interface lets a user choose
     "reserve": (D("0.10"), D("0.90")),
     "max_consecutive_losses": (1, 10),
     "capital_floor": (D("0.50"), D("0.95")),
+    "max_leverage": (1, 100),
 }
 DEFAULT_RISK = {
     "risk_per_trade": "0.005",
@@ -65,6 +66,7 @@ DEFAULT_RISK = {
     "reserve": "0.30",
     "max_consecutive_losses": 3,
     "capital_floor": "0.80",
+    "max_leverage": 1,
 }
 SIGNAL_MAX_AGE = timedelta(minutes=90)
 ERROR_REPEAT = timedelta(hours=1)
@@ -144,6 +146,28 @@ def executor_for(db: Session, bot: Bot):
     return BybitExecutor(keys.private_client(row.exchange, "demo", *keys.unseal(row)))
 
 
+PERP_FEE = D("0.00055")
+LEVERAGES = (1, 5, 10, 25, 50, 100)  # the ceilings offered in the interface
+
+
+def perp_executor_for(base, side: str, leverage: int = 1):
+    """A futures executor on the same exchange connection. Tests replace this function."""
+    from vektor.modules.execution.bybit_perp import BybitPerpExecutor
+
+    return BybitPerpExecutor(base.ex, side=side, leverage=leverage)
+
+
+def ex_for(pos: Position, base):
+    """The executor that manages this position: the spot one, or a futures one in the position's direction."""
+    if base is None or pos.market != "perp":
+        return base
+    return perp_executor_for(base, pos.side, pos.leverage)
+
+
+def _sign(pos: Position) -> int:
+    return -1 if pos.side == "short" else 1
+
+
 def set_mode(db: Session, bot: Bot, mode: str) -> Bot:
     if mode not in MODES:
         raise AppError("live_not_available" if mode == "live" else "invalid_mode", 403 if mode == "live" else 422)
@@ -198,6 +222,7 @@ def risk_settings(bot: Bot) -> RiskSettings:
         max_drawdown=D(str(r["max_drawdown"])),
         reserve=D(str(r["reserve"])),
         max_consecutive_losses=int(r["max_consecutive_losses"]),
+        max_leverage=int(r.get("max_leverage", 1)),
         fee_rate=FEE,
         slippage_rate=SLIP,
     )
@@ -268,7 +293,7 @@ def close_all(db: Session, bot: Bot, now: datetime, quote: Quote | None = None) 
     for pos in open_positions(db, bot.owner_id):
         if ex is not None:
             try:
-                exit_on_exchange(db, pos, ex, "emergency_exit", now)
+                exit_on_exchange(db, pos, ex_for(pos, ex), "emergency_exit", now)
             except Exception as exc:  # noqa: BLE001 - reported; exit_on_exchange put the stop back
                 event(
                     db,
@@ -280,7 +305,8 @@ def close_all(db: Session, bot: Bot, now: datetime, quote: Quote | None = None) 
             continue
         try:
             q = (quote or live_quote)(pos.symbol)
-            close_position(db, pos, D(str(q["bid"])) * (1 - SLIP), "emergency_exit", now)
+            price = D(str(q["ask"])) * (1 + SLIP) if pos.side == "short" else D(str(q["bid"])) * (1 - SLIP)
+            close_position(db, pos, price, "emergency_exit", now)
         except Exception:  # noqa: BLE001 - without a price the position stays open and is reported
             event(db, bot.owner_id, "error", f"emergency exit of {pos.symbol} failed: no price", position=str(pos.id))
 
@@ -306,7 +332,11 @@ def _opening(db: Session, owner_id: uuid.UUID) -> int:
 def equity(db: Session, account: PaperAccount, prices: dict[str, Decimal]) -> Decimal:
     total = account.cash
     for pos in open_positions(db, account.owner_id):
-        total += pos.qty * prices.get(pos.symbol, pos.entry_price)
+        price = prices.get(pos.symbol, pos.entry_price)
+        if pos.market == "perp":
+            total += (pos.margin or 0) + _sign(pos) * pos.qty * (price - pos.entry_price)
+        else:
+            total += pos.qty * price
     return total
 
 
@@ -323,11 +353,16 @@ def close_position(
     account = db.scalar(select(PaperAccount).where(PaperAccount.owner_id == pos.owner_id))
     sold = pos.qty if qty is None else min(qty, pos.qty)
     proceeds = sold * price
-    fee = proceeds * FEE if fee is None else fee
-    account.cash += proceeds - fee
-    cost = pos.qty * pos.entry_price + pos.entry_fee
+    if pos.market == "perp":
+        fee = proceeds * PERP_FEE if fee is None else fee
+        move = _sign(pos) * sold * (price - pos.entry_price)
+        account.cash += (pos.margin or 0) + move - fee
+        pos.pnl = move - fee - pos.entry_fee
+    else:
+        fee = proceeds * FEE if fee is None else fee
+        account.cash += proceeds - fee
+        pos.pnl = proceeds - fee - (pos.qty * pos.entry_price + pos.entry_fee)
     pos.exit_price, pos.exit_fee, pos.exit_reason, pos.closed_at = price, fee, reason, when
-    pos.pnl = proceeds - fee - cost
     pos.status = "closed"
     if pos.pnl <= 0:
         account.consecutive_losses += 1
@@ -442,26 +477,29 @@ def manage(db: Session, pos: Position, now: datetime, ex=None) -> None:
         if end > now:
             break
         low, high, opn = D(str(bar["low"])), D(str(bar["high"])), D(str(bar["open"]))
-        pos.mfe = max(pos.mfe or high, high)
-        pos.mae = min(pos.mae or low, low)
-        if low <= pos.stop:
+        short = pos.side == "short"
+        best, worst = (low, high) if short else (high, low)
+        pos.mfe = (min if short else max)(pos.mfe or best, best)
+        pos.mae = (max if short else min)(pos.mae or worst, worst)
+        if (high >= pos.stop) if short else (low <= pos.stop):
             if ex is not None:
                 exit_on_exchange(db, pos, ex, "stop_loss", now)
             else:
-                close_position(db, pos, min(pos.stop, opn) * (1 - SLIP), "stop_loss", end)
+                fill = max(pos.stop, opn) * (1 + SLIP) if short else min(pos.stop, opn) * (1 - SLIP)
+                close_position(db, pos, fill, "stop_loss", end)
             return
-        if high >= pos.take:
+        if (low <= pos.take) if short else (high >= pos.take):
             if ex is not None:
                 exit_on_exchange(db, pos, ex, "take_profit", now)
             else:
-                close_position(db, pos, max(pos.take, opn), "take_profit", end)
+                close_position(db, pos, min(pos.take, opn) if short else max(pos.take, opn), "take_profit", end)
             return
         pos.checked_until = end
     reason = None
     if pos.strategy_id == TEST:
         reason = "test_done" if now - pos.opened_at >= TEST_HOLD else None
     else:
-        module = registry.STRATEGIES.get(pos.strategy_id)
+        module = registry.STRATEGIES.get(registry.split(pos.strategy_id)[0])
         if module is None:
             return
         params = module.Params()
@@ -470,6 +508,11 @@ def manage(db: Session, pos: Position, now: datetime, ex=None) -> None:
         h4 = market.candles_frame(db, pos.exchange, pos.symbol, "4h", limit=H4_BARS)
         h1 = market.candles_frame(db, pos.exchange, pos.symbol, "1h", limit=H1_BARS)
         if len(h4) >= 30 and len(h1) >= 30:
+            if pos.side == "short":  # the short side reads the strategy on the mirrored price, like the scanner
+                from vektor.modules.signals.service import _mirror
+
+                k = float(h1["close"].iloc[-1]) ** 2
+                h4, h1 = _mirror(h4, k), _mirror(h1, k)
             reason = module.exit_signal(add_all(h4), add_all(h1), params)
         if reason is None and max_hold and now - pos.opened_at >= timedelta(hours=max_hold):
             reason = "time_exit"
@@ -478,7 +521,7 @@ def manage(db: Session, pos: Position, now: datetime, ex=None) -> None:
     elif reason:
         last = market.candles_frame(db, pos.exchange, pos.symbol, "15m", limit=1)
         if len(last):
-            close_position(db, pos, D(str(last["close"].iloc[-1])) * (1 - SLIP), reason, now)
+            close_position(db, pos, D(str(last["close"].iloc[-1])) * (1 - _sign(pos) * SLIP), reason, now)
 
 
 def ensure_stop(db: Session, pos: Position, ex, now: datetime) -> bool:
@@ -540,8 +583,12 @@ def complete_entry(db: Session, pos: Position, fill, ex, account: PaperAccount, 
     """
     pos.qty, pos.entry_price, pos.entry_fee, pos.entry_order_id = fill.qty, fill.price, fill.fee, fill.order_id
     pos.status = "open"
-    account.cash -= fill.qty * fill.price + fill.fee
-    db.commit()  # the coins are bought: this must survive whatever happens next
+    if pos.market == "perp":
+        pos.margin = fill.qty * fill.price / pos.leverage
+        account.cash -= pos.margin + fill.fee
+    else:
+        account.cash -= fill.qty * fill.price + fill.fee
+    db.commit()  # the coins are bought (or the contract is open): this must survive whatever happens next
     try:
         pos.stop_order_id = ex.place_stop(pos.symbol, fill.qty, pos.stop)
         db.commit()
@@ -555,7 +602,7 @@ def complete_entry(db: Session, pos: Position, fill, ex, account: PaperAccount, 
         )
         exit_on_exchange(db, pos, ex, "stop_order_failed", now)
         return False
-    actual = fill.qty * (fill.price - pos.stop)
+    actual = fill.qty * abs(fill.price - pos.stop)
     if pos.initial_risk and actual > pos.initial_risk * SLIPPAGE_WARN:
         event(
             db,
@@ -569,7 +616,9 @@ def complete_entry(db: Session, pos: Position, fill, ex, account: PaperAccount, 
 
 def reconcile(db: Session, bot: Bot, ex, account: PaperAccount, now: datetime) -> None:
     """Entries recorded but not confirmed (crash or timeout between order and booking): ask the exchange."""
+    base = ex
     for pos in db.scalars(select(Position).where(Position.owner_id == bot.owner_id, Position.status == "opening")):
+        ex = ex_for(pos, base)
         found = ex.find(pos.symbol, pos.client_order_id)
         if found == "pending":
             continue
@@ -638,7 +687,14 @@ def account_state(db: Session, bot: Bot, account: PaperAccount, eq: Decimal) -> 
     )
 
 
-def test_trade(db: Session, bot: Bot, quote: Quote | None = None, now: datetime | None = None) -> Position:
+def test_trade(
+    db: Session,
+    bot: Bot,
+    quote: Quote | None = None,
+    now: datetime | None = None,
+    market_kind: str = "spot",
+    side: str = "long",
+) -> Position:
     """A small trade the user starts by hand to check the whole chain without waiting for a market signal.
 
     It takes the same path as a strategy signal: Risk Manager (all limits and locks apply, risk 0.1 % of capital),
@@ -652,11 +708,14 @@ def test_trade(db: Session, bot: Bot, quote: Quote | None = None, now: datetime 
         raise AppError("close_positions_first", 409)
     _, account = get_or_create(db, bot.owner_id)
     symbol = bot.symbols[0]
+    if side == "short":
+        market_kind = "perp"  # a short exists only on futures
     try:
         q = (quote or live_quote)(symbol)
-        ask = D(str(q["ask"]))
+        ask = D(str(q["ask"] if side == "long" else q["bid"]))
     except Exception as exc:  # noqa: BLE001 - reported to the user
         raise AppError("no_market_data", 503) from exc
+    sign = -1 if side == "short" else 1
     sig = TradingSignal(
         exchange=get_settings().exchange,
         symbol=symbol,
@@ -664,9 +723,10 @@ def test_trade(db: Session, bot: Bot, quote: Quote | None = None, now: datetime 
         strategy_version="1",
         timeframe="test",
         candle_time=now,
+        direction=side,
         entry=ask,
-        stop=ask * (1 - TEST_STOP),
-        take=ask * (1 + TEST_TAKE),
+        stop=ask * (1 - sign * TEST_STOP),
+        take=ask * (1 + sign * TEST_TAKE),
         rr_after_costs=float(TEST_TAKE / TEST_STOP),
         regime="test",
         regime_confidence=0.0,
@@ -677,8 +737,13 @@ def test_trade(db: Session, bot: Bot, quote: Quote | None = None, now: datetime 
     db.flush()
     settings = replace(risk_settings(bot), risk_per_trade=TEST_RISK)
     state = account_state(db, bot, account, equity(db, account, {}))
-    event(db, bot.owner_id, "test", f"test trade requested on {symbol}", symbol=symbol)
-    pos, reasons = _enter(db, bot, sig, settings, state, {symbol: q}, executor_for(db, bot), account, now)
+    event(db, bot.owner_id, "test", f"test trade requested on {symbol} ({market_kind} {side})", symbol=symbol)
+    chosen = bot.market
+    bot.market = market_kind  # this one trade only: _enter reads the market from the bot
+    try:
+        pos, reasons = _enter(db, bot, sig, settings, state, {symbol: q}, executor_for(db, bot), account, now)
+    finally:
+        bot.market = chosen
     if pos is None:
         raise AppError("test_trade_refused", 409, extra={"reasons": reasons})
     return pos
@@ -753,7 +818,11 @@ def _enter(
     others = state.open_symbols - {sig.symbol}
     if others:
         state = replace(state, correlation=max_correlation(db, sig.exchange, sig.symbol, others, now))
-    prop = Proposal(sig.symbol, sig.entry, sig.stop, sig.take, str(sig.id))
+    side = "short" if sig.direction == "short" else "long"
+    market_kind = "perp" if side == "short" or bot.market == "perp" else "spot"
+    if market_kind == "perp":
+        settings = replace(settings, fee_rate=PERP_FEE)
+    prop = Proposal(sig.symbol, sig.entry, sig.stop, sig.take, str(sig.id), side=side, market=market_kind)
     verdict = approve(prop, settings, state, inst, mkt, now)
     if not verdict.approved:
         event(
@@ -765,9 +834,10 @@ def _enter(
             reasons=verdict.reasons,
         )
         return None, verdict.reasons
-    qty, entry, fee = verdict.qty, verdict.entry, verdict.qty * verdict.entry * FEE
+    qty, entry = verdict.qty, verdict.entry
+    fee = qty * entry * (PERP_FEE if market_kind == "perp" else FEE)
     if ex is None:
-        account.cash -= qty * entry + fee
+        account.cash -= (verdict.margin if market_kind == "perp" else qty * entry) + fee
     pos = Position(
         owner_id=bot.owner_id,
         mode=bot.mode,
@@ -787,12 +857,19 @@ def _enter(
         opened_at=now,
         checked_until=now,
         regime=sig.regime,
+        market=market_kind,
+        side=side,
+        leverage=verdict.leverage,
+        margin=verdict.margin if market_kind == "perp" else None,
+        liquidation=verdict.liquidation,
     )
     db.add(pos)
     db.flush()
+    ex = ex_for(pos, ex)
     if ex is not None:
+        needed = (verdict.margin if market_kind == "perp" else verdict.qty * verdict.entry) * D("1.01")
         try:
-            enough = ex.free(sig.symbol.split("/")[1]) >= verdict.qty * verdict.entry * D("1.01")
+            enough = ex.free(sig.symbol.split("/")[1]) >= needed
         except Exception:  # noqa: BLE001 - balance unknown: do not buy blind
             enough = False
         if not enough:
@@ -845,7 +922,8 @@ def _enter(
         db,
         bot.owner_id,
         "entry",
-        f"{sig.symbol} bought {qty} at {entry:.6f} ({sig.strategy_id}, {bot.mode})",
+        f"{sig.symbol} {'sold short' if side == 'short' else 'bought'} {qty} at {entry:.6f} "
+        f"({sig.strategy_id}, {bot.mode}{f', futures {pos.leverage}x' if market_kind == 'perp' else ''})",
         position=str(pos.id),
         signal=str(sig.id),
         risk=str(verdict.risk_amount),
@@ -861,7 +939,7 @@ def tick(db: Session, bot: Bot, quote: Quote = live_quote, now: datetime | None 
     if ex is not None:
         reconcile(db, bot, ex, account, now)
     for pos in open_positions(db, bot.owner_id):
-        manage(db, pos, now, ex)
+        manage(db, pos, now, ex_for(pos, ex))
         db.commit()  # each position's result is kept even if a later step fails
 
     prices: dict[str, Decimal] = {}
@@ -970,7 +1048,7 @@ def stats(db: Session, owner_id: uuid.UUID, quote: Quote | None = None) -> dict:
     def realized_since(delta):
         return sum((p.pnl for p in closed if p.closed_at >= now - delta), D(0))
 
-    unrealized = sum(((prices[p.symbol] - p.entry_price) * p.qty - p.entry_fee for p in opened), D(0))
+    unrealized = sum((_sign(p) * (prices[p.symbol] - p.entry_price) * p.qty - p.entry_fee for p in opened), D(0))
     gross_loss = -sum(losses, D(0))
     return {
         "mode": bot.mode,

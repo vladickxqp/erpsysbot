@@ -33,6 +33,8 @@ def _bot(auth: Authenticated, db: Session) -> dict:
         "live_available": False,
         "auto_manage": bot.auto_manage,
         "combos": bot.combos,
+        "market": bot.market,
+        "leverages": list(service.LEVERAGES),
     }
 
 
@@ -47,6 +49,7 @@ class SettingsIn(BaseModel):
     symbols: list[str] | None = Field(default=None, max_length=20)
     risk: dict[str, str | int | float] | None = None
     auto_manage: bool | None = None
+    market: Literal["spot", "perp"] | None = None
 
 
 @router.put("/bot")
@@ -55,6 +58,13 @@ def put_bot(data: SettingsIn, auth: Authenticated = Depends(current), db: Sessio
     if data.mode is not None:
         service.set_mode(db, bot, data.mode)
     service.update_settings(db, bot, data.strategies, data.symbols, data.risk)
+    if data.market is not None and data.market != bot.market:
+        if service.open_positions(db, bot.owner_id):
+            from vektor.core.errors import AppError
+
+            raise AppError("close_positions_first", 409)
+        bot.market = data.market
+        service.event(db, auth.user.id, "settings", f"long trades on {data.market}", market=data.market)
     if data.auto_manage is not None and data.auto_manage != bot.auto_manage:
         bot.auto_manage = data.auto_manage
         if not data.auto_manage:
@@ -67,11 +77,17 @@ def put_bot(data: SettingsIn, auth: Authenticated = Depends(current), db: Sessio
     return _bot(auth, db)
 
 
+class TestTradeIn(BaseModel):
+    market: Literal["spot", "perp"] = "spot"
+    side: Literal["long", "short"] = "long"
+
+
 @router.post("/bot/test-trade")
-def test_trade(auth: Authenticated = Depends(current), db: Session = Depends(get_db)):
+def test_trade(data: TestTradeIn | None = None, auth: Authenticated = Depends(current), db: Session = Depends(get_db)):
     """A small check trade started by hand (paper or demo): the whole chain without waiting for a signal."""
     bot, _ = service.get_or_create(db, auth.user.id)
-    pos = service.test_trade(db, bot)
+    data = data or TestTradeIn()
+    pos = service.test_trade(db, bot, market_kind=data.market, side=data.side)
     audit(db, auth.user.id, "bot_test_trade", None)
     return _position(pos)
 
@@ -155,6 +171,19 @@ def dashboard(auth: Authenticated = Depends(current), db: Session = Depends(get_
     return data
 
 
+@router.get("/bot/live")
+def live(auth: Authenticated = Depends(current), db: Session = Depends(get_db)):
+    """Current prices of the open positions, for the cards that refresh every few seconds."""
+    out = []
+    for p in service.open_positions(db, auth.user.id):
+        try:
+            price = str(service.live_quote(p.symbol)["last"])
+        except Exception:  # noqa: BLE001 - the card keeps its last price
+            price = None
+        out.append({"id": str(p.id), "price": price})
+    return out
+
+
 @router.get("/bot/events")
 def events(
     kind: str | None = None,
@@ -201,7 +230,8 @@ def _health(db: Session, owner_id, bot) -> dict:
 def _position(p: Position) -> dict:
     pct = None
     if p.pnl is not None:
-        pct = float(p.pnl / (p.qty * p.entry_price + p.entry_fee) * 100)
+        base = (p.margin or 0) + p.entry_fee if p.market == "perp" else p.qty * p.entry_price + p.entry_fee
+        pct = float(p.pnl / base * 100) if base else None
     return {
         "id": str(p.id),
         "mode": p.mode,
@@ -222,6 +252,11 @@ def _position(p: Position) -> dict:
         "opened_at": p.opened_at.isoformat(),
         "closed_at": p.closed_at.isoformat() if p.closed_at else None,
         "exit_reason": p.exit_reason,
+        "market": p.market,
+        "side": p.side,
+        "leverage": p.leverage,
+        "margin": str(p.margin) if p.margin is not None else None,
+        "liquidation": str(p.liquidation) if p.liquidation is not None else None,
     }
 
 

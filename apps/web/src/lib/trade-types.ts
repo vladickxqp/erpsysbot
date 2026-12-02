@@ -20,6 +20,11 @@ export type PositionRow = {
   opened_at: string;
   closed_at: string | null;
   exit_reason: string | null;
+  market?: "spot" | "perp";
+  side?: "long" | "short";
+  leverage?: number;
+  margin?: string | null;
+  liquidation?: string | null;
 };
 
 export type BotEvent = { time: string; kind: string; message: string; data: Record<string, unknown> };
@@ -62,6 +67,8 @@ export type BotState = {
   live_available: boolean;
   auto_manage: boolean;
   combos: string[] | null;
+  market: "spot" | "perp";
+  leverages: number[];
 };
 
 type Period = { trades: number; net: number };
