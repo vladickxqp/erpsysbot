@@ -18,6 +18,7 @@ def create_app() -> FastAPI:
     load_modules()
     from vektor.ai.router import router as ai_router
     from vektor.modules.admin.service import router as admin_router
+    from vektor.modules.admin.users import router as users_router
     from vektor.modules.analyst.service import router as analyst_router
     from vektor.modules.backtest.service import router as backtest_router
     from vektor.modules.bot.router import router as bot_router
@@ -45,6 +46,7 @@ def create_app() -> FastAPI:
     app.include_router(webapp_router, prefix="/api")
     app.include_router(backtest_router, prefix="/api")
     app.include_router(admin_router, prefix="/api")
+    app.include_router(users_router, prefix="/api")
     app.include_router(exchange_router, prefix="/api")
     app.include_router(sentiment_router, prefix="/api")
     app.include_router(research_router, prefix="/api")

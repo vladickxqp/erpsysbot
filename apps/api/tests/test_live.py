@@ -46,6 +46,7 @@ def test_dashboard_data_is_for_the_admin_only(client):
     r = client.get("/api/admin/live")
     assert r.status_code == 200 and r.json()["need"] == {"signals": 5, "days": 14}
     assert r.json()["research"] is None and r.json()["bot"]["mode"] == "paper"
+    assert r.json()["bots"][0]["own"] is True and r.json()["bots"][0]["positions"] == []
     client.post("/api/auth/logout")
     register(client, email="max@example.org", name="Max")
     assert client.get("/api/admin/live").status_code == 403

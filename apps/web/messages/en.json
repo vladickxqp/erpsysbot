@@ -26,7 +26,8 @@
     "admin": "System",
     "strategies": "Strategies",
     "more": "More",
-    "work": "System at work"
+    "work": "System at work",
+    "users": "Users"
   },
   "auth": {
     "loginTitle": "Sign in",
@@ -1028,6 +1029,41 @@
     "computing": "Computations",
     "idleUntil": "Next evaluation in {d} d {h} h — {when}",
     "liveNeed": "to Live: trades {n}/{nmin}, PF {pf} (needs {pfmin})",
-    "liveReady": "Live conditions met — the decision is yours"
+    "liveReady": "Live conditions met — the decision is yours",
+    "accounts": "Accounts",
+    "you": "you",
+    "noPositions": "no open positions"
+  },
+  "users": {
+    "title": "Users",
+    "you": "that's you",
+    "status": {
+      "active": "active",
+      "disabled": "blocked"
+    },
+    "created": "Registered",
+    "lastLogin": "Last sign-in",
+    "bot": "Bot",
+    "positions": "Positions",
+    "sessions": "sessions: {n}",
+    "block": "Block",
+    "unblock": "Unblock",
+    "password": "New password",
+    "logout": "Sign out everywhere",
+    "delete": "Delete",
+    "newPassword": "New password, 10+ characters",
+    "save": "Save",
+    "confirmBlock": "Block {name}? All sessions end at once and the bot opens no more trades.",
+    "confirmDelete": "Delete {name} for good? The account and all its data are removed; this cannot be undone.",
+    "blocked": "Blocked.",
+    "unblocked": "Unblocked.",
+    "passwordSet": "Password changed, all sessions ended.",
+    "loggedOut": "All sessions ended.",
+    "deleted": "Account deleted.",
+    "errors": {
+      "not_on_yourself": "Not possible on your own account.",
+      "close_positions_first": "Close this user's open positions first.",
+      "password_too_short": "The password needs at least 10 characters."
+    }
   }
 }

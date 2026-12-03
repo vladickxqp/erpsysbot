@@ -268,7 +268,37 @@ def data(db: Session, now: datetime | None = None) -> dict:
         )
     ]
     queued = db.scalar(select(func.count()).select_from(Job).where(Job.status == "queued")) or 0
-    bot = db.scalar(select(Bot))
+    from vektor.modules.admin.service import admin_id
+    from vektor.modules.identity.models import UserProfile
+
+    owner = admin_id(db)
+    bots = sorted(db.scalars(select(Bot)), key=lambda b: (b.owner_id != owner, str(b.owner_id)))
+    bot = bots[0] if bots else None
+
+    def bot_row(b) -> dict:
+        profile = db.get(UserProfile, b.owner_id)
+        held = list(db.scalars(select(Position).where(Position.owner_id == b.owner_id, Position.status == "open")))
+        return {
+            "name": profile.display_name if profile else "—",
+            "own": b.owner_id == owner,
+            "mode": b.mode,
+            "status": b.status,
+            "market": b.market,
+            "last_tick_at": b.last_tick_at.isoformat() if b.last_tick_at else None,
+            "open_positions": len(held),
+            "positions": [
+                {
+                    "symbol": p.symbol,
+                    "side": p.side,
+                    "market": p.market,
+                    "leverage": p.leverage,
+                    "strategy": p.strategy_id,
+                    "entry": str(p.entry_price),
+                }
+                for p in held
+            ],
+        }
+
     stages = list(db.scalars(select(StrategyStage).where(StrategyStage.stage.in_(("paper", "demo")))))
     newest = db.scalar(select(func.max(StrategyEvaluation.created_at)))
     return {
@@ -277,16 +307,8 @@ def data(db: Session, now: datetime | None = None) -> dict:
         "discovery": chains["discovery"],
         "running": running,
         "queued": queued,
-        "bot": None
-        if bot is None
-        else {
-            "mode": bot.mode,
-            "status": bot.status,
-            "market": bot.market,
-            "last_tick_at": bot.last_tick_at.isoformat() if bot.last_tick_at else None,
-            "open_positions": db.scalar(select(func.count()).select_from(Position).where(Position.status == "open"))
-            or 0,
-        },
+        "bot": None if bot is None else bot_row(bot),
+        "bots": [bot_row(b) for b in bots],
         "stages": [
             {
                 "strategy": s.strategy_id,

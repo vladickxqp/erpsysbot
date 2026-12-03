@@ -26,7 +26,8 @@
     "admin": "System",
     "strategies": "Strategien",
     "more": "Mehr",
-    "work": "Arbeit des Systems"
+    "work": "Arbeit des Systems",
+    "users": "Benutzer"
   },
   "auth": {
     "loginTitle": "Anmelden",
@@ -1028,6 +1029,41 @@
     "computing": "Berechnungen",
     "idleUntil": "Nächste Bewertung in {d} T {h} h — {when}",
     "liveNeed": "bis Live: Trades {n}/{nmin}, PF {pf} (nötig {pfmin})",
-    "liveReady": "Bedingungen für Live erfüllt — die Entscheidung liegt bei dir"
+    "liveReady": "Bedingungen für Live erfüllt — die Entscheidung liegt bei dir",
+    "accounts": "Konten",
+    "you": "du",
+    "noPositions": "keine offenen Positionen"
+  },
+  "users": {
+    "title": "Benutzer",
+    "you": "das bist du",
+    "status": {
+      "active": "aktiv",
+      "disabled": "gesperrt"
+    },
+    "created": "Registriert",
+    "lastLogin": "Letzte Anmeldung",
+    "bot": "Bot",
+    "positions": "Positionen",
+    "sessions": "Sitzungen: {n}",
+    "block": "Sperren",
+    "unblock": "Entsperren",
+    "password": "Neues Passwort",
+    "logout": "Überall abmelden",
+    "delete": "Löschen",
+    "newPassword": "Neues Passwort, mind. 10 Zeichen",
+    "save": "Speichern",
+    "confirmBlock": "{name} sperren? Alle Sitzungen enden sofort, der Bot eröffnet keine Trades mehr.",
+    "confirmDelete": "{name} endgültig löschen? Konto und alle Daten werden gelöscht, das lässt sich nicht rückgängig machen.",
+    "blocked": "Gesperrt.",
+    "unblocked": "Entsperrt.",
+    "passwordSet": "Passwort geändert, alle Sitzungen beendet.",
+    "loggedOut": "Alle Sitzungen beendet.",
+    "deleted": "Konto gelöscht.",
+    "errors": {
+      "not_on_yourself": "Mit dem eigenen Konto geht das nicht.",
+      "close_positions_first": "Zuerst müssen die offenen Positionen dieses Benutzers geschlossen werden.",
+      "password_too_short": "Das Passwort braucht mindestens 10 Zeichen."
+    }
   }
 }

@@ -4,6 +4,16 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api-client";
 
+type BotRow = {
+  name: string;
+  own: boolean;
+  mode: string;
+  status: string;
+  market: string;
+  last_tick_at: string | null;
+  open_positions: number;
+  positions: { symbol: string; side: string; market: string; leverage: number; strategy: string; entry: string }[];
+};
 type Chain = { done: number; total: number; current: [string, string] | null; left_min: number | null } | null;
 export type WorkData = {
   now: string;
@@ -11,7 +21,8 @@ export type WorkData = {
   discovery: Chain;
   running: { kind: string; seconds: number }[];
   queued: number;
-  bot: { mode: string; status: string; market: string; last_tick_at: string | null; open_positions: number } | null;
+  bot: BotRow | null;
+  bots?: BotRow[];
   stages: {
     strategy: string;
     symbol: string;
@@ -234,6 +245,47 @@ export function WorkDashboard({ initial }: { initial: WorkData }) {
           </ul>
         )}
       </section>
+
+      {/* every account's bot with its open positions */}
+      {d.bots && d.bots.length > 0 && (
+        <section className="flex flex-col">
+          <h2 className="border-b border-line pb-3 text-[17px] font-semibold">{t("accounts")}</h2>
+          <ul className="divide-y divide-line/60">
+            {d.bots.map((b) => (
+              <li key={`${b.name}-${b.mode}`} className="flex flex-col gap-1.5 py-3">
+                <div className="flex items-center justify-between gap-3 text-[14px]">
+                  <span className="font-medium">
+                    {b.name}
+                    {b.own && <span className="ml-2 text-[12px] text-text-2">{t("you")}</span>}
+                  </span>
+                  <span className={`text-[12px] font-semibold ${b.status === "RUNNING" ? "text-teal" : "text-warn"}`}>
+                    {b.mode.toUpperCase()} · {b.status}
+                  </span>
+                </div>
+                {b.positions.length === 0 ? (
+                  <p className="text-[12px] text-text-2">{t("noPositions")}</p>
+                ) : (
+                  b.positions.map((p, i) => (
+                    <p key={i} className="flex items-center justify-between gap-3 text-[13px]">
+                      <span>
+                        <span className={p.side === "short" ? "font-semibold text-danger" : "font-semibold text-teal"}>
+                          {p.side === "short" ? "SHORT" : "LONG"}
+                        </span>{" "}
+                        <span className="font-mono">{p.symbol.split("/")[0]}</span>{" "}
+                        <span className="text-text-2">{prettyName(p.strategy).name}</span>
+                      </span>
+                      <span className="font-mono text-text-2">
+                        {p.market === "perp" ? `${p.leverage}x · ` : ""}
+                        {Number(p.entry)}
+                      </span>
+                    </p>
+                  ))
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {/* what is being computed */}
       <section className="flex flex-col gap-3">

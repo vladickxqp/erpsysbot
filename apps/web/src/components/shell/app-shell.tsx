@@ -6,6 +6,7 @@ import {
   CandlestickChart,
   FlaskConical,
   Gauge,
+  Users,
   History,
   Layers,
   House,
@@ -89,6 +90,7 @@ function NavLinks({ onNavigate, isAdmin }: { onNavigate?: () => void; isAdmin?: 
         ...(isAdmin
           ? ([
               { href: "/work", key: "work", icon: Gauge },
+              { href: "/admin/users", key: "users", icon: Users },
               { href: "/admin", key: "admin", icon: Activity },
             ] as const)
           : []),
