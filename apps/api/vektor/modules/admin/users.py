@@ -31,18 +31,33 @@ def _target(db: Session, auth: Authenticated, user_id: uuid.UUID, allow_self: bo
     return user
 
 
+def _session(s: AuthSession) -> dict:
+    return {
+        "ip": s.ip,
+        "country": s.country,
+        "user_agent": s.user_agent,
+        "created_at": s.created_at.isoformat() if s.created_at else None,
+        "last_seen_at": s.last_seen_at.isoformat(),
+    }
+
+
 def _row(db: Session, u: User) -> dict:
     profile = db.get(UserProfile, u.id)
     bot = db.scalar(select(Bot).where(Bot.owner_id == u.id))
-    sessions = db.scalar(
-        select(func.count())
-        .select_from(AuthSession)
-        .where(
-            AuthSession.user_id == u.id,
-            AuthSession.revoked_at.is_(None),
-            AuthSession.expires_at > func.now(),
-            AuthSession.last_seen_at > func.now() - IDLE_LIMIT,
+    active = list(
+        db.scalars(
+            select(AuthSession)
+            .where(
+                AuthSession.user_id == u.id,
+                AuthSession.revoked_at.is_(None),
+                AuthSession.expires_at > func.now(),
+                AuthSession.last_seen_at > func.now() - IDLE_LIMIT,
+            )
+            .order_by(AuthSession.last_seen_at.desc())
         )
+    )
+    last = db.scalar(
+        select(AuthSession).where(AuthSession.user_id == u.id).order_by(AuthSession.created_at.desc()).limit(1)
     )
     held = db.scalar(
         select(func.count()).select_from(Position).where(Position.owner_id == u.id, Position.status == "open")
@@ -54,7 +69,10 @@ def _row(db: Session, u: User) -> dict:
         "status": u.status,
         "created_at": u.created_at.isoformat() if u.created_at else None,
         "last_login_at": u.last_login_at.isoformat() if u.last_login_at else None,
-        "sessions": sessions or 0,
+        "sessions": len(active),
+        "active_sessions": [_session(s) for s in active],
+        "last_session": None if last is None else _session(last),
+        "signup": {"ip": u.signup_ip, "country": u.signup_country, "user_agent": u.signup_user_agent},
         "bot": None if bot is None else {"mode": bot.mode, "status": bot.status, "market": bot.market},
         "open_positions": held or 0,
     }

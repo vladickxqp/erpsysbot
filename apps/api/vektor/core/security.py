@@ -50,6 +50,12 @@ def client_ip(request: Request) -> str:
     return ip or (request.client.host if request.client else "unknown")
 
 
+def client_country(request: Request) -> str | None:
+    """Two-letter country from Cloudflare's CF-IPCountry header (XX = unknown, T1 = Tor)."""
+    code = (request.headers.get("cf-ipcountry") or "").strip().upper()
+    return code if len(code) == 2 and code.isalnum() and code != "XX" else None
+
+
 def hash_ip(ip: str) -> str:
     key = get_settings().secret_key.encode()
     return hmac.new(key, ip.encode(), hashlib.sha256).hexdigest()[:32]

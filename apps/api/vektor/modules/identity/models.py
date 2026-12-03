@@ -18,6 +18,10 @@ class User(IdMixin, UpdatedMixin, Base):
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="active")
     email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # where the account was created; the IP is cleared after IP_KEEP (identity.service.forget_old_ips)
+    signup_ip: Mapped[str | None] = mapped_column(String(45))
+    signup_country: Mapped[str | None] = mapped_column(String(2))
+    signup_user_agent: Mapped[str | None] = mapped_column(String(300))
 
     profile: Mapped["UserProfile"] = relationship(back_populates="user", uselist=False, lazy="joined")
 
@@ -53,6 +57,8 @@ class AuthSession(IdMixin, CreatedMixin, Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     user_agent: Mapped[str | None] = mapped_column(String(300))
+    ip: Mapped[str | None] = mapped_column(String(45))
+    country: Mapped[str | None] = mapped_column(String(2))
 
 
 class UserConsent(IdMixin, Base):

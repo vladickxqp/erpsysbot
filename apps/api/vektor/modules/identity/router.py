@@ -71,7 +71,9 @@ def register(data: RegisterIn, request: Request, response: Response, db: Session
     user = service.register(db, data)
     if invite is not None:
         invite.used_at, invite.used_by = utcnow(), user.id
-    token = service.open_session(db, user, request.headers.get("user-agent"))
+    agent, country = request.headers.get("user-agent"), security.client_country(request)
+    user.signup_ip, user.signup_country, user.signup_user_agent = ip[:45], country, (agent or "")[:300] or None
+    token = service.open_session(db, user, agent, ip, country)
     service.audit(db, user.id, "register", ip)
     _set_cookie(response, token)
     return _me(user)
@@ -84,7 +86,7 @@ def login(data: LoginIn, request: Request, response: Response, db: Session = Dep
     ratelimit.hit(db, f"login-email:{data.email.lower()}", limit=10, window_seconds=900)
     db.commit()
     user = service.authenticate(db, data.email, data.password)
-    token = service.open_session(db, user, request.headers.get("user-agent"))
+    token = service.open_session(db, user, request.headers.get("user-agent"), ip, security.client_country(request))
     service.audit(db, user.id, "login", ip)
     _set_cookie(response, token)
     return _me(user)

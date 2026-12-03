@@ -63,7 +63,9 @@ def authenticate(db: Session, email: str, password: str) -> User:
     return user
 
 
-def open_session(db: Session, user: User, user_agent: str | None) -> str:
+def open_session(
+    db: Session, user: User, user_agent: str | None, ip: str | None = None, country: str | None = None
+) -> str:
     token = security.new_token()
     now = utcnow()
     db.add(
@@ -73,6 +75,8 @@ def open_session(db: Session, user: User, user_agent: str | None) -> str:
             last_seen_at=now,
             expires_at=now + timedelta(days=get_settings().session_days),
             user_agent=(user_agent or "")[:300] or None,
+            ip=(ip or "")[:45] or None,
+            country=country,
         )
     )
     return token
@@ -120,6 +124,21 @@ def list_sessions(db: Session, user_id: uuid.UUID) -> list[AuthSession]:
             .order_by(AuthSession.last_seen_at.desc())
         )
     )
+
+
+IP_KEEP = timedelta(days=30)  # IP addresses are personal data: kept a month for security, then cleared
+
+
+def forget_old_ips(db: Session) -> int:
+    """Clear IP addresses older than IP_KEEP (sessions and sign-ups). Country and device stay."""
+    cutoff = utcnow() - IP_KEEP
+    n = db.execute(
+        update(AuthSession).where(AuthSession.ip.is_not(None), AuthSession.created_at < cutoff).values(ip=None)
+    ).rowcount
+    n += db.execute(
+        update(User).where(User.signup_ip.is_not(None), User.created_at < cutoff).values(signup_ip=None)
+    ).rowcount
+    return n or 0
 
 
 def revoke_idle(db: Session) -> int:

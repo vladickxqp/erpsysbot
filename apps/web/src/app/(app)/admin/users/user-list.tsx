@@ -7,6 +7,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
 import { ApiError, api } from "@/lib/api-client";
 
+type Origin = {
+  ip: string | null;
+  country: string | null;
+  user_agent: string | null;
+  created_at?: string | null;
+  last_seen_at?: string;
+};
+
 export type AdminUser = {
   id: string;
   email: string;
@@ -18,7 +26,61 @@ export type AdminUser = {
   bot: { mode: string; status: string; market: string } | null;
   open_positions: number;
   you: boolean;
+  signup?: Origin;
+  last_session?: Origin | null;
+  active_sessions?: Origin[];
 };
+
+/** Regional-indicator letters make the flag of a two-letter country code. */
+const flag = (code: string | null) =>
+  code && /^[A-Z]{2}$/.test(code)
+    ? String.fromCodePoint(...[...code].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65))
+    : "";
+
+/** A short name for the device from the browser's user-agent text, e.g. "iPhone · Safari". */
+function device(ua: string | null): string {
+  if (!ua) return "—";
+  const os = /iPhone/.test(ua)
+    ? "iPhone"
+    : /iPad/.test(ua)
+      ? "iPad"
+      : /Android/.test(ua)
+        ? "Android"
+        : /Windows/.test(ua)
+          ? "Windows"
+          : /Mac OS X|Macintosh/.test(ua)
+            ? "Mac"
+            : /Linux/.test(ua)
+              ? "Linux"
+              : "";
+  const browser = /Telegram/i.test(ua)
+    ? "Telegram"
+    : /Edg\//.test(ua)
+      ? "Edge"
+      : /OPR\//.test(ua)
+        ? "Opera"
+        : /Firefox\//.test(ua)
+          ? "Firefox"
+          : /Chrome\//.test(ua)
+            ? "Chrome"
+            : /Safari\//.test(ua)
+              ? "Safari"
+              : "";
+  return [os, browser].filter(Boolean).join(" · ") || ua.slice(0, 40);
+}
+
+function Place({ o }: { o: Origin | null | undefined }) {
+  if (!o) return <span>—</span>;
+  return (
+    <span className="flex flex-wrap gap-x-2" title={o.user_agent ?? undefined}>
+      <span>
+        {flag(o.country)} {o.country ?? "—"}
+      </span>
+      <span className="font-mono">{o.ip ?? "—"}</span>
+      <span className="text-text-2">{device(o.user_agent)}</span>
+    </span>
+  );
+}
 
 /** Every account with what the admin may do to it; the admin's own row offers no actions. */
 export function UserList({ initial }: { initial: AdminUser[] }) {
@@ -85,6 +147,33 @@ export function UserList({ initial }: { initial: AdminUser[] }) {
                 </dd>
               </div>
             </dl>
+            <dl className="grid gap-x-4 gap-y-1 text-[13px] sm:grid-cols-2">
+              <div>
+                <dt className="text-text-2">{t("signupFrom")}</dt>
+                <dd>
+                  <Place o={u.signup} />
+                </dd>
+              </div>
+              <div>
+                <dt className="text-text-2">{t("lastFrom")}</dt>
+                <dd>
+                  <Place o={u.last_session} />
+                </dd>
+              </div>
+            </dl>
+            {(u.active_sessions?.length ?? 0) > 0 && (
+              <details className="text-[13px]">
+                <summary className="cursor-pointer text-text-2">{t("activeSessions", { n: u.sessions })}</summary>
+                <ul className="mt-2 flex flex-col gap-1.5">
+                  {u.active_sessions!.map((s, i) => (
+                    <li key={i} className="flex flex-wrap justify-between gap-x-3 rounded-lg bg-white/[0.03] px-3 py-2">
+                      <Place o={s} />
+                      <span className="text-text-2">{when(s.last_seen_at ?? null)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
             {!u.you && (
               <div className="flex flex-wrap gap-2">
                 {u.status === "active" ? (

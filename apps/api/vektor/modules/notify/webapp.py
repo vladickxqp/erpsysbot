@@ -63,7 +63,7 @@ def webapp_login(data: LoginIn, request: Request, response: Response, db: Sessio
     user = db.get(User, link.owner_id)
     if user is None or user.status != "active":
         raise AppError("account_disabled", 403)
-    token = identity.open_session(db, user, request.headers.get("user-agent"))
+    token = identity.open_session(db, user, request.headers.get("user-agent"), ip, security.client_country(request))
     identity.audit(db, user.id, "login_telegram", ip)
     settings = get_settings()
     # Telegram Desktop and Web show the app in a frame of telegram.org: the cookie must be allowed there too.

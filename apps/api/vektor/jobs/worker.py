@@ -174,9 +174,10 @@ def main() -> None:
             with new_session() as db:
                 queue.recover_stale(db)
                 ratelimit.prune(db)
-                from vektor.modules.identity.service import revoke_idle
+                from vektor.modules.identity.service import forget_old_ips, revoke_idle
 
                 revoke_idle(db)
+                forget_old_ips(db)
                 db.commit()
             last_housekeeping = time.monotonic()
         if time.monotonic() - last_beat > 30:

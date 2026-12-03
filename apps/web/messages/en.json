@@ -1073,6 +1073,9 @@
       "not_on_yourself": "Not possible on your own account.",
       "close_positions_first": "Close this user's open positions first.",
       "password_too_short": "The password needs at least 10 characters."
-    }
+    },
+    "signupFrom": "Signed up from",
+    "lastFrom": "Last sign-in from",
+    "activeSessions": "Active sessions: {n}"
   }
 }

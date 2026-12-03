@@ -1073,6 +1073,9 @@
       "not_on_yourself": "Mit dem eigenen Konto geht das nicht.",
       "close_positions_first": "Zuerst müssen die offenen Positionen dieses Benutzers geschlossen werden.",
       "password_too_short": "Das Passwort braucht mindestens 10 Zeichen."
-    }
+    },
+    "signupFrom": "Registriert von",
+    "lastFrom": "Letzte Anmeldung von",
+    "activeSessions": "Aktive Sitzungen: {n}"
   }
 }
