@@ -268,6 +268,7 @@ def data(db: Session, now: datetime | None = None) -> dict:
         )
     ]
     queued = db.scalar(select(func.count()).select_from(Job).where(Job.status == "queued")) or 0
+    from vektor.modules.admin.host import latest as host_latest
     from vektor.modules.admin.service import admin_id
     from vektor.modules.identity.models import UserProfile
 
@@ -309,6 +310,7 @@ def data(db: Session, now: datetime | None = None) -> dict:
         "queued": queued,
         "bot": None if bot is None else bot_row(bot),
         "bots": [bot_row(b) for b in bots],
+        "host": host_latest(db),
         "stages": [
             {
                 "strategy": s.strategy_id,

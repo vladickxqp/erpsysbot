@@ -1032,7 +1032,16 @@
     "liveReady": "Bedingungen für Live erfüllt — die Entscheidung liegt bei dir",
     "accounts": "Konten",
     "you": "du",
-    "noPositions": "keine offenen Positionen"
+    "noPositions": "keine offenen Positionen",
+    "host": "Server (Laptop)",
+    "hostMetrics": {
+      "cpu": "Prozessor",
+      "memory": "Arbeitsspeicher",
+      "disk": "Festplatte",
+      "bybit": "Verzögerung zu Bybit",
+      "speed": "Download",
+      "down": "keine Verbindung"
+    }
   },
   "users": {
     "title": "Benutzer",

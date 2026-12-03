@@ -17,7 +17,7 @@ from vektor.modules.admin.service import require_admin
 from vektor.modules.bot.models import Bot, Position
 from vektor.modules.identity.models import AuthSession, User, UserProfile
 from vektor.modules.identity.schemas import _password
-from vektor.modules.identity.service import Authenticated, audit, revoke_others
+from vektor.modules.identity.service import IDLE_LIMIT, Authenticated, audit, revoke_others
 
 router = APIRouter()
 
@@ -37,7 +37,12 @@ def _row(db: Session, u: User) -> dict:
     sessions = db.scalar(
         select(func.count())
         .select_from(AuthSession)
-        .where(AuthSession.user_id == u.id, AuthSession.revoked_at.is_(None), AuthSession.expires_at > func.now())
+        .where(
+            AuthSession.user_id == u.id,
+            AuthSession.revoked_at.is_(None),
+            AuthSession.expires_at > func.now(),
+            AuthSession.last_seen_at > func.now() - IDLE_LIMIT,
+        )
     )
     held = db.scalar(
         select(func.count()).select_from(Position).where(Position.owner_id == u.id, Position.status == "open")

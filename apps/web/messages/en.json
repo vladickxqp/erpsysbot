@@ -1032,7 +1032,16 @@
     "liveReady": "Live conditions met — the decision is yours",
     "accounts": "Accounts",
     "you": "you",
-    "noPositions": "no open positions"
+    "noPositions": "no open positions",
+    "host": "Server (laptop)",
+    "hostMetrics": {
+      "cpu": "CPU",
+      "memory": "Memory",
+      "disk": "Disk",
+      "bybit": "Delay to Bybit",
+      "speed": "Download speed",
+      "down": "no connection"
+    }
   },
   "users": {
     "title": "Users",

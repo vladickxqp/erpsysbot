@@ -23,6 +23,16 @@ export type WorkData = {
   queued: number;
   bot: BotRow | null;
   bots?: BotRow[];
+  host?: {
+    cpu: number | null;
+    mem_used: number | null;
+    mem_total: number | null;
+    disk_used: number;
+    disk_total: number;
+    bybit_ms: number | null;
+    down_mbps: number | null;
+    at: string;
+  } | null;
   stages: {
     strategy: string;
     symbol: string;
@@ -284,6 +294,45 @@ export function WorkDashboard({ initial }: { initial: WorkData }) {
               </li>
             ))}
           </ul>
+        </section>
+      )}
+
+      {/* the machine that runs everything */}
+      {d.host && (
+        <section className="flex flex-col gap-3">
+          <h2 className="border-b border-line pb-3 text-[17px] font-semibold">{t("host")}</h2>
+          {(
+            [
+              ["cpu", d.host.cpu, 100, d.host.cpu === null ? "—" : `${d.host.cpu} %`],
+              ["memory", d.host.mem_used, d.host.mem_total ?? 1, d.host.mem_used === null ? "—" : `${d.host.mem_used} / ${d.host.mem_total} GB`],
+              ["disk", d.host.disk_used, d.host.disk_total, `${d.host.disk_used} / ${d.host.disk_total} GB`],
+            ] as const
+          ).map(([key, value, max, text]) => {
+            const pct = value === null ? 0 : Math.min(100, (Number(value) / Number(max || 1)) * 100);
+            return (
+              <div key={key} className="flex flex-col gap-1">
+                <div className="flex justify-between text-[13px]">
+                  <span className="text-text-2">{t(`hostMetrics.${key}`)}</span>
+                  <span className="font-mono tabular">{text}</span>
+                </div>
+                <div className="h-[3px] overflow-hidden rounded-full bg-white/[0.07]">
+                  <div className={`h-full rounded-full ${pct > 85 ? "bg-danger" : pct > 65 ? "bg-warn" : "bg-teal"} transition-[width] duration-700`} style={{ width: `${pct}%` }} />
+                </div>
+              </div>
+            );
+          })}
+          <div className="grid grid-cols-2 gap-3 pt-1 text-[13px]">
+            <div className="flex flex-col">
+              <span className="text-text-2">{t("hostMetrics.bybit")}</span>
+              <span className={`font-mono text-[18px] tabular ${d.host.bybit_ms === null ? "text-danger" : d.host.bybit_ms > 800 ? "text-warn" : ""}`}>
+                {d.host.bybit_ms === null ? t("hostMetrics.down") : `${d.host.bybit_ms} ms`}
+              </span>
+            </div>
+            <div className="flex flex-col">
+              <span className="text-text-2">{t("hostMetrics.speed")}</span>
+              <span className="font-mono text-[18px] tabular">{d.host.down_mbps === null ? "—" : `${d.host.down_mbps} Mbit/s`}</span>
+            </div>
+          </div>
         </section>
       )}
 

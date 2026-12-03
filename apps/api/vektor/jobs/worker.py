@@ -102,6 +102,8 @@ def main() -> None:
     last_beat = 0.0
     last_sentiment = 0.0
     last_watch = time.monotonic()  # first check after the start has settled
+    last_host = 0.0
+    last_speed = 0.0
     done_jobs = 0
     report_day = None
     while not _stop:
@@ -145,6 +147,19 @@ def main() -> None:
                 schedule_once("research.manage")  # hourly: forward results and demo trades move the stages
             except Exception:  # noqa: BLE001 - research must never stop the worker loop
                 log.warning("research scheduling failed", exc_info=True)
+        if time.monotonic() - last_host > 60:
+            last_host = time.monotonic()
+            try:
+                from vektor.modules.admin import host
+
+                speed = time.monotonic() - last_speed > host.SPEED_EVERY_SECONDS
+                if speed:
+                    last_speed = time.monotonic()
+                with new_session() as db:
+                    host.record(db, measure_speed=speed)
+                    db.commit()
+            except Exception:  # noqa: BLE001 - a measurement must never stop the worker loop
+                log.warning("host measurement failed", exc_info=True)
         from vektor.modules.admin import watch
 
         if time.monotonic() - last_watch > watch.EVERY_SECONDS:
@@ -159,6 +174,9 @@ def main() -> None:
             with new_session() as db:
                 queue.recover_stale(db)
                 ratelimit.prune(db)
+                from vektor.modules.identity.service import revoke_idle
+
+                revoke_idle(db)
                 db.commit()
             last_housekeeping = time.monotonic()
         if time.monotonic() - last_beat > 30:

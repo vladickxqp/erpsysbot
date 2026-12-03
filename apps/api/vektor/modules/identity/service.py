@@ -17,6 +17,7 @@ from vektor.modules.identity.schemas import ProfileIn, RegisterIn
 
 CONSENT_VERSION = "2026-11"
 SEEN_EVERY = timedelta(minutes=5)
+IDLE_LIMIT = timedelta(days=1)  # a session not used for a day is closed (the owner asked for short-lived sessions)
 
 
 @dataclass
@@ -84,6 +85,9 @@ def resolve(db: Session, token: str | None) -> Authenticated | None:
     now = utcnow()
     if session is None or session.revoked_at is not None or session.expires_at <= now:
         return None
+    if now - session.last_seen_at > IDLE_LIMIT:
+        session.revoked_at = now
+        return None
     user = db.get(User, session.user_id)
     if user is None or user.status != "active":
         return None
@@ -111,10 +115,21 @@ def list_sessions(db: Session, user_id: uuid.UUID) -> list[AuthSession]:
                 AuthSession.user_id == user_id,
                 AuthSession.revoked_at.is_(None),
                 AuthSession.expires_at > utcnow(),
+                AuthSession.last_seen_at > utcnow() - IDLE_LIMIT,
             )
             .order_by(AuthSession.last_seen_at.desc())
         )
     )
+
+
+def revoke_idle(db: Session) -> int:
+    """Close every session that has not been used for IDLE_LIMIT. Returns how many."""
+    res = db.execute(
+        update(AuthSession)
+        .where(AuthSession.revoked_at.is_(None), AuthSession.last_seen_at <= utcnow() - IDLE_LIMIT)
+        .values(revoked_at=utcnow())
+    )
+    return res.rowcount or 0
 
 
 def revoke_session(db: Session, user_id: uuid.UUID, session_id: uuid.UUID) -> None:
