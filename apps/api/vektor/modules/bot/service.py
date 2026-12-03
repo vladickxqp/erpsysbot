@@ -1155,6 +1155,17 @@ def stats(db: Session, owner_id: uuid.UUID, quote: Quote | None = None) -> dict:
     }
 
 
+NETWORK_GRACE = timedelta(minutes=20)
+_network_since: dict[uuid.UUID, datetime] = {}
+
+
+def _passing(exc: Exception) -> bool:
+    """Connection trouble, timeouts, rate limits and clock offsets pass by themselves; everything else is a fault."""
+    import ccxt
+
+    return isinstance(exc, ccxt.NetworkError)
+
+
 @queue.handler("bot.tick")
 def tick_job(db: Session, job: Job) -> None:
     for bot in db.scalars(select(Bot).where(Bot.mode.in_(MODES))):
@@ -1168,9 +1179,21 @@ def tick_job(db: Session, job: Job) -> None:
         try:
             tick(db, bot)
             db.commit()
+            _network_since.pop(bot.id, None)
         except Exception as exc:  # noqa: BLE001 - one broken bot must not stop the others
             db.rollback()
             bot = db.get(Bot, bot.id)
+            now = datetime.now(UTC)
+            if _passing(exc):
+                # the stops rest on the exchange, so a short outage is safe: try again on the next tick and only
+                # stop the bot when the exchange stays unreachable
+                since = _network_since.setdefault(bot.id, now)
+                if since == now:
+                    event(db, bot.owner_id, "warning", f"exchange not reachable, retrying: {type(exc).__name__}")
+                    db.commit()
+                if now - since < NETWORK_GRACE:
+                    continue
+            _network_since.pop(bot.id, None)
             bot.status, bot.status_reason = "ERROR", f"{type(exc).__name__}: {exc}"[:200]
             event(db, bot.owner_id, "error", f"bot error: {bot.status_reason}")
             db.commit()

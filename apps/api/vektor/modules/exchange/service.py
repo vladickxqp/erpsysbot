@@ -9,6 +9,7 @@ Rules:
 - The key is checked against the exchange before it is stored; the secret is never returned or logged.
 """
 
+import contextlib
 import json
 import logging
 import os
@@ -70,11 +71,14 @@ def private_client(exchange_id: str, environment: str, api_key: str, secret: str
             "secret": secret,
             "enableRateLimit": True,
             "timeout": 20_000,
-            "options": {"defaultType": "spot"},
+            # the laptop clock drifts by seconds; ccxt asks the exchange for its time and corrects every request
+            "options": {"defaultType": "spot", "adjustForTimeDifference": True, "recvWindow": 15_000},
         }
     )
     if environment == "demo":
         ex.enable_demo_trading(True)
+    with contextlib.suppress(ccxt.BaseError):  # without it the requests still go out, with the larger time window
+        ex.load_time_difference()
     return ex
 
 
