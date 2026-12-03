@@ -370,6 +370,23 @@
       },
       "maxLeverage": "Maximum leverage",
       "rule": "Leverage does not raise a trade's risk: it stays 0.5 % of capital to the stop, leverage only lowers the margin. The bot takes the highest leverage up to the chosen one at which liquidation is at least twice as far away as the stop; isolated margin. Shorts are always futures. Demo only."
+    },
+    "expect": {
+      "title": "What to expect",
+      "k": {
+        "winRate": "Winning trades (test)",
+        "perTrade": "Average per trade",
+        "streak": "{n} losses in a row within 20 trades",
+        "behind": "Behind after 10 · 30 trades"
+      },
+      "own": "Bot trades: {n}, {wins} of them in profit, total {r}. 1 R = the planned risk of one trade.",
+      "c": {
+        "combo": "Strategy",
+        "winRate": "Winners",
+        "payoff": "Win : loss",
+        "perTrade": "Per trade",
+        "own": "Bot: wins/total"
+      }
     }
   },
   "history": {

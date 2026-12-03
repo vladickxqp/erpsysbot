@@ -12,7 +12,7 @@ from vektor.core.config import get_settings
 from vektor.core.db import get_db
 from vektor.core.errors import AppError
 from vektor.modules.bot import service
-from vektor.modules.bot.models import BotEvent, Position
+from vektor.modules.bot.models import Bot, BotEvent, Position
 from vektor.modules.identity.deps import current
 from vektor.modules.identity.service import Authenticated, audit
 
@@ -177,6 +177,15 @@ def performance_view(days: int | None = None, auth: Authenticated = Depends(curr
     from vektor.modules.bot import performance
 
     return performance.as_json(performance.report(db, auth.user.id, days=days if days and days > 0 else None))
+
+
+@router.get("/bot/expectations")
+def expectations(auth: Authenticated = Depends(current), db: Session = Depends(get_db)):
+    """What to expect from the combinations the bot trades (tested numbers) next to its own closed trades."""
+    from vektor.modules.bot import expect
+
+    bot = db.scalar(select(Bot).where(Bot.owner_id == auth.user.id))
+    return {"combos": [], "portfolio": None} if bot is None else expect.report(db, bot)
 
 
 @router.get("/bot/live")

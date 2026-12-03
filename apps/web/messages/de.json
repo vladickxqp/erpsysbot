@@ -370,6 +370,23 @@
       },
       "maxLeverage": "Maximaler Hebel",
       "rule": "Der Hebel erhöht das Risiko eines Trades nicht: es bleibt 0,5 % des Kapitals bis zum Stop, der Hebel verringert nur die Margin. Der Bot nimmt den höchsten Hebel bis zum gewählten, bei dem die Liquidation mindestens doppelt so weit entfernt ist wie der Stop; isolierte Margin. Short immer auf Futures. Nur Demo."
+    },
+    "expect": {
+      "title": "Was zu erwarten ist",
+      "k": {
+        "winRate": "Gewinntrades (Test)",
+        "perTrade": "Im Schnitt pro Trade",
+        "streak": "{n} Verluste in Folge in 20 Trades",
+        "behind": "Im Minus nach 10 · 30 Trades"
+      },
+      "own": "Trades des Bots: {n}, davon im Plus {wins}, Summe {r}. 1 R = geplantes Risiko eines Trades.",
+      "c": {
+        "combo": "Strategie",
+        "winRate": "Im Plus",
+        "payoff": "Gewinn : Verlust",
+        "perTrade": "Pro Trade",
+        "own": "Bot: Plus/gesamt"
+      }
     }
   },
   "history": {
