@@ -5,6 +5,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
+import { matches, SearchBox } from "@/components/ui/search";
 import { ApiError, api } from "@/lib/api-client";
 
 type Origin = {
@@ -91,6 +92,22 @@ export function UserList({ initial }: { initial: AdminUser[] }) {
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [pwFor, setPwFor] = useState<string | null>(null);
   const [pw, setPw] = useState("");
+  const [q, setQ] = useState("");
+  const [only, setOnly] = useState<"all" | "active" | "disabled">("all");
+  const shown = rows.filter(
+    (u) =>
+      (only === "all" || u.status === only) &&
+      matches(
+        q,
+        u.name,
+        u.email,
+        u.signup?.ip,
+        u.signup?.country,
+        u.last_session?.ip,
+        u.last_session?.country,
+        ...(u.active_sessions ?? []).flatMap((s) => [s.ip, s.country]),
+      ),
+  );
   const when = (iso: string | null) => (iso ? f.dateTime(new Date(iso), { dateStyle: "short", timeStyle: "short" }) : "—");
 
   const reload = async () => setRows(await api<AdminUser[]>("/admin/users"));
@@ -109,9 +126,29 @@ export function UserList({ initial }: { initial: AdminUser[] }) {
 
   return (
     <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <SearchBox value={q} onChange={setQ} placeholder={t("search")} className="min-w-0 flex-1 basis-60" />
+        <div className="flex rounded-[12px] border border-line bg-bg-2 p-1" role="group">
+          {(["all", "active", "disabled"] as const).map((x) => (
+            <button
+              key={x}
+              type="button"
+              aria-pressed={only === x}
+              onClick={() => setOnly(x)}
+              className={`h-9 rounded-[9px] px-3 text-[13px] ${only === x ? "bg-primary/15 font-medium text-primary" : "text-text-2 hover:text-text"}`}
+            >
+              {x === "all" ? t("everyone") : t(`status.${x}`)}
+              <span className="ml-1.5 font-mono text-[11px] opacity-70">
+                {x === "all" ? rows.length : rows.filter((u) => u.status === x).length}
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
       {message && <p className={`text-[14px] ${message.ok ? "text-teal" : "text-danger"}`}>{message.text}</p>}
-      <ul className="flex flex-col divide-y divide-line/60 rounded-2xl border border-line bg-surface">
-        {rows.map((u) => (
+      {shown.length === 0 && <p className="py-8 text-center text-sm text-text-2">{t("nothing")}</p>}
+      <ul className="flex flex-col divide-y divide-line/60 rounded-2xl border border-line bg-surface empty:hidden">
+        {shown.map((u) => (
           <li key={u.id} className="flex flex-col gap-3 p-4 sm:p-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="flex min-w-0 flex-col gap-0.5">

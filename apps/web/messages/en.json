@@ -27,7 +27,11 @@
     "strategies": "Strategies",
     "more": "More",
     "work": "System at work",
-    "users": "Users"
+    "users": "Users",
+    "search": "Search",
+    "searchHint": "Section or coin, e.g. BTC",
+    "nothing": "Nothing found",
+    "close": "Close"
   },
   "auth": {
     "loginTitle": "Sign in",
@@ -198,7 +202,24 @@
       "adx_trending_but_votes_split": "ADX shows a trend but the signs disagree",
       "higher_timeframe_disagrees": "higher timeframe points the other way",
       "insufficient_data": "not enough data"
-    }
+    },
+    "search": "Coin, e.g. BTC or PEPE",
+    "tabs": {
+      "tracked": "Tracked",
+      "all": "All coins"
+    },
+    "sort": {
+      "volume": "Volume",
+      "up": "Gainers",
+      "down": "Losers",
+      "name": "Name"
+    },
+    "shown": "{n} of {total}",
+    "loading": "Loading…",
+    "nothing": "Nothing found",
+    "nothingTracked": "Nothing among the tracked coins.",
+    "searchAll": "Search all coins",
+    "notTracked": "Not tracked: chart only."
   },
   "regimes": {
     "strong_uptrend": "Strong uptrend",
@@ -240,7 +261,11 @@
       "hit_take": "Target hit",
       "hit_stop": "Stop hit",
       "expired": "Expired"
-    }
+    },
+    "search": "Coin or strategy",
+    "allSides": "All",
+    "allStatuses": "Any outcome",
+    "nothing": "Nothing found"
   },
   "botPage": {
     "title": "Bot Control",
@@ -1093,6 +1118,9 @@
     },
     "signupFrom": "Signed up from",
     "lastFrom": "Last sign-in from",
-    "activeSessions": "Active sessions: {n}"
+    "activeSessions": "Active sessions: {n}",
+    "search": "Name, e-mail, IP or country",
+    "everyone": "All",
+    "nothing": "Nobody found"
   }
 }

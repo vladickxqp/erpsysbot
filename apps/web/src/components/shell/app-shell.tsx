@@ -22,6 +22,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { Logo } from "@/components/ui/logo";
+import { QuickSearch } from "./quick-search";
 import { api } from "@/lib/api-client";
 import { isActive } from "@/lib/nav";
 
@@ -164,11 +165,26 @@ const STATUS_STYLE: Record<string, string> = {
 };
 
 /** Which money the bot works with, and whether it works: visible on every page. */
-function TopBar({ mode, status }: { mode?: string; status?: string }) {
+function TopBar({ mode, status, isAdmin }: { mode?: string; status?: string; isAdmin?: boolean }) {
   const t = useTranslations("shell");
-  if (!mode || !status) return null;
+  const pages = [
+    ...ITEMS,
+    { href: "/settings", key: "settings" },
+    ...(isAdmin
+      ? [
+          { href: "/work", key: "work" },
+          { href: "/admin/users", key: "users" },
+          { href: "/admin", key: "admin" },
+        ]
+      : []),
+  ].map(({ href, key }) => ({ href, key }));
   return (
     <div className="mb-5 flex flex-wrap items-center justify-end gap-2 lg:mb-6">
+      <span className="mr-auto">
+        <QuickSearch pages={pages} />
+      </span>
+      {mode && status && (
+        <>
       <Link
         href="/bot"
         className={`inline-flex h-8 items-center rounded-full border px-3.5 text-[11px] font-semibold tracking-[0.08em] ${
@@ -181,6 +197,8 @@ function TopBar({ mode, status }: { mode?: string; status?: string }) {
         <span className={`size-2 rounded-full bg-current ${status === "RUNNING" ? "shadow-[0_0_0_4px_rgb(74_222_155/0.18)]" : ""}`} />
         {t(`status.${status}`)}
       </Link>
+        </>
+      )}
     </div>
   );
 }
@@ -248,7 +266,7 @@ export function AppShell({
       <TabBar onMore={() => setOpen(true)} />
 
       <main className="mx-auto w-full max-w-6xl px-4 pt-5 pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:px-6 lg:px-10 lg:py-8">
-        <TopBar mode={mode} status={status} />
+        <TopBar mode={mode} status={status} isAdmin={isAdmin} />
         {children}
       </main>
     </div>

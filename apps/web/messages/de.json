@@ -27,7 +27,11 @@
     "strategies": "Strategien",
     "more": "Mehr",
     "work": "Arbeit des Systems",
-    "users": "Benutzer"
+    "users": "Benutzer",
+    "search": "Suche",
+    "searchHint": "Bereich oder Coin, z. B. BTC",
+    "nothing": "Nichts gefunden",
+    "close": "Schließen"
   },
   "auth": {
     "loginTitle": "Anmelden",
@@ -198,7 +202,24 @@
       "adx_trending_but_votes_split": "ADX zeigt Trend, aber die Merkmale sind uneinig",
       "higher_timeframe_disagrees": "höherer Zeitrahmen zeigt in die andere Richtung",
       "insufficient_data": "zu wenig Daten"
-    }
+    },
+    "search": "Coin, z. B. BTC oder PEPE",
+    "tabs": {
+      "tracked": "Beobachtet",
+      "all": "Alle Coins"
+    },
+    "sort": {
+      "volume": "Volumen",
+      "up": "Steigend",
+      "down": "Fallend",
+      "name": "Name"
+    },
+    "shown": "{n} von {total}",
+    "loading": "Wird geladen…",
+    "nothing": "Nichts gefunden",
+    "nothingTracked": "Unter den beobachteten nichts gefunden.",
+    "searchAll": "In allen Coins suchen",
+    "notTracked": "Coin wird nicht beobachtet: nur Chart."
   },
   "regimes": {
     "strong_uptrend": "Starker Aufwärtstrend",
@@ -240,7 +261,11 @@
       "hit_take": "Ziel erreicht",
       "hit_stop": "Stopp ausgelöst",
       "expired": "Abgelaufen"
-    }
+    },
+    "search": "Coin oder Strategie",
+    "allSides": "Alle",
+    "allStatuses": "Jedes Ergebnis",
+    "nothing": "Nichts gefunden"
   },
   "botPage": {
     "title": "Bot-Steuerung",
@@ -1093,6 +1118,9 @@
     },
     "signupFrom": "Registriert von",
     "lastFrom": "Letzte Anmeldung von",
-    "activeSessions": "Aktive Sitzungen: {n}"
+    "activeSessions": "Aktive Sitzungen: {n}",
+    "search": "Name, E-Mail, IP oder Land",
+    "everyone": "Alle",
+    "nothing": "Niemand gefunden"
   }
 }

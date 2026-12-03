@@ -346,3 +346,53 @@ def prune_old(db: Session, keep_days: dict[str, int]) -> None:
             text("DELETE FROM candles WHERE timeframe = :tf AND ts < now() - make_interval(days => :d)"),
             {"tf": tf, "d": days},
         )
+
+
+# every USDT spot pair of the exchange, for the coin search: one request for all, kept 30 seconds
+_all_cache: tuple[float, list[dict]] | None = None
+_live_cache: dict[tuple[str, str], tuple[float, list]] = {}
+ALL_MAX_AGE = 30.0
+LIVE_MAX_AGE = 60.0
+
+
+def all_tickers(ex: ExchangeClient, max_age: float = ALL_MAX_AGE) -> list[dict]:
+    global _all_cache
+    now = time.monotonic()
+    if _all_cache is not None and now - _all_cache[0] < max_age:
+        return _all_cache[1]
+    markets = ex.load_markets()
+    rows = []
+    for symbol, t in ex.fetch_tickers().items():
+        m = markets.get(symbol)
+        if not m or not m.get("spot") or m.get("quote") != "USDT" or m.get("active") is False:
+            continue
+        rows.append(
+            {
+                "symbol": symbol,
+                "base": m.get("base"),
+                "last": t.get("last"),
+                "change_pct": t.get("percentage"),
+                "quote_volume": t.get("quoteVolume"),
+            }
+        )
+    rows.sort(key=lambda r: r["quote_volume"] or 0, reverse=True)
+    _all_cache = (now, rows)
+    return rows
+
+
+def is_spot_usdt(ex: ExchangeClient, symbol: str) -> bool:
+    m = ex.load_markets().get(symbol)
+    return bool(m and m.get("spot") and m.get("quote") == "USDT")
+
+
+def live_candles(ex: ExchangeClient, symbol: str, timeframe: str, limit: int) -> list:
+    """Candles straight from the exchange for a coin that is not stored (chart only), kept a minute."""
+    key = (symbol, timeframe)
+    hit = _live_cache.get(key)
+    if hit is not None and time.monotonic() - hit[0] < LIVE_MAX_AGE:
+        return hit[1][-limit:]
+    rows = ex.fetch_ohlcv(symbol, timeframe, limit=min(limit, 1000))
+    if len(_live_cache) > 200:
+        _live_cache.clear()
+    _live_cache[key] = (time.monotonic(), rows)
+    return rows
