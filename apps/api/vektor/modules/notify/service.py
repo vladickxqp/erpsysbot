@@ -27,7 +27,7 @@ from vektor.modules.notify.models import Notification, TelegramLink, TelegramLin
 
 log = logging.getLogger("vektor.telegram")
 API = "https://api.telegram.org/bot{token}/{method}"
-NOTIFY_KINDS = {"entry", "exit", "risk", "error", "status", "report", "signal", "research", "regime"}
+NOTIFY_KINDS = {"entry", "exit", "risk", "error", "status", "report", "signal", "research", "regime", "alert"}
 _client: httpx.Client | None = None
 
 

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { apiGet } from "@/lib/api-server";
+import { type AuditRow, AuditLog } from "./audit-log";
 import { type AdminUser, UserList } from "./user-list";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -9,13 +10,14 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function UsersPage() {
-  const r = await apiGet<AdminUser[]>("/api/admin/users");
+  const [r, log] = await Promise.all([apiGet<AdminUser[]>("/api/admin/users"), apiGet<AuditRow[]>("/api/admin/audit")]);
   if (!r.ok) redirect("/");
   const t = await getTranslations("users");
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-5">
       <h1 className="text-[26px] font-semibold tracking-[-0.02em]">{t("title")}</h1>
       <UserList initial={r.data} />
+      {log.ok && <AuditLog rows={log.data} />}
     </div>
   );
 }

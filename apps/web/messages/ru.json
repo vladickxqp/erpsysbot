@@ -206,7 +206,8 @@
     "search": "Монета, например BTC или PEPE",
     "tabs": {
       "tracked": "Отслеживаемые",
-      "all": "Все монеты"
+      "all": "Все монеты",
+      "favorites": "Избранные"
     },
     "sort": {
       "volume": "По объёму",
@@ -219,7 +220,9 @@
     "nothing": "Ничего не найдено",
     "nothingTracked": "Среди отслеживаемых не найдено.",
     "searchAll": "Искать среди всех монет",
-    "notTracked": "Монета не отслеживается: есть только график."
+    "notTracked": "Монета не отслеживается: есть только график.",
+    "favorite": "В избранное",
+    "noFavorites": "Отметь монеты звёздочкой — они появятся здесь."
   },
   "regimes": {
     "strong_uptrend": "Сильный рост",
@@ -1121,6 +1124,47 @@
     "activeSessions": "Активные сессии: {n}",
     "search": "Имя, e-mail, IP или страна",
     "everyone": "Все",
-    "nothing": "Никого не найдено"
+    "nothing": "Никого не найдено",
+    "audit": {
+      "title": "Журнал действий",
+      "search": "E-mail или действие",
+      "nothing": "Ничего не найдено",
+      "actions": {
+        "register": "Регистрация",
+        "login": "Вход",
+        "login_telegram": "Вход через Telegram",
+        "password_changed": "Смена пароля",
+        "admin_block_user": "Админ заблокировал",
+        "admin_unblock_user": "Админ разблокировал",
+        "admin_set_password": "Админ сменил пароль",
+        "admin_logout_user": "Админ завершил сессии",
+        "admin_delete_user": "Админ удалил аккаунт",
+        "invite_created": "Создано приглашение",
+        "invite_revoked": "Приглашение отозвано",
+        "exchange_key_connected": "Ключ биржи подключён",
+        "exchange_key_refused": "Ключ биржи отклонён",
+        "exchange_key_removed": "Ключ биржи удалён",
+        "telegram_unlinked": "Telegram отвязан",
+        "bot_test_trade": "Проверочная сделка",
+        "research_run": "Запуск исследования",
+        "export": "Выгрузка данных"
+      }
+    }
+  },
+  "alerts": {
+    "title": "Оповещение о цене",
+    "price": "Цена",
+    "add": "Оповестить",
+    "whenAbove": "Когда выше",
+    "whenBelow": "Когда ниже",
+    "above": "выше",
+    "below": "ниже",
+    "fired": "сработало {time}",
+    "remove": "Удалить",
+    "errors": {
+      "too_many_alerts": "Не больше 30 ожидающих оповещений.",
+      "unknown_symbol": "Такой монеты нет на бирже.",
+      "market_unavailable": "Биржа сейчас недоступна."
+    }
   }
 }

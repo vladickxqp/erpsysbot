@@ -3,6 +3,7 @@
 The admin's own account is protected from blocking and deletion. Every action is written to the audit log.
 """
 
+import contextlib
 import uuid
 
 from fastapi import APIRouter, Depends, Response
@@ -15,7 +16,7 @@ from vektor.core.db import get_db
 from vektor.core.errors import AppError, not_found
 from vektor.modules.admin.service import require_admin
 from vektor.modules.bot.models import Bot, Position
-from vektor.modules.identity.models import AuthSession, User, UserProfile
+from vektor.modules.identity.models import AuditEntry, AuthSession, User, UserProfile
 from vektor.modules.identity.schemas import _password
 from vektor.modules.identity.service import IDLE_LIMIT, Authenticated, audit, revoke_others
 
@@ -82,6 +83,33 @@ def _row(db: Session, u: User) -> dict:
 def users(auth: Authenticated = Depends(require_admin), db: Session = Depends(get_db)):
     rows = db.scalars(select(User).order_by(User.created_at))
     return [{**_row(db, u), "you": u.id == auth.user.id} for u in rows]
+
+
+@router.get("/admin/audit")
+def audit_log(auth: Authenticated = Depends(require_admin), db: Session = Depends(get_db)):
+    """The latest 150 entries of the audit log with the account e-mails (who did it, and to whom)."""
+    entries = list(db.scalars(select(AuditEntry).order_by(AuditEntry.created_at.desc()).limit(150)))
+    ids = {e.user_id for e in entries if e.user_id}
+    for e in entries:
+        with contextlib.suppress(ValueError, TypeError):
+            ids.add(uuid.UUID(e.target or ""))
+    emails = dict(db.execute(select(User.id, User.email).where(User.id.in_(ids))).all()) if ids else {}
+
+    def who(value) -> str | None:
+        try:
+            return emails.get(value if isinstance(value, uuid.UUID) else uuid.UUID(value or ""))
+        except (ValueError, TypeError):
+            return None
+
+    return [
+        {
+            "at": e.created_at.isoformat(),
+            "action": e.action,
+            "user": who(e.user_id),
+            "target": who(e.target) or e.target,
+        }
+        for e in entries
+    ]
 
 
 @router.post("/admin/users/{user_id}/block")

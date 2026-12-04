@@ -1,5 +1,6 @@
 "use client";
 
+import { Star } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useMemo, useState } from "react";
 import { AnalystReport } from "./analyst-report";
@@ -8,6 +9,7 @@ import { matches, SearchBox } from "@/components/ui/search";
 import { api } from "@/lib/api-client";
 import type { FrameAnalysis, MarketRow } from "@/lib/trade-types";
 import { CandleChart, type CandleRow } from "./candle-chart";
+import { PriceAlerts } from "./price-alerts";
 
 const TIMEFRAMES = ["15m", "1h", "4h", "1d"] as const;
 const REGIME_TONE: Record<string, "teal" | "danger" | "warn" | "neutral" | "primary"> = {
@@ -34,12 +36,46 @@ export function MarketView({ initial, initialSymbol }: { initial: MarketRow[]; i
   const [symbol, setSymbol] = useState(initialSymbol || (initial[0]?.symbol ?? "BTC/USDT"));
   const [q, setQ] = useState("");
   const tracked = initial.some((r) => r.symbol === symbol);
-  const [tab, setTab] = useState<"tracked" | "all">(tracked ? "tracked" : "all");
+  const [tab, setTab] = useState<"tracked" | "favorites" | "all">(tracked ? "tracked" : "all");
   const [coins, setCoins] = useState<Coin[] | null>(null);
   const [sort, setSort] = useState<Sort>("volume");
+  const [favs, setFavs] = useState<string[]>([]);
+  useEffect(() => {
+    let alive = true;
+    api<string[]>("/me/favorites")
+      .then((r) => alive && setFavs(r))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const toggleFav = (s: string) => {
+    const on = favs.includes(s);
+    setFavs(on ? favs.filter((x) => x !== s) : [...favs, s].sort());
+    api<string[]>(on ? `/me/favorites?symbol=${encodeURIComponent(s)}` : "/me/favorites", {
+      method: on ? "DELETE" : "POST",
+      body: on ? undefined : { symbol: s },
+    })
+      .then(setFavs)
+      .catch(() => setFavs(favs));
+  };
+  const star = (s: string) => (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        toggleFav(s);
+      }}
+      aria-pressed={favs.includes(s)}
+      aria-label={t("favorite")}
+      className={`mr-1.5 -ml-1 inline-flex rounded-sm p-1 align-middle ${favs.includes(s) ? "text-primary" : "text-text-2/50 hover:text-text-2"}`}
+    >
+      <Star className="size-3.5" fill={favs.includes(s) ? "currentColor" : "none"} />
+    </button>
+  );
 
   useEffect(() => {
-    if (tab !== "all") return;
+    if (tab === "tracked") return;
     const load = () => api<{ rows: Coin[] }>("/market/tickers").then((r) => setCoins(r.rows)).catch(() => undefined);
     load();
     const id = setInterval(load, 60_000);
@@ -48,7 +84,7 @@ export function MarketView({ initial, initialSymbol }: { initial: MarketRow[]; i
 
   const shownRows = rows.filter((r) => matches(q, r.symbol));
   const found = useMemo(() => {
-    const list = (coins ?? []).filter((c) => matches(q, c.symbol));
+    const list = (coins ?? []).filter((c) => matches(q, c.symbol) && (tab !== "favorites" || favs.includes(c.symbol)));
     const query = q.trim().toLowerCase();
     const by: Record<Sort, (a: Coin, b: Coin) => number> = {
       volume: (a, b) => (b.quote_volume ?? 0) - (a.quote_volume ?? 0),
@@ -58,7 +94,7 @@ export function MarketView({ initial, initialSymbol }: { initial: MarketRow[]; i
     };
     // an exact coin name ("btc") comes first, then the chosen order
     return list.sort((a, b) => Number(b.base?.toLowerCase() === query) - Number(a.base?.toLowerCase() === query) || by[sort](a, b));
-  }, [coins, q, sort]);
+  }, [coins, q, sort, tab, favs]);
   const [tf, setTf] = useState<(typeof TIMEFRAMES)[number]>("1h");
   const [candles, setCandles] = useState<Candles | null>(null);
 
@@ -95,7 +131,7 @@ export function MarketView({ initial, initialSymbol }: { initial: MarketRow[]; i
       <div className="flex flex-wrap items-center gap-2">
         <SearchBox value={q} onChange={setQ} placeholder={t("search")} className="min-w-0 flex-1 basis-60" />
         <div className="flex rounded-[12px] border border-line bg-bg-2 p-1" role="group">
-          {(["tracked", "all"] as const).map((x) => (
+          {(["tracked", "favorites", "all"] as const).map((x) => (
             <button
               key={x}
               type="button"
@@ -104,13 +140,13 @@ export function MarketView({ initial, initialSymbol }: { initial: MarketRow[]; i
               className={`h-9 rounded-[9px] px-3 text-[13px] ${tab === x ? "bg-primary/15 font-medium text-primary" : "text-text-2 hover:text-text"}`}
             >
               {t(`tabs.${x}`)}
-              <span className="ml-1.5 font-mono text-[11px] opacity-70">{x === "tracked" ? rows.length : (coins?.length ?? "…")}</span>
+              <span className="ml-1.5 font-mono text-[11px] opacity-70">{x === "tracked" ? rows.length : x === "favorites" ? favs.length : (coins?.length ?? "…")}</span>
             </button>
           ))}
         </div>
       </div>
 
-      {tab === "all" ? (
+      {tab !== "tracked" ? (
         <div className="rounded-md border border-line bg-surface">
           <div className="flex flex-wrap items-center gap-1 border-b border-line px-3 py-2 text-[12px]">
             {(["volume", "up", "down", "name"] as const).map((x) => (
@@ -131,7 +167,7 @@ export function MarketView({ initial, initialSymbol }: { initial: MarketRow[]; i
           {coins === null ? (
             <p className="py-10 text-center text-sm text-text-2">{t("loading")}</p>
           ) : found.length === 0 ? (
-            <p className="py-10 text-center text-sm text-text-2">{t("nothing")}</p>
+            <p className="py-10 text-center text-sm text-text-2">{tab === "favorites" && !q ? t("noFavorites") : t("nothing")}</p>
           ) : (
             <div className="max-h-[420px] overflow-y-auto">
               <table className="w-full text-sm">
@@ -151,6 +187,7 @@ export function MarketView({ initial, initialSymbol }: { initial: MarketRow[]; i
                       className={`cursor-pointer border-b border-line/60 last:border-0 ${c.symbol === symbol ? "bg-primary/10" : "hover:bg-panel/60"}`}
                     >
                       <td className="px-3 py-2 font-sans font-semibold">
+                        {star(c.symbol)}
                         {c.symbol.replace("/USDT", "")}
                         <span className="font-normal text-text-2">/USDT</span>
                         {rows.some((r) => r.symbol === c.symbol) && <span className="ml-2 text-[11px] font-normal text-primary">●</span>}
@@ -199,7 +236,10 @@ export function MarketView({ initial, initialSymbol }: { initial: MarketRow[]; i
                   onClick={() => setSymbol(r.symbol)}
                   className={`cursor-pointer border-b border-line last:border-0 ${active ? "bg-primary/10" : "hover:bg-panel/60"}`}
                 >
-                  <td className="px-3 py-2.5 font-sans font-semibold">{r.symbol}</td>
+                  <td className="px-3 py-2.5 font-sans font-semibold">
+                    {star(r.symbol)}
+                    {r.symbol}
+                  </td>
                   <td className="px-3 py-2.5 text-right">{r.ticker ? price(r.ticker.last) : <span className="text-text-2">—</span>}</td>
                   <td className={`px-3 py-2.5 text-right ${change === null ? "" : change >= 0 ? "text-teal" : "text-danger"}`}>
                     {change === null ? "—" : `${change >= 0 ? "+" : ""}${f.number(change, { maximumFractionDigits: 2 })} %`}
@@ -286,6 +326,10 @@ export function MarketView({ initial, initialSymbol }: { initial: MarketRow[]; i
           )}
         </Panel>
       </div>
+      <PriceAlerts
+        symbol={symbol}
+        last={selected?.ticker?.last ?? coins?.find((c) => c.symbol === symbol)?.last ?? null}
+      />
       {tracked && <AnalystReport symbol={symbol} />}
     </div>
   );

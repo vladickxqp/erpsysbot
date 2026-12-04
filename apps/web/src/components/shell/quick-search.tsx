@@ -37,10 +37,13 @@ export function QuickSearch({ pages }: { pages: Page[] }) {
     if (!open) return;
     input.current?.focus();
     if (coins === null) {
-      api<{ tracked: string[]; rows: Coin[] }>("/market/tickers")
-        .then((r) => {
+      Promise.all([
+        api<{ tracked: string[]; rows: Coin[] }>("/market/tickers"),
+        api<string[]>("/me/favorites").catch(() => [] as string[]),
+      ])
+        .then(([r, favs]) => {
           setCoins(r.rows);
-          setTracked(r.tracked);
+          setTracked([...favs, ...r.tracked.filter((s) => !favs.includes(s))]);
         })
         .catch(() => setCoins([]));
     }
@@ -55,7 +58,7 @@ export function QuickSearch({ pages }: { pages: Page[] }) {
     const coinHits = (query
       ? pool.filter((c) => c.symbol.toLowerCase().includes(query))
           .sort((a, b) => Number(b.base?.toLowerCase() === query) - Number(a.base?.toLowerCase() === query))
-      : pool.filter((c) => tracked.includes(c.symbol))
+      : tracked.map((s) => pool.find((c) => c.symbol === s)).filter((c): c is Coin => c !== undefined)
     )
       .slice(0, MAX_COINS)
       .map((c) => ({

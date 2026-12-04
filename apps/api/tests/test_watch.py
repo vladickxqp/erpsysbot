@@ -1,41 +1,60 @@
-from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 
 from sqlalchemy import select
 
 from tests.conftest import register
 from vektor.core.db import new_session
-from vektor.modules.admin import watch
+from vektor.modules.marketdata import service as market
 from vektor.modules.notify.models import Notification
+from vektor.modules.watch import service
+from vektor.modules.watch.models import PriceAlert
 
-T0 = datetime(2026, 12, 2, 3, 0, tzinfo=UTC)
+
+def _known(monkeypatch):
+    monkeypatch.setattr(market, "is_spot_usdt", lambda ex, s: s in ("BTC/USDT", "PEPE/USDT"))
+    monkeypatch.setattr(market, "client", lambda *a: object())
 
 
-def test_down_is_reported_once_after_three_failures_and_the_recovery_with_its_length(client):
-    register(client, interface_locale="ru")
+def test_favorites_are_kept_per_user(client, monkeypatch):
+    _known(monkeypatch)
+    register(client)
+    assert client.post("/api/me/favorites", json={"symbol": "PEPE/USDT"}).json() == ["PEPE/USDT"]
+    assert client.post("/api/me/favorites", json={"symbol": "BTC/USDT"}).json() == ["BTC/USDT", "PEPE/USDT"]
+    assert client.post("/api/me/favorites", json={"symbol": "PEPE/USDT"}).status_code == 200  # twice is fine
+    assert client.post("/api/me/favorites", json={"symbol": "NOPE/USDT"}).status_code == 404
+    assert client.delete("/api/me/favorites?symbol=PEPE/USDT").json() == ["BTC/USDT"]
+
+
+def test_an_alert_fires_once_and_tells_the_user(client, monkeypatch):
+    _known(monkeypatch)
+    register(client)
+    a = client.post("/api/me/alerts", json={"symbol": "BTC/USDT", "direction": "below", "price": "50000"})
+    assert a.status_code == 201
+    client.post("/api/me/alerts", json={"symbol": "BTC/USDT", "direction": "above", "price": "60000"})
     with new_session() as db:
-        steps = [
-            watch.check(db, ok, T0 + timedelta(minutes=5 * i))
-            for i, ok in enumerate([True, False, False, False, False, False, True, True])
-        ]
+        assert service.check(db, {"BTC/USDT": 52000.0}) == 0
+        assert service.check(db, {"BTC/USDT": 49999.5}) == 1
+        assert service.check(db, {"BTC/USDT": 48000.0}) == 0  # already fired
         db.commit()
-        assert steps == [None, None, None, "down", None, None, "up", None]
-        notes = [n.text for n in db.scalars(select(Notification).order_by(Notification.created_at))]
-    assert len(notes) == 2
-    assert "недоступен" in notes[0] and "03:05" in notes[0]  # the break started with the first failed check
-    assert "25 мин" in notes[1] and "03:05" in notes[1] and "03:30" in notes[1]
+        fired = db.scalars(select(PriceAlert).where(PriceAlert.triggered_at.is_not(None))).one()
+        assert fired.direction == "below" and fired.triggered_price == Decimal("49999.5")
+        texts = [n.text for n in db.scalars(select(Notification).where(Notification.kind == "alert"))]
+        assert len(texts) == 1 and "BTC/USDT" in texts[0] and "50000" in texts[0]
+    rows = client.get("/api/me/alerts").json()
+    assert rows[0]["triggered_at"] is None and rows[1]["triggered_at"] is not None  # waiting ones first
+    assert client.delete(f"/api/me/alerts/{rows[0]['id']}").status_code == 204
 
 
-def test_a_single_failure_is_not_reported(client):
+def test_alerts_of_others_cannot_be_removed(client, monkeypatch):
+    _known(monkeypatch)
     register(client)
-    with new_session() as db:
-        assert [watch.check(db, ok, T0 + timedelta(minutes=5 * i)) for i, ok in enumerate([False, False, True])] == [
-            None,
-            None,
-            None,
-        ]
+    a = client.post("/api/me/alerts", json={"symbol": "BTC/USDT", "direction": "above", "price": "1"}).json()
+    client.post("/api/auth/logout")
+    register(client, email="other@example.com")
+    assert client.delete(f"/api/me/alerts/{a['id']}").status_code == 404
 
 
-def test_probe_is_used(client):
+def test_admin_sees_the_audit_log(client):
     register(client)
-    with new_session() as db:
-        assert watch.run(db, "https://example.invalid/api/healthz", probe=lambda url: True) is None
+    rows = client.get("/api/admin/audit").json()
+    assert rows[0]["action"] == "register" and rows[0]["user"]

@@ -103,6 +103,7 @@ def main() -> None:
     last_sentiment = 0.0
     last_watch = time.monotonic()  # first check after the start has settled
     last_host = 0.0
+    last_alerts = 0.0
     last_speed = 0.0
     done_jobs = 0
     report_day = None
@@ -126,6 +127,12 @@ def main() -> None:
         if time.monotonic() - last_market_sync > get_settings().market_sync_minutes * 60:
             schedule_once("marketdata.sync")
             last_market_sync = time.monotonic()
+        if time.monotonic() - last_alerts > 60:
+            last_alerts = time.monotonic()
+            try:
+                schedule_once("watch.alerts")
+            except Exception:  # noqa: BLE001 - the database may be restarting
+                log.warning("alert check scheduling failed", exc_info=True)
         if time.monotonic() - last_bot_tick > BOT_TICK_SECONDS:
             last_bot_tick = time.monotonic()
             try:

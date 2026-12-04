@@ -25,3 +25,5 @@ def load_modules() -> None:
     import vektor.modules.sentiment.service  # noqa: F401 - job handler
     import vektor.modules.signals.models  # noqa: F401
     import vektor.modules.signals.service  # noqa: F401 - job handler
+    import vektor.modules.watch.models  # noqa: F401
+    import vektor.modules.watch.service  # noqa: F401 - job handler

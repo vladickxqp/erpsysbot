@@ -206,7 +206,8 @@
     "search": "Coin, z. B. BTC oder PEPE",
     "tabs": {
       "tracked": "Beobachtet",
-      "all": "Alle Coins"
+      "all": "Alle Coins",
+      "favorites": "Favoriten"
     },
     "sort": {
       "volume": "Volumen",
@@ -219,7 +220,9 @@
     "nothing": "Nichts gefunden",
     "nothingTracked": "Unter den beobachteten nichts gefunden.",
     "searchAll": "In allen Coins suchen",
-    "notTracked": "Coin wird nicht beobachtet: nur Chart."
+    "notTracked": "Coin wird nicht beobachtet: nur Chart.",
+    "favorite": "Favorit",
+    "noFavorites": "Markiere Coins mit dem Stern, dann erscheinen sie hier."
   },
   "regimes": {
     "strong_uptrend": "Starker Aufwärtstrend",
@@ -1121,6 +1124,47 @@
     "activeSessions": "Aktive Sitzungen: {n}",
     "search": "Name, E-Mail, IP oder Land",
     "everyone": "Alle",
-    "nothing": "Niemand gefunden"
+    "nothing": "Niemand gefunden",
+    "audit": {
+      "title": "Protokoll",
+      "search": "E-Mail oder Aktion",
+      "nothing": "Nichts gefunden",
+      "actions": {
+        "register": "Registrierung",
+        "login": "Anmeldung",
+        "login_telegram": "Anmeldung über Telegram",
+        "password_changed": "Passwort geändert",
+        "admin_block_user": "Admin hat gesperrt",
+        "admin_unblock_user": "Admin hat entsperrt",
+        "admin_set_password": "Admin hat Passwort gesetzt",
+        "admin_logout_user": "Admin hat Sitzungen beendet",
+        "admin_delete_user": "Admin hat Konto gelöscht",
+        "invite_created": "Einladung erstellt",
+        "invite_revoked": "Einladung widerrufen",
+        "exchange_key_connected": "Börsenschlüssel verbunden",
+        "exchange_key_refused": "Börsenschlüssel abgelehnt",
+        "exchange_key_removed": "Börsenschlüssel entfernt",
+        "telegram_unlinked": "Telegram getrennt",
+        "bot_test_trade": "Testtrade",
+        "research_run": "Forschungslauf",
+        "export": "Datenexport"
+      }
+    }
+  },
+  "alerts": {
+    "title": "Preisalarm",
+    "price": "Preis",
+    "add": "Benachrichtigen",
+    "whenAbove": "Wenn darüber",
+    "whenBelow": "Wenn darunter",
+    "above": "über",
+    "below": "unter",
+    "fired": "ausgelöst {time}",
+    "remove": "Entfernen",
+    "errors": {
+      "too_many_alerts": "Höchstens 30 wartende Alarme.",
+      "unknown_symbol": "Diesen Coin gibt es an der Börse nicht.",
+      "market_unavailable": "Die Börse ist gerade nicht erreichbar."
+    }
   }
 }
