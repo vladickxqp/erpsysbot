@@ -32,7 +32,7 @@ export default async function TradesPage({ searchParams }: Props) {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="text-2xl font-semibold">{t("title")}</h1>
+        <h1 className="text-[26px] font-semibold tracking-[-0.02em] sm:text-[30px]">{t("title")}</h1>
         <a href={`/api/trades.csv${qs ? `?${qs}` : ""}`} className={buttonClass("secondary", "sm")} download>
           <Download className="size-4" />
           {t("csv")}
@@ -41,7 +41,7 @@ export default async function TradesPage({ searchParams }: Props) {
 
       {perf.ok && <Quality data={perf.data} />}
 
-      <form className="flex flex-wrap items-end gap-2 rounded-md border border-line bg-surface p-3">
+      <form className="flex flex-wrap items-end gap-2 card p-3">
         <Select name="symbol" defaultValue={sp.symbol ?? ""} aria-label={t("pair")} className="w-40">
           <option value="">{t("pair")}: {t("all")}</option>
           {(instruments.ok ? instruments.data : []).map((i) => (
@@ -66,7 +66,7 @@ export default async function TradesPage({ searchParams }: Props) {
       </form>
 
       {trades.ok && trades.data.length ? (
-        <div className="overflow-x-auto rounded-md border border-line bg-surface">
+        <div className="overflow-x-auto card">
           <table className="w-full min-w-[900px] text-sm">
             <thead className="text-left text-[11px] uppercase tracking-[0.08em] text-text-2">
               <tr className="border-b border-line">

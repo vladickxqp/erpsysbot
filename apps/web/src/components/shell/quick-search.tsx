@@ -1,9 +1,10 @@
 "use client";
 
-import { CandlestickChart, CornerDownLeft, Search } from "lucide-react";
+import { CornerDownLeft, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { CoinIcon } from "@/components/ui/coin-icon";
 import { api } from "@/lib/api-client";
 
 type Page = { href: string; key: string };
@@ -130,7 +131,7 @@ export function QuickSearch({ pages }: { pages: Page[] }) {
                     onClick={() => go(r.href)}
                     className={`flex h-11 w-full items-center gap-3 rounded-[10px] px-3 text-left text-sm ${i === active ? "bg-primary/10 text-text" : "text-text-2"}`}
                   >
-                    {r.kind === "coin" ? <CandlestickChart className="size-4 shrink-0" aria-hidden /> : <span className="size-4 shrink-0" />}
+                    {r.kind === "coin" ? <CoinIcon symbol={r.label} size={20} /> : <span className="size-5 shrink-0" />}
                     <span className={`flex-1 truncate ${r.kind === "coin" ? "font-mono" : ""}`}>{r.label}</span>
                     {r.sub && (
                       <span className={`font-mono text-[12px] ${r.sub.startsWith("+") ? "text-teal" : "text-danger"}`}>{r.sub}</span>

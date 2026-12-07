@@ -5,6 +5,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useMemo, useState } from "react";
 import { AnalystReport } from "./analyst-report";
 import { Badge, Panel } from "@/components/ui/panel";
+import { CoinIcon } from "@/components/ui/coin-icon";
 import { matches, SearchBox } from "@/components/ui/search";
 import { api } from "@/lib/api-client";
 import type { FrameAnalysis, MarketRow } from "@/lib/trade-types";
@@ -147,7 +148,7 @@ export function MarketView({ initial, initialSymbol }: { initial: MarketRow[]; i
       </div>
 
       {tab !== "tracked" ? (
-        <div className="rounded-md border border-line bg-surface">
+        <div className="card">
           <div className="flex flex-wrap items-center gap-1 border-b border-line px-3 py-2 text-[12px]">
             {(["volume", "up", "down", "name"] as const).map((x) => (
               <button
@@ -188,6 +189,7 @@ export function MarketView({ initial, initialSymbol }: { initial: MarketRow[]; i
                     >
                       <td className="px-3 py-2 font-sans font-semibold">
                         {star(c.symbol)}
+                        <CoinIcon symbol={c.symbol} size={22} className="mr-2 align-middle" />
                         {c.symbol.replace("/USDT", "")}
                         <span className="font-normal text-text-2">/USDT</span>
                         {rows.some((r) => r.symbol === c.symbol) && <span className="ml-2 text-[11px] font-normal text-primary">●</span>}
@@ -205,25 +207,25 @@ export function MarketView({ initial, initialSymbol }: { initial: MarketRow[]; i
           )}
         </div>
       ) : shownRows.length === 0 ? (
-        <p className="rounded-md border border-line bg-surface py-10 text-center text-sm text-text-2">
+        <p className="card py-10 text-center text-sm text-text-2">
           {t("nothingTracked")}{" "}
           <button type="button" className="text-primary hover:underline" onClick={() => setTab("all")}>
             {t("searchAll")}
           </button>
         </p>
       ) : (
-      <div className="overflow-x-auto rounded-md border border-line bg-surface">
-        <table className="w-full min-w-[820px] text-sm">
+      <div className="overflow-x-auto card">
+        <table className="w-full text-sm md:min-w-[820px]">
           <thead className="text-left text-[11px] uppercase tracking-[0.08em] text-text-2">
             <tr className="border-b border-line">
               <th className="px-3 py-2.5 font-semibold" />
               <th className="px-3 py-2.5 text-right font-semibold">{t("price")}</th>
               <th className="px-3 py-2.5 text-right font-semibold">{t("change")}</th>
-              <th className="px-3 py-2.5 text-right font-semibold">{t("volume")}</th>
+              <th className="hidden px-3 py-2.5 text-right font-semibold sm:table-cell">{t("volume")}</th>
               <th className="px-3 py-2.5 font-semibold">{t("regime")} 4h</th>
-              <th className="px-3 py-2.5 text-right font-semibold">{t("rsi")} 1h</th>
-              <th className="px-3 py-2.5 text-right font-semibold">{t("atr")} 1h</th>
-              <th className="px-3 py-2.5 text-right font-semibold">{t("adx")} 4h</th>
+              <th className="hidden px-3 py-2.5 text-right font-semibold md:table-cell">{t("rsi")} 1h</th>
+              <th className="hidden px-3 py-2.5 text-right font-semibold md:table-cell">{t("atr")} 1h</th>
+              <th className="hidden px-3 py-2.5 text-right font-semibold md:table-cell">{t("adx")} 4h</th>
             </tr>
           </thead>
           <tbody className="font-mono tabular">
@@ -238,21 +240,23 @@ export function MarketView({ initial, initialSymbol }: { initial: MarketRow[]; i
                 >
                   <td className="px-3 py-2.5 font-sans font-semibold">
                     {star(r.symbol)}
-                    {r.symbol}
+                    <CoinIcon symbol={r.symbol} size={22} className="mr-2 align-middle" />
+                    {r.symbol.replace("/USDT", "")}
+                    <span className="font-normal text-text-2">/USDT</span>
                   </td>
                   <td className="px-3 py-2.5 text-right">{r.ticker ? price(r.ticker.last) : <span className="text-text-2">—</span>}</td>
                   <td className={`px-3 py-2.5 text-right ${change === null ? "" : change >= 0 ? "text-teal" : "text-danger"}`}>
                     {change === null ? "—" : `${change >= 0 ? "+" : ""}${f.number(change, { maximumFractionDigits: 2 })} %`}
                   </td>
-                  <td className="px-3 py-2.5 text-right">
+                  <td className="hidden px-3 py-2.5 text-right sm:table-cell">
                     {r.ticker?.quote_volume ? f.number(r.ticker.quote_volume, { notation: "compact", maximumFractionDigits: 1 }) : "—"}
                   </td>
                   <td className="px-3 py-2.5 font-sans">
                     {r.h4.regime ? <Badge tone={REGIME_TONE[r.h4.regime.label] ?? "neutral"}>{tr(r.h4.regime.label)}</Badge> : "—"}
                   </td>
-                  <td className="px-3 py-2.5 text-right">{r.h1.rsi14 == null ? "—" : f.number(r.h1.rsi14, { maximumFractionDigits: 1 })}</td>
-                  <td className="px-3 py-2.5 text-right">{r.h1.atr_pct == null ? "—" : `${f.number(r.h1.atr_pct, { maximumFractionDigits: 2 })} %`}</td>
-                  <td className="px-3 py-2.5 text-right">{r.h4.adx == null ? "—" : f.number(r.h4.adx, { maximumFractionDigits: 1 })}</td>
+                  <td className="hidden px-3 py-2.5 text-right md:table-cell">{r.h1.rsi14 == null ? "—" : f.number(r.h1.rsi14, { maximumFractionDigits: 1 })}</td>
+                  <td className="hidden px-3 py-2.5 text-right md:table-cell">{r.h1.atr_pct == null ? "—" : `${f.number(r.h1.atr_pct, { maximumFractionDigits: 2 })} %`}</td>
+                  <td className="hidden px-3 py-2.5 text-right md:table-cell">{r.h4.adx == null ? "—" : f.number(r.h4.adx, { maximumFractionDigits: 1 })}</td>
                 </tr>
               );
             })}

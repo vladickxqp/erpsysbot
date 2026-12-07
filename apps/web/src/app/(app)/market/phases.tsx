@@ -1,5 +1,6 @@
 import { ChevronDown } from "lucide-react";
 import { getFormatter, getTranslations } from "next-intl/server";
+import { CoinIcon } from "@/components/ui/coin-icon";
 
 export type Phase = {
   symbol: string;
@@ -55,7 +56,10 @@ export async function Phases({ rows, names }: { rows: Phase[]; names: Record<str
           return (
             <article key={r.symbol} className="flex flex-col gap-3 rounded-2xl border border-line bg-bg-2 p-4">
               <div className="flex items-baseline justify-between gap-2">
-                <span className="font-mono font-semibold">{r.symbol.split("/")[0]}</span>
+                <span className="flex items-center gap-2 font-mono font-semibold">
+                  <CoinIcon symbol={r.symbol} size={22} />
+                  {r.symbol.split("/")[0]}
+                </span>
                 {r.since && (
                   <span className="text-[11px] text-text-2">
                     {t("since", { date: f.dateTime(new Date(r.since), { dateStyle: "short", timeStyle: "short" }) })}

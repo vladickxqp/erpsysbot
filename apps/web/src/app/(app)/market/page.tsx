@@ -23,7 +23,7 @@ export default async function MarketPage({ searchParams }: { searchParams: Promi
   const t = await getTranslations("market");
   return (
     <div className="space-y-5">
-      <h1 className="text-2xl font-semibold">{t("title")}</h1>
+      <h1 className="text-[26px] font-semibold tracking-[-0.02em] sm:text-[30px]">{t("title")}</h1>
       <MarketView key={symbol ?? ""} initial={overview.ok ? overview.data : []} initialSymbol={symbol} />
       {phases.ok && phases.data.length > 0 && <Phases rows={phases.data} names={names} />}
       <div className="max-w-md">

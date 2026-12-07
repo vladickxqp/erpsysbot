@@ -17,7 +17,7 @@ export default async function BacktestPage() {
   const t = await getTranslations("backtestPage");
   return (
     <div className="space-y-5">
-      <h1 className="text-2xl font-semibold">{t("title")}</h1>
+      <h1 className="text-[26px] font-semibold tracking-[-0.02em] sm:text-[30px]">{t("title")}</h1>
       <BacktestView
         initial={runs.ok ? runs.data : []}
         strategies={strategies.ok ? strategies.data : []}

@@ -7,6 +7,7 @@ import { apiGet } from "@/lib/api-server";
 import type { BotEvent, Dashboard, MarketRow } from "@/lib/trade-types";
 import { num } from "@/lib/trade-types";
 import { LiveRefresh } from "@/components/live-refresh";
+import { CoinIcon } from "@/components/ui/coin-icon";
 import { EmergencyButton } from "./emergency-button";
 import { type LivePosition, PositionCard } from "./position-card";
 
@@ -175,28 +176,28 @@ export default async function DashboardPage() {
   const checkName = (name: string) => (t.has(`checks.${name}`) ? t(`checks.${name}`) : name);
 
   return (
-    <div className="space-y-5">
+    <div className="flex flex-col gap-5">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-col gap-1.5">
           <span className="text-[13px] text-text-2">{f.dateTime(new Date(now), { weekday: "long", day: "numeric", month: "long" })}</span>
-          <h1 className="text-[30px] font-semibold tracking-[-0.02em]">{t("title")}</h1>
+          <h1 className="text-[26px] font-semibold tracking-[-0.02em] sm:text-[30px]">{t("title")}</h1>
         </div>
         <LiveRefresh seconds={15} />
       </header>
 
-      <section aria-label={t("healthTitle")} className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <section aria-label={t("healthTitle")} className="order-2 grid grid-cols-2 gap-3 lg:order-none lg:grid-cols-4">
         {health.map((h) => (
           <div key={h.key} className="card flex items-center gap-3 px-4 py-3">
             <span className={`size-2.5 shrink-0 rounded-full ${h.ok === true ? "bg-teal" : h.ok === false ? "bg-danger" : "bg-warn"}`} />
             <div className="flex min-w-0 flex-col">
               <span className="text-[12px] text-text-2">{t(`health.${h.key}`)}</span>
-              <span className="truncate text-[13px] font-medium">{h.text}</span>
+              <span className={`truncate text-[13px] font-medium ${h.ok === true ? "hidden sm:block" : ""}`}>{h.text}</span>
             </div>
           </div>
         ))}
       </section>
 
-      <section className="grid gap-4 lg:grid-cols-3">
+      <section className="order-1 grid gap-4 lg:order-none lg:grid-cols-3">
         <article className="card flex flex-col gap-5 p-6 sm:p-7 lg:col-span-2">
           <div className="flex flex-wrap items-start justify-between gap-5">
             <div className="flex flex-col gap-2.5">
@@ -275,7 +276,10 @@ export default async function DashboardPage() {
           {row ? (
             <Link href="/market" className="group flex flex-col gap-2.5">
               <div className="flex items-baseline justify-between">
-                <span className="text-[15px] font-medium">{row.symbol.replace("/", " / ")}</span>
+                <span className="flex items-center gap-2.5 text-[15px] font-medium">
+                  <CoinIcon symbol={row.symbol} size={24} />
+                  {row.symbol.replace("/", " / ")}
+                </span>
                 <span className="font-mono text-[18px] tabular">{row.ticker ? f.number(row.ticker.last, { maximumSignificantDigits: 7 }) : "—"}</span>
               </div>
               <div className="flex justify-between gap-3 text-[13px] text-text-2">
@@ -294,11 +298,15 @@ export default async function DashboardPage() {
         </article>
       </section>
 
-      {d.open_positions.map((p) => (
-        <PositionCard key={p.id} p={p} cur={cur} paper={d.mode === "paper"} strategyName={strategyName(p.strategy)} />
-      ))}
+      {d.open_positions.length > 0 && (
+        <div className="order-1 flex flex-col gap-5 lg:order-none">
+          {d.open_positions.map((p) => (
+            <PositionCard key={p.id} p={p} cur={cur} paper={d.mode === "paper"} strategyName={strategyName(p.strategy)} />
+          ))}
+        </div>
+      )}
 
-      <section className="grid gap-4 lg:grid-cols-3">
+      <section className="order-3 grid gap-4 lg:order-none lg:grid-cols-3">
         <article className="card flex flex-col gap-5 p-6 sm:p-7 lg:col-span-2">
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-[17px] font-semibold">{t("botTitle")}</h2>
@@ -385,7 +393,7 @@ export default async function DashboardPage() {
         </article>
       </section>
 
-      <section className="grid gap-4 lg:grid-cols-3">
+      <section className="order-3 grid gap-4 lg:order-none lg:grid-cols-3">
         <article className="card flex flex-col gap-4 p-6 sm:p-7 lg:col-span-2">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-[17px] font-semibold">{t("readinessTitle")}</h2>
@@ -437,7 +445,8 @@ export default async function DashboardPage() {
           <ul className="flex flex-col">
             {(market.ok ? market.data : []).map((m) => (
               <li key={m.symbol} className="flex items-center justify-between gap-3 border-b border-line/70 py-3 last:border-0">
-                <div className="flex min-w-0 flex-col">
+                <CoinIcon symbol={m.symbol} />
+                <div className="flex min-w-0 flex-1 flex-col">
                   <span className="text-[14px] font-medium">{m.symbol.split("/")[0]}</span>
                   <span className="truncate text-[12px] text-text-2">{regimeText(m.h1.regime)}</span>
                 </div>
@@ -461,7 +470,7 @@ export default async function DashboardPage() {
         </article>
       </section>
 
-      <section className="card flex flex-col gap-4 p-6 sm:p-7">
+      <section className="card order-3 flex flex-col gap-4 p-6 sm:p-7 lg:order-none">
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-[17px] font-semibold">{t("events")}</h2>
           <Link href="/trades" className="text-[13px] text-primary hover:text-[#f0cd8a]">
@@ -490,7 +499,7 @@ export default async function DashboardPage() {
         )}
       </section>
 
-      <p className="px-1 text-[12px] leading-relaxed text-text-2/80">{t("disclaimer")}</p>
+      <p className="order-3 px-1 text-[12px] leading-relaxed text-text-2/80 lg:order-none">{t("disclaimer")}</p>
     </div>
   );
 }

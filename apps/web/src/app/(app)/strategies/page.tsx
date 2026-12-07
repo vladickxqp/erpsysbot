@@ -49,7 +49,7 @@ export default async function StrategiesPage() {
   return (
     <div className="space-y-5">
       <header className="flex flex-col gap-2">
-        <h1 className="text-[30px] font-semibold tracking-[-0.02em]">{t("title")}</h1>
+        <h1 className="text-[26px] font-semibold tracking-[-0.02em] sm:text-[30px]">{t("title")}</h1>
         <p className="max-w-3xl text-[14px] text-text-2">{t("bar")}</p>
       </header>
 

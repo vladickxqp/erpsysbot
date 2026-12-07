@@ -129,7 +129,7 @@ export function BotControls({ initial, strategies, symbols }: { initial: BotStat
         <div className="flex flex-wrap items-center gap-3">
           <Badge tone={STATUS_TONE[bot.status]}>{t(`statuses.${bot.status}`)}</Badge>
           <span className="text-sm text-text-2">{t("mode")}:</span>
-          <div className="inline-flex rounded-sm border border-line p-0.5" role="group" aria-label={t("mode")}>
+          <div className="inline-flex rounded-[12px] border border-line bg-bg-2 p-1" role="group" aria-label={t("mode")}>
             {(["paper", "demo"] as const).map((m) => (
               <button
                 key={m}
@@ -137,7 +137,7 @@ export function BotControls({ initial, strategies, symbols }: { initial: BotStat
                 disabled={pending || bot.mode === m}
                 onClick={() => switchMode(m)}
                 aria-pressed={bot.mode === m}
-                className={`h-7 rounded-[3px] px-3 text-[12px] font-semibold uppercase tracking-[0.06em] transition-colors ${
+                className={`h-8 rounded-[9px] px-3.5 text-[13px] font-medium transition-colors ${
                   bot.mode === m ? "bg-primary/15 text-primary" : "text-text-2 hover:text-text disabled:opacity-50"
                 }`}
               >
@@ -182,7 +182,7 @@ export function BotControls({ initial, strategies, symbols }: { initial: BotStat
             {t("emergency")}
           </Button>
         </div>
-        <div className="mt-4 flex items-start gap-2 rounded-sm border border-line bg-panel/50 p-3 text-[13px] text-text-2">
+        <div className="mt-4 flex items-start gap-2.5 rounded-2xl border border-line bg-bg-2 p-4 text-[13px] text-text-2">
           <Lock className="mt-0.5 size-4 shrink-0" />
           <p>
             <span className="font-semibold text-text">{t("live")}: </span>
@@ -210,7 +210,7 @@ export function BotControls({ initial, strategies, symbols }: { initial: BotStat
         <div className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center gap-3">
             <span className="text-sm text-text-2">{t("futures.longOn")}:</span>
-            <div className="inline-flex rounded-sm border border-line p-0.5" role="group" aria-label={t("futures.longOn")}>
+            <div className="inline-flex rounded-[12px] border border-line bg-bg-2 p-1" role="group" aria-label={t("futures.longOn")}>
               {(["spot", "perp"] as const).map((m) => (
                 <button
                   key={m}

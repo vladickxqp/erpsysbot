@@ -28,7 +28,7 @@ export default async function SettingsPage() {
   if (!me.ok) throw new Error(me.code);
   return (
     <div className="max-w-3xl space-y-5">
-      <h1 className="text-2xl font-semibold">{t("title")}</h1>
+      <h1 className="text-[26px] font-semibold tracking-[-0.02em] sm:text-[30px]">{t("title")}</h1>
       <Panel title={t("profile")}>
         <ProfileForm profile={me.data.profile} />
       </Panel>

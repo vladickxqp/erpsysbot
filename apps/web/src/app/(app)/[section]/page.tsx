@@ -18,7 +18,7 @@ export default async function SectionPage({ params }: Props) {
   const t = await getTranslations("sections");
   return (
     <div className="max-w-2xl space-y-5">
-      <h1 className="text-2xl font-semibold">{t(`${section}.title`)}</h1>
+      <h1 className="text-[26px] font-semibold tracking-[-0.02em] sm:text-[30px]">{t(`${section}.title`)}</h1>
       <Planned phase={SECTION_PHASE[section]}>{t(`${section}.summary`)}</Planned>
     </div>
   );

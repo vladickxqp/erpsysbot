@@ -15,7 +15,7 @@ export default async function UsersPage() {
   const t = await getTranslations("users");
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-5">
-      <h1 className="text-[26px] font-semibold tracking-[-0.02em]">{t("title")}</h1>
+      <h1 className="text-[26px] font-semibold tracking-[-0.02em] sm:text-[30px]">{t("title")}</h1>
       <UserList initial={r.data} />
       {log.ok && <AuditLog rows={log.data} />}
     </div>

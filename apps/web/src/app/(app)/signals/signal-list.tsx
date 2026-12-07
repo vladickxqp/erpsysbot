@@ -4,6 +4,7 @@ import { CheckCircle2, XCircle } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
 import { Badge } from "@/components/ui/panel";
+import { CoinIcon } from "@/components/ui/coin-icon";
 import { matches, SearchBox } from "@/components/ui/search";
 import type { Signal } from "@/lib/trade-types";
 
@@ -68,8 +69,9 @@ export function SignalList({ signals }: { signals: Signal[] }) {
       {shown.length ? (
         <ul className="space-y-3">
           {shown.map((s) => (
-            <li key={s.id} className="rounded-md border border-line bg-surface p-4">
+            <li key={s.id} className="card p-4">
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <CoinIcon symbol={s.symbol} size={24} />
                 <span className="font-semibold">{s.symbol}</span>
                 <Badge tone={s.direction === "short" ? "danger" : "teal"}>{s.direction === "short" ? "SHORT" : "LONG"}</Badge>
                 <span className="text-sm text-text-2">
