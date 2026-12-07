@@ -439,7 +439,27 @@
     "all": "All",
     "filter": "Filter",
     "from": "From",
-    "to": "To"
+    "to": "To",
+    "count": "Trades",
+    "net": "Result",
+    "winsLosses": "Wins / losses",
+    "sumR": "Total in R",
+    "resetFilter": "Reset filter",
+    "reasons": {
+      "stop_loss": "Stop",
+      "take_profit": "Target hit",
+      "emergency_exit": "Emergency stop",
+      "test_done": "Test trade done",
+      "time_exit": "Holding time over",
+      "closed_outside": "Closed outside",
+      "liquidation": "Liquidation",
+      "exit": "Exit",
+      "channel_exit": "Left the channel",
+      "expansion_failed": "Breakout faded",
+      "market_started_trending": "Market started trending",
+      "trend_broken": "Trend broken",
+      "trend_weakened": "Trend weakened"
+    }
   },
   "telegram": {
     "title": "Telegram",

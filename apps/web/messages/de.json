@@ -439,7 +439,27 @@
     "all": "Alle",
     "filter": "Filtern",
     "from": "Von",
-    "to": "Bis"
+    "to": "Bis",
+    "count": "Trades",
+    "net": "Ergebnis",
+    "winsLosses": "Gewinne / Verluste",
+    "sumR": "Summe in R",
+    "resetFilter": "Filter zurücksetzen",
+    "reasons": {
+      "stop_loss": "Stopp",
+      "take_profit": "Ziel erreicht",
+      "emergency_exit": "Notstopp",
+      "test_done": "Testtrade beendet",
+      "time_exit": "Haltedauer abgelaufen",
+      "closed_outside": "außerhalb geschlossen",
+      "liquidation": "Liquidation",
+      "exit": "Ausstieg",
+      "channel_exit": "Kanal verlassen",
+      "expansion_failed": "Ausbruch verpufft",
+      "market_started_trending": "Markt dreht in Trend",
+      "trend_broken": "Trend gebrochen",
+      "trend_weakened": "Trend schwächer"
+    }
   },
   "telegram": {
     "title": "Telegram",

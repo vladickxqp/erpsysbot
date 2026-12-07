@@ -439,7 +439,27 @@
     "all": "Все",
     "filter": "Показать",
     "from": "С",
-    "to": "По"
+    "to": "По",
+    "count": "Сделки",
+    "net": "Итог",
+    "winsLosses": "Плюс / минус",
+    "sumR": "Сумма в R",
+    "resetFilter": "Сбросить фильтр",
+    "reasons": {
+      "stop_loss": "Стоп",
+      "take_profit": "Цель достигнута",
+      "emergency_exit": "Аварийный стоп",
+      "test_done": "Тестовая сделка",
+      "time_exit": "Время удержания вышло",
+      "closed_outside": "Закрыта вне бота",
+      "liquidation": "Ликвидация",
+      "exit": "Выход",
+      "channel_exit": "Выход из канала",
+      "expansion_failed": "Пробой выдохся",
+      "market_started_trending": "Рынок ушёл в тренд",
+      "trend_broken": "Тренд сломан",
+      "trend_weakened": "Тренд ослаб"
+    }
   },
   "telegram": {
     "title": "Telegram",
