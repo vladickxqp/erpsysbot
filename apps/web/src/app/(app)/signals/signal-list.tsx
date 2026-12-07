@@ -10,6 +10,19 @@ import type { Signal } from "@/lib/trade-types";
 const STATUS_TONE = { open: "primary", hit_take: "teal", hit_stop: "danger", expired: "neutral" } as const;
 const STATUSES = ["open", "hit_take", "hit_stop", "expired"] as const;
 
+const OPPOSITE: Record<string, string> = {
+  ">=": "<=", "<=": ">=", ">": "<", "<": ">",
+  above: "below", below: "above", up: "down", down: "up", rising: "falling", falling: "rising",
+  high: "low", low: "high", oversold: "overbought", overbought: "oversold", upper: "lower", lower: "upper",
+};
+const OPPOSITE_RE = /[<>]=?|\b(?:above|below|up|down|rising|falling|high|low|oversold|overbought|upper|lower)\b/g;
+
+/** Short signals are the long rules on the mirrored price: the check names are turned around in one pass
+ *  so they read for the real chart ("close < EMA200"). */
+function forShort(name: string) {
+  return name.replace(OPPOSITE_RE, (m) => OPPOSITE[m] ?? m);
+}
+
 /** The latest signals with a search (coin or strategy) and filters for direction and outcome. */
 export function SignalList({ signals }: { signals: Signal[] }) {
   const t = useTranslations("signals");
@@ -96,14 +109,17 @@ export function SignalList({ signals }: { signals: Signal[] }) {
                 <ul className="mt-2 grid gap-1 text-[13px] sm:grid-cols-2">
                   {s.checks.map((c) => (
                     <li key={c.name} className="flex items-center gap-2">
-                      {c.ok ? <CheckCircle2 className="size-3.5 text-teal" /> : <XCircle className="size-3.5 text-danger" />}
-                      <span>{c.name}</span>
-                      <span className="ml-auto font-mono text-[12px] text-text-2">
-                        {c.value === null ? "—" : f.number(c.value, { maximumSignificantDigits: 4 })} ({c.need})
-                      </span>
+                      {c.ok ? <CheckCircle2 className="size-3.5 shrink-0 text-teal" /> : <XCircle className="size-3.5 shrink-0 text-danger" />}
+                      <span>{s.direction === "short" ? forShort(c.name) : c.name}</span>
+                      {s.direction !== "short" && (
+                        <span className="ml-auto font-mono text-[12px] text-text-2">
+                          {c.value === null ? "—" : f.number(c.value, { maximumSignificantDigits: 4 })} ({c.need})
+                        </span>
+                      )}
                     </li>
                   ))}
                 </ul>
+                {s.direction === "short" && <p className="mt-2 text-[12px] text-text-2">{t("shortChecks")}</p>}
               </details>
             </li>
           ))}

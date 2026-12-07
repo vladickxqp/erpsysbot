@@ -13,14 +13,21 @@ export function LiveRefresh({ seconds = 15 }: { seconds?: number }) {
   const [updated, setUpdated] = useState<Date | null>(null);
 
   useEffect(() => {
-    const timer = setInterval(() => {
-      if (document.visibilityState !== "visible") return;
+    const refresh = () =>
       startTransition(() => {
         router.refresh();
         setUpdated(new Date());
       });
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") refresh();
     }, seconds * 1000);
-    return () => clearInterval(timer);
+    // back from another app or tab: fresh numbers at once, not after the next interval
+    const onShow = () => document.visibilityState === "visible" && refresh();
+    document.addEventListener("visibilitychange", onShow);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onShow);
+    };
   }, [router, seconds]);
 
   return (

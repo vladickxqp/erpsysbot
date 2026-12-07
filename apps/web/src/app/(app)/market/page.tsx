@@ -24,8 +24,8 @@ export default async function MarketPage({ searchParams }: { searchParams: Promi
   return (
     <div className="space-y-5">
       <h1 className="text-2xl font-semibold">{t("title")}</h1>
-      {phases.ok && phases.data.length > 0 && <Phases rows={phases.data} names={names} />}
       <MarketView key={symbol ?? ""} initial={overview.ok ? overview.data : []} initialSymbol={symbol} />
+      {phases.ok && phases.data.length > 0 && <Phases rows={phases.data} names={names} />}
       <div className="max-w-md">
         <FearGreed data={sentiment.ok ? sentiment.data : null} />
       </div>

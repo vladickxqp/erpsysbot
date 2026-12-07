@@ -26,6 +26,7 @@ type Overview = Omit<Dashboard, "open_positions"> & {
   health: {
     worker_beat: string | null;
     data_candle: string | null;
+    data_synced?: string | null;
     data_error: string | null;
     exchange: { connected: boolean; verified_at: string | null; error: string | null } | null;
     telegram: { configured: boolean; linked: boolean };
@@ -72,13 +73,20 @@ const EVENT_STYLE: Record<string, { tone: keyof typeof TONE; Icon: typeof Play }
   rejected: { tone: "neutral", Icon: Zap },
 };
 
-function curvePath(points: number[], w: number, h: number) {
-  const lo = Math.min(...points);
-  const hi = Math.max(...points);
+/** Equity line. The vertical range is at least `minSpan`, so a 0.5 % dip does not fill the whole chart. */
+function curvePath(points: number[], w: number, h: number, minSpan: number, base: number) {
+  let lo = Math.min(...points, base);
+  let hi = Math.max(...points, base);
+  if (hi - lo < minSpan) {
+    const pad = (minSpan - (hi - lo)) / 2;
+    lo -= pad;
+    hi += pad;
+  }
   const span = hi - lo || 1;
-  const xy = points.map((v, i) => [(i / (points.length - 1)) * w, h - 6 - ((v - lo) / span) * (h - 12)]);
+  const yOf = (v: number) => h - 6 - ((v - lo) / span) * (h - 12);
+  const xy = points.map((v, i) => [(i / (points.length - 1)) * w, yOf(v)]);
   const line = xy.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`).join(" ");
-  return { line, area: `${line} L${w} ${h} L0 ${h} Z` };
+  return { line, area: `${line} L${w} ${h} L0 ${h} Z`, base: yOf(base) };
 }
 
 function gauge(value: number) {
@@ -129,7 +137,7 @@ export default async function DashboardPage() {
   const row = market.ok ? (market.data.find((r) => r.symbol === symbol) ?? market.data[0]) : undefined;
   const fg = sentiment.ok ? sentiment.data.fear_greed.latest : null;
   const curve = [num(d.initial_balance) ?? 0, ...d.equity_curve.map(([, v]) => Number(v))];
-  const path = curve.length > 2 ? curvePath(curve, 600, 120) : null;
+  const path = curve.length > 2 ? curvePath(curve, 600, 120, curve[0] * 0.04, curve[0]) : null;
   const risk = d.risk;
   const limits = [
     { key: "dayLoss", used: d.day_loss_pct, max: Number(risk.daily_loss_limit) * 100, unit: "%" },
@@ -146,13 +154,14 @@ export default async function DashboardPage() {
   const minutesAgo = (iso: string | null) => (iso ? Math.max(0, Math.round((now - Date.parse(iso)) / 60000)) : null);
   const ago = (iso: string | null) => (iso ? f.relativeTime(new Date(iso), new Date(now)) : t("never"));
   const hb = minutesAgo(d.health.worker_beat);
-  const candle = minutesAgo(d.health.data_candle);
+  const synced = d.health.data_synced ?? d.health.data_candle;
+  const candle = minutesAgo(synced);
   const health: { key: string; ok: boolean | null; text: string }[] = [
     { key: "server", ok: hb !== null && hb <= 3, text: hb !== null && hb <= 3 ? t("healthOk.server") : ago(d.health.worker_beat) },
     {
       key: "data",
       ok: d.health.data_error ? false : candle !== null && candle <= 45,
-      text: d.health.data_error ? t("healthBad.data") : candle !== null ? t("healthData", { time: ago(d.health.data_candle) }) : t("never"),
+      text: d.health.data_error ? t("healthBad.data") : candle !== null ? t("healthData", { time: ago(synced) }) : t("never"),
     },
     d.health.exchange
       ? { key: "exchange", ok: d.health.exchange.connected, text: d.health.exchange.connected ? t("healthOk.exchange") : t("healthBad.exchange") }
@@ -225,6 +234,7 @@ export default async function DashboardPage() {
                   </linearGradient>
                 </defs>
                 <path d={path.area} fill="url(#eq-fill)" />
+                <line x1="0" x2="600" y1={path.base} y2={path.base} stroke="rgb(255 255 255 / 0.18)" strokeDasharray="4 5" vectorEffect="non-scaling-stroke" />
                 <path d={path.line} fill="none" stroke="#E2B866" strokeWidth="2" vectorEffect="non-scaling-stroke" />
               </svg>
             ) : (
@@ -273,7 +283,7 @@ export default async function DashboardPage() {
                 {row.ticker?.change_pct != null && (
                   <span className={row.ticker.change_pct >= 0 ? "text-teal" : "text-danger"}>
                     {row.ticker.change_pct >= 0 ? "+" : ""}
-                    {f.number(row.ticker.change_pct, { maximumFractionDigits: 2 })} % · 24 ч
+                    {f.number(row.ticker.change_pct, { maximumFractionDigits: 2 })} % · {t("change24h")}
                   </span>
                 )}
               </div>
@@ -300,7 +310,7 @@ export default async function DashboardPage() {
             <div className={`flex size-12 shrink-0 items-center justify-center rounded-[14px] ${TONE[state.tone]}`}>
               <state.Icon className="size-[22px]" aria-hidden />
             </div>
-            <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <div className="flex min-w-[12rem] flex-1 flex-col gap-1">
               <span className="text-[18px] font-semibold">{t(`state.${state.key}`)}</span>
               <span className="text-[14px] text-text-2">
                 {state.key === "waiting" && d.strategies.length === 1 && t.has(`stateHint.${d.strategies[0]}`)

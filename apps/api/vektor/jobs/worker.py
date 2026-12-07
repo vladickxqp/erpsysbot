@@ -36,6 +36,23 @@ def schedule_once(kind: str) -> None:
             db.commit()
 
 
+def report_due(db, now: datetime) -> bool:
+    """The daily report goes out once per UTC day, at the set hour or as soon as the worker runs after it.
+
+    A laptop that sleeps through the exact hour must not lose the report; the queue is the record of what was sent.
+    """
+    from sqlalchemy import select
+
+    from vektor.jobs.models import Job
+
+    hour = get_settings().daily_report_hour_utc
+    if now.hour < hour:
+        return False
+    since = now.replace(hour=hour, minute=0, second=0, microsecond=0)
+    sent = db.scalar(select(Job.id).where(Job.kind == "notify.daily_report", Job.created_at >= since).limit(1))
+    return sent is None
+
+
 GAP_NOTICE_MINUTES = 20
 
 
@@ -119,11 +136,12 @@ def main() -> None:
             except Exception:  # noqa: BLE001 - Telegram may be unreachable; trading must go on
                 log.warning("telegram poll failed", exc_info=True)
         now_utc = datetime.now(UTC)
-        if now_utc.hour == get_settings().daily_report_hour_utc and report_day != now_utc.date():
+        if now_utc.hour >= get_settings().daily_report_hour_utc and report_day != now_utc.date():
             report_day = now_utc.date()
             with new_session() as db:
-                queue.enqueue(db, "notify.daily_report", {}, max_attempts=1)
-                db.commit()
+                if report_due(db, now_utc):
+                    queue.enqueue(db, "notify.daily_report", {}, max_attempts=1)
+                    db.commit()
         if time.monotonic() - last_market_sync > get_settings().market_sync_minutes * 60:
             schedule_once("marketdata.sync")
             last_market_sync = time.monotonic()

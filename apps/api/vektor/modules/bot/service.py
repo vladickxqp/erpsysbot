@@ -1125,6 +1125,8 @@ def stats(db: Session, owner_id: uuid.UUID, quote: Quote | None = None) -> dict:
     def realized_since(delta):
         return sum((p.pnl for p in closed if p.closed_at >= now - delta), D(0))
 
+    midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+
     unrealized = sum((_sign(p) * (prices[p.symbol] - p.entry_price) * p.qty - p.entry_fee for p in opened), D(0))
     gross_loss = -sum(losses, D(0))
     return {
@@ -1139,7 +1141,7 @@ def stats(db: Session, owner_id: uuid.UUID, quote: Quote | None = None) -> dict:
         "realized_pnl": str(sum(pnls, D(0))),
         "unrealized_pnl": str(unrealized),
         "return_pct": float((eq / account.initial_balance - 1) * 100),
-        "pnl_today": str(realized_since(timedelta(days=1))),
+        "pnl_today": str(realized_since(now - midnight)),  # calendar day (UTC), like the daily loss limit
         "pnl_week": str(realized_since(timedelta(days=7))),
         "pnl_month": str(realized_since(timedelta(days=30))),
         "drawdown_pct": float((account.peak_equity - eq) / account.peak_equity * 100) if account.peak_equity else 0.0,

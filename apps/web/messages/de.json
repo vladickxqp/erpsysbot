@@ -31,7 +31,11 @@
     "search": "Suche",
     "searchHint": "Bereich oder Coin, z. B. BTC",
     "nothing": "Nichts gefunden",
-    "close": "Schließen"
+    "close": "Schließen",
+    "notes": "Benachrichtigungen",
+    "notesUnread": "{n} neue Benachrichtigungen",
+    "notesNone": "Keine Benachrichtigungen",
+    "notesTgFailed": "Telegram fehlgeschlagen"
   },
   "auth": {
     "loginTitle": "Anmelden",
@@ -268,7 +272,8 @@
     "search": "Coin oder Strategie",
     "allSides": "Alle",
     "allStatuses": "Jedes Ergebnis",
-    "nothing": "Nichts gefunden"
+    "nothing": "Nichts gefunden",
+    "shortChecks": "Short: dieselben Regeln wie Long, auf den gespiegelten Kurs angewandt."
   },
   "botPage": {
     "title": "Bot-Steuerung",
@@ -281,7 +286,7 @@
     "emergencyConfirm": "Alle Positionen jetzt schließen und den Bot stoppen?",
     "resetLock": "Risikosperre zurücksetzen",
     "live": "Live-Handel",
-    "liveLocked": "Gesperrt: braucht Börsenschlüssel, eine Strategie mit bestandenem Out-of-Sample-Test und Paper-Ergebnisse.",
+    "liveLocked": "Gesperrt: erst nach stabilen Gewinnen im Demo-Betrieb und nur mit deiner ausdrücklichen Freigabe.",
     "strategies": "Strategien",
     "symbols": "Paare",
     "risk": "Risiko",
@@ -716,7 +721,7 @@
       "exchange": "Schlüssel funktioniert nicht",
       "telegram": "nicht eingerichtet"
     },
-    "healthData": "Kerze {time}",
+    "healthData": "aktualisiert {time}",
     "healthPaper": "nicht nötig (Paper)",
     "healthTgLink": "nicht verknüpft — Einstellungen",
     "never": "noch nie",
@@ -766,7 +771,8 @@
     "leverage": "Hebel",
     "margin": "Margin",
     "liquidation": "Liquidation",
-    "toLiquidation": "Bis Liquidation"
+    "toLiquidation": "Bis Liquidation",
+    "change24h": "24 h"
   },
   "strategiesPage": {
     "title": "Strategien",

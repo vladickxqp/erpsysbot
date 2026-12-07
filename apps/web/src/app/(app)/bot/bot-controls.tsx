@@ -148,7 +148,12 @@ export function BotControls({ initial, strategies, symbols }: { initial: BotStat
           {bot.status_reason && <span className="text-sm text-warn">{bot.status_reason}</span>}
         </div>
         <div className="mt-4 flex flex-wrap gap-2">
-          <Button onClick={() => act("start")} busy={pending} disabled={bot.status === "RUNNING"}>
+          <Button
+            variant={bot.status === "RUNNING" ? "secondary" : "primary"}
+            onClick={() => act("start")}
+            busy={pending}
+            disabled={bot.status === "RUNNING"}
+          >
             <Play className="size-4" />
             {t("start")}
           </Button>

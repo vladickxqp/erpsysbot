@@ -233,6 +233,7 @@ def _health(db: Session, owner_id, bot) -> dict:
         "worker_beat": hb.beat_at.isoformat() if hb else None,
         "data_candle": meta.last_candle_ts.isoformat() if meta and meta.last_candle_ts else None,
         "data_error": meta.last_error if meta else None,
+        "data_synced": meta.last_sync_at.isoformat() if meta else None,
         "exchange": None
         if bot.mode == "paper"
         else {

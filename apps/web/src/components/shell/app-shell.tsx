@@ -22,6 +22,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { Logo } from "@/components/ui/logo";
+import { NotificationBell } from "./notification-bell";
 import { QuickSearch } from "./quick-search";
 import { api } from "@/lib/api-client";
 import { isActive } from "@/lib/nav";
@@ -183,6 +184,7 @@ function TopBar({ mode, status, isAdmin }: { mode?: string; status?: string; isA
       <span className="mr-auto">
         <QuickSearch pages={pages} />
       </span>
+      <NotificationBell />
       {mode && status && (
         <>
       <Link

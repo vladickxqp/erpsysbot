@@ -31,7 +31,11 @@
     "search": "Search",
     "searchHint": "Section or coin, e.g. BTC",
     "nothing": "Nothing found",
-    "close": "Close"
+    "close": "Close",
+    "notes": "Notifications",
+    "notesUnread": "{n} new notifications",
+    "notesNone": "No notifications",
+    "notesTgFailed": "Telegram failed"
   },
   "auth": {
     "loginTitle": "Sign in",
@@ -268,7 +272,8 @@
     "search": "Coin or strategy",
     "allSides": "All",
     "allStatuses": "Any outcome",
-    "nothing": "Nothing found"
+    "nothing": "Nothing found",
+    "shortChecks": "Short: the same rules as long, applied to the mirrored price."
   },
   "botPage": {
     "title": "Bot Control",
@@ -281,7 +286,7 @@
     "emergencyConfirm": "Close all positions now and stop the bot?",
     "resetLock": "Reset risk lock",
     "live": "Live trading",
-    "liveLocked": "Locked: needs exchange keys, a strategy that passed out-of-sample tests and paper results.",
+    "liveLocked": "Locked: only after steady profits in demo mode and only with your explicit approval.",
     "strategies": "Strategies",
     "symbols": "Pairs",
     "risk": "Risk",
@@ -716,7 +721,7 @@
       "exchange": "key not working",
       "telegram": "not set up"
     },
-    "healthData": "candle {time}",
+    "healthData": "updated {time}",
     "healthPaper": "not needed (paper)",
     "healthTgLink": "not linked — Settings",
     "never": "never",
@@ -766,7 +771,8 @@
     "leverage": "Leverage",
     "margin": "Margin",
     "liquidation": "Liquidation",
-    "toLiquidation": "To liquidation"
+    "toLiquidation": "To liquidation",
+    "change24h": "24h"
   },
   "strategiesPage": {
     "title": "Strategies",
