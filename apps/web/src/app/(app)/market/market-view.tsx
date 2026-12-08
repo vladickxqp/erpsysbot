@@ -9,7 +9,7 @@ import { CoinIcon } from "@/components/ui/coin-icon";
 import { matches, SearchBox } from "@/components/ui/search";
 import { api } from "@/lib/api-client";
 import type { FrameAnalysis, MarketRow } from "@/lib/trade-types";
-import { CandleChart, type CandleRow } from "./candle-chart";
+import { CandleChart, type CandleRow, type ChartTrade } from "./candle-chart";
 import { PriceAlerts } from "./price-alerts";
 
 const TIMEFRAMES = ["15m", "1h", "4h", "1d"] as const;
@@ -98,6 +98,17 @@ export function MarketView({ initial, initialSymbol }: { initial: MarketRow[]; i
   }, [coins, q, sort, tab, favs]);
   const [tf, setTf] = useState<(typeof TIMEFRAMES)[number]>("1h");
   const [candles, setCandles] = useState<Candles | null>(null);
+  const [trades, setTrades] = useState<ChartTrade[]>([]);
+
+  useEffect(() => {
+    let alive = true;
+    api<ChartTrade[]>(`/trades?symbol=${encodeURIComponent(symbol)}&with_open=true`)
+      .then((r) => alive && setTrades(r.slice(0, 50)))
+      .catch(() => alive && setTrades([]));
+    return () => {
+      alive = false;
+    };
+  }, [symbol]);
 
   useEffect(() => {
     const id = setInterval(() => {
@@ -285,7 +296,7 @@ export function MarketView({ initial, initialSymbol }: { initial: MarketRow[]; i
           }
         >
           {candles && candles.candles.length ? (
-            <CandleChart rows={candles.candles} levels={a?.enough_data ? a.levels : undefined} />
+            <CandleChart rows={candles.candles} levels={a?.enough_data ? a.levels : undefined} trades={trades} />
           ) : (
             <p className="py-20 text-center text-sm text-text-2">{t("noData")}</p>
           )}

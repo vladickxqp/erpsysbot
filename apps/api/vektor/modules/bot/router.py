@@ -297,8 +297,9 @@ def _position(p: Position) -> dict:
     }
 
 
-def _trades_query(auth, symbol, strategy, start, end):
-    q = select(Position).where(Position.owner_id == auth.user.id, Position.status == "closed")
+def _trades_query(auth, symbol, strategy, start, end, with_open=False):
+    states = ("closed", "open") if with_open else ("closed",)
+    q = select(Position).where(Position.owner_id == auth.user.id, Position.status.in_(states))
     if symbol:
         q = q.where(Position.symbol == symbol)
     if strategy:
@@ -307,7 +308,7 @@ def _trades_query(auth, symbol, strategy, start, end):
         q = q.where(Position.closed_at >= start)
     if end:
         q = q.where(Position.closed_at < end)
-    return q.order_by(Position.closed_at.desc())
+    return q.order_by(Position.closed_at.desc().nulls_first())
 
 
 @router.get("/trades")
@@ -316,10 +317,12 @@ def trades(
     strategy: str | None = None,
     start: datetime | None = None,
     end: datetime | None = None,
+    with_open: bool = False,
     auth: Authenticated = Depends(current),
     db: Session = Depends(get_db),
 ):
-    return [_position(p) for p in db.scalars(_trades_query(auth, symbol, strategy, start, end).limit(1000))]
+    q = _trades_query(auth, symbol, strategy, start, end, with_open)
+    return [_position(p) for p in db.scalars(q.limit(1000))]
 
 
 @router.get("/trades.csv")
