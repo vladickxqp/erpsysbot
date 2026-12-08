@@ -4,6 +4,8 @@ It offers the same calls as the spot executor, so the bot manages a futures posi
 - buy  = open the position in its direction (long: buy, short: sell), after setting isolated margin and leverage
 - sell = close it with a reduce-only market order (long: sell, short: buy)
 - place_stop = a reduce-only conditional market order that rests on the exchange
+- place_take = a reduce-only limit order at the target that rests on the exchange (maker fee, fills while the
+  bot sleeps); reduce-only orders can never open a position, so stop and target may rest together
 - free(base) = the size of the open position (where the spot executor reports the coins held)
 Symbols are given as spot pairs ("SOL/USDT") and mapped to the perpetual ("SOL/USDT:USDT").
 """
@@ -86,6 +88,45 @@ class BybitPerpExecutor(BybitExecutor):
         )
         return str(o["id"])
 
+    def place_take(self, symbol: str, qty: Decimal, price: Decimal) -> str:
+        s = perp(symbol)
+        self._load()
+        o = self.ex.create_order(
+            s,
+            "limit",
+            self._close_side,
+            self._amount(s, qty),
+            float(self.ex.price_to_precision(s, float(price))),
+            {"reduceOnly": True, "timeInForce": "GTC"},
+        )
+        return str(o["id"])
+
+    def _plain_order(self, symbol: str, order_id: str) -> dict | None:
+        """A normal (non-conditional) order by id, open or finished; None if unknown."""
+        import ccxt
+
+        try:
+            return self._fetch(order_id, symbol)
+        except ccxt.OrderNotFound:
+            pass
+        with contextlib.suppress(ccxt.BaseError):
+            for o in self.ex.fetch_closed_orders(symbol, None, 50):
+                if str(o.get("id")) == str(order_id):
+                    return o
+        return None
+
+    def _stop_order(self, symbol: str, order_id: str) -> dict | None:
+        """Stops are conditional orders, targets plain limit orders: look in both."""
+        return super()._stop_order(symbol, order_id) or self._plain_order(symbol, order_id)
+
+    def partial_fill(self, symbol: str, order_id: str) -> Fill | None:
+        """What a resting order executed before it was cancelled or while still open (a target can fill in parts)."""
+        s = perp(symbol)
+        o = self._stop_order(s, order_id)
+        if o is None or _d(o.get("filled")) <= 0:
+            return None
+        return self._fill(o, s, "sell")
+
     def free(self, asset: str) -> Decimal:
         """Quote currency: free USDT. A coin or pair: the size of our open position in that direction."""
         if asset.upper() in ("USDT", "USDC"):
@@ -125,4 +166,10 @@ class BybitPerpExecutor(BybitExecutor):
         return super().stop_fill(perp(symbol), order_id)
 
     def cancel_stop(self, symbol: str, order_id: str) -> None:
-        super().cancel_stop(perp(symbol), order_id)
+        """Conditional stop or plain limit target: whichever it is, it is cancelled; already gone is fine."""
+        import ccxt
+
+        s = perp(symbol)
+        super().cancel_stop(s, order_id)
+        with contextlib.suppress(ccxt.OrderNotFound, ccxt.InvalidOrder):
+            self.ex.cancel_order(order_id, s)

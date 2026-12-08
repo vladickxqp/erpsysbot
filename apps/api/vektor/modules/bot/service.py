@@ -443,14 +443,32 @@ def _resting(pos: Position) -> list[tuple[str, str]]:
     ]
 
 
+def _merged(ex, pos: Position, fill, others: list[str]):
+    """Add what a cancelled resting target had already filled: a limit target can execute in parts, and those
+    contracts are gone from the position just like the ones the stop or the market order closed."""
+    if not hasattr(ex, "partial_fill"):
+        return fill
+    parts = [fill]
+    for oid in others:
+        part = ex.partial_fill(pos.symbol, oid)
+        if part is not None and part.qty > 0 and part.order_id != fill.order_id:
+            parts.append(part)
+    if len(parts) == 1:
+        return fill
+    qty = sum((p.qty for p in parts), D(0))
+    price = sum((p.qty * p.price for p in parts), D(0)) / qty
+    return type(fill)(fill.order_id, qty, price, sum((p.fee for p in parts), D(0)))
+
+
 def _fired_on_exchange(db: Session, pos: Position, ex, now: datetime) -> bool:
     """If a resting order executed, cancel the other one and book the fill."""
     for oid, reason in _resting(pos):
         fired = ex.stop_fill(pos.symbol, oid)
         if fired is not None:
-            for other, _ in _resting(pos):
-                if other != oid:
-                    ex.cancel_stop(pos.symbol, other)
+            others = [other for other, _ in _resting(pos) if other != oid]
+            for other in others:
+                ex.cancel_stop(pos.symbol, other)
+            fired = _merged(ex, pos, fired, others)
             pos.exit_order_id = fired.order_id
             close_position(db, pos, fired.price, reason, now, fee=fired.fee, qty=fired.qty)
             db.commit()  # the exchange already acted: never lose this booking to a later rollback
@@ -482,6 +500,7 @@ def exit_on_exchange(db: Session, pos: Position, ex, reason: str, now: datetime)
     """
     if _prior_exit(db, pos, ex, now):
         return
+    take_id = pos.take_order_id
     for oid, _ in _resting(pos):
         ex.cancel_stop(pos.symbol, oid)
     if _fired_on_exchange(db, pos, ex, now):
@@ -514,6 +533,8 @@ def exit_on_exchange(db: Session, pos: Position, ex, reason: str, now: datetime)
                 db.commit()
             raise
         fill = found
+    if take_id:
+        fill = _merged(ex, pos, fill, [take_id])
     pos.exit_order_id = fill.order_id
     close_position(db, pos, fill.price, reason, now, fee=fill.fee, qty=fill.qty)
     db.commit()
@@ -638,10 +659,12 @@ def capital_floor(bot: Bot, account: PaperAccount) -> Decimal:
 
 
 def complete_entry(db: Session, pos: Position, fill, ex, account: PaperAccount, now: datetime) -> bool:
-    """Book the exchange fill, then rest the stop on the exchange.
+    """Book the exchange fill, then rest the stop on the exchange; on futures the target rests there too.
 
-    Only the stop rests there: two full-size conditional sells (stop and target) are not linked on Bybit spot,
-    so both could fire and the second would sell coins the bot does not own. The bot watches the target itself.
+    Spot: only the stop rests there: two full-size conditional sells (stop and target) are not linked on Bybit
+    spot, so both could fire and the second would sell coins the bot does not own; the bot watches the target.
+    Futures: both are reduce-only and can never open a position, so the target rests as a limit (maker fee, and it
+    fills while the computer sleeps). If it cannot be placed, the bot watches the target itself as before.
     """
     pos.qty, pos.entry_price, pos.entry_fee, pos.entry_order_id = fill.qty, fill.price, fill.fee, fill.order_id
     pos.status = "open"
@@ -664,6 +687,18 @@ def complete_entry(db: Session, pos: Position, fill, ex, account: PaperAccount, 
         )
         exit_on_exchange(db, pos, ex, "stop_order_failed", now)
         return False
+    if pos.market == "perp" and hasattr(ex, "place_take"):
+        try:
+            pos.take_order_id = ex.place_take(pos.symbol, fill.qty, pos.take)
+            db.commit()
+        except Exception as exc:  # noqa: BLE001 - the stop protects; the bot then watches the target itself
+            event(
+                db,
+                pos.owner_id,
+                "warning",
+                f"{pos.symbol}: target order refused ({type(exc).__name__}); the bot watches the target",
+                position=str(pos.id),
+            )
     actual = fill.qty * abs(fill.price - pos.stop)
     if pos.initial_risk and actual > pos.initial_risk * SLIPPAGE_WARN:
         event(
