@@ -792,7 +792,8 @@
     "margin": "Margin",
     "liquidation": "Liquidation",
     "toLiquidation": "To liquidation",
-    "change24h": "24h"
+    "change24h": "24h",
+    "healthUptime": "only {pct} % online (3 days)"
   },
   "strategiesPage": {
     "title": "Strategies",

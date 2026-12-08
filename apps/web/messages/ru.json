@@ -792,7 +792,8 @@
     "margin": "Залог",
     "liquidation": "Ликвидация",
     "toLiquidation": "До ликвидации",
-    "change24h": "24 ч"
+    "change24h": "24 ч",
+    "healthUptime": "онлайн лишь {pct} % (3 дня)"
   },
   "strategiesPage": {
     "title": "Стратегии",

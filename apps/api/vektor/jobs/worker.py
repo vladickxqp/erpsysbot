@@ -198,6 +198,7 @@ def main() -> None:
         if time.monotonic() - last_housekeeping > 600:
             with new_session() as db:
                 queue.recover_stale(db)
+                queue.purge_done(db)
                 ratelimit.prune(db)
                 from vektor.modules.identity.service import forget_old_ips, revoke_idle
 

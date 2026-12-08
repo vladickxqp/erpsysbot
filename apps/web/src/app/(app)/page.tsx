@@ -26,6 +26,7 @@ type Overview = Omit<Dashboard, "open_positions"> & {
   capital_floor: string;
   health: {
     worker_beat: string | null;
+    uptime_3d?: number | null;
     data_candle: string | null;
     data_synced?: string | null;
     data_error: string | null;
@@ -158,7 +159,16 @@ export default async function DashboardPage() {
   const synced = d.health.data_synced ?? d.health.data_candle;
   const candle = minutesAgo(synced);
   const health: { key: string; ok: boolean | null; text: string }[] = [
-    { key: "server", ok: hb !== null && hb <= 3, text: hb !== null && hb <= 3 ? t("healthOk.server") : ago(d.health.worker_beat) },
+    (() => {
+      const alive = hb !== null && hb <= 3;
+      const up = d.health.uptime_3d;
+      const short = up != null && up < 90; // the computer slept: the bot neither watched nor traded
+      return {
+        key: "server",
+        ok: !alive ? false : short ? null : true,
+        text: !alive ? ago(d.health.worker_beat) : short ? t("healthUptime", { pct: Math.round(up) }) : t("healthOk.server"),
+      };
+    })(),
     {
       key: "data",
       ok: d.health.data_error ? false : candle !== null && candle <= 45,

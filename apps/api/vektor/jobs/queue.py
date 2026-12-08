@@ -5,7 +5,7 @@ import uuid
 from collections.abc import Callable
 from datetime import timedelta
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from vektor.core.db import new_session, utcnow
@@ -16,6 +16,7 @@ log = logging.getLogger("vektor.jobs")
 Handler = Callable[[Session, Job], None]
 HANDLERS: dict[str, Handler] = {}
 STALE_AFTER = timedelta(minutes=30)
+KEEP_DONE = timedelta(days=14)  # long enough for the uptime figure and the admin page
 
 
 def handler(kind: str):
@@ -50,6 +51,31 @@ def enqueue(db: Session, kind: str, payload: dict, owner_id: uuid.UUID | None = 
 def get_for_owner(db: Session, job_id: uuid.UUID, owner_id: uuid.UUID) -> Job | None:
     job = db.get(Job, job_id)
     return job if job and job.owner_id == owner_id else None
+
+
+def purge_done(db: Session, keep: timedelta = KEEP_DONE) -> int:
+    """Finished jobs pile up by the thousand a day; only recent ones are of any use."""
+    result = db.execute(delete(Job).where(Job.status == "done", Job.updated_at < utcnow() - keep))
+    return result.rowcount or 0
+
+
+def uptime(db: Session, days: int = 3) -> float | None:
+    """Share of the last `days` in which the worker ran, measured by its bot ticks (every 2 minutes).
+
+    Gaps longer than a few minutes are a sleeping or switched-off computer: the bot neither watched nor traded.
+    """
+    since = utcnow() - timedelta(days=days)
+    times = list(
+        db.scalars(
+            select(Job.created_at).where(Job.kind == "bot.tick", Job.created_at >= since).order_by(Job.created_at)
+        )
+    )
+    if not times:
+        return None
+    step = timedelta(minutes=5)  # one tick may be late; a longer silence counts as down time
+    covered = sum((min(b - a, step) for a, b in zip(times, times[1:], strict=False)), timedelta(0))
+    covered += min(utcnow() - times[-1], step)
+    return min(100.0, covered / (utcnow() - since) * 100)
 
 
 def recover_stale(db: Session) -> int:

@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from vektor.core.config import get_settings
 from vektor.core.db import get_db
 from vektor.core.errors import AppError
+from vektor.jobs import queue
 from vektor.modules.bot import service
 from vektor.modules.bot.models import Bot, BotEvent, Position
 from vektor.modules.identity.deps import current
@@ -231,6 +232,7 @@ def _health(db: Session, owner_id, bot) -> dict:
     key = db.get(ExchangeCredential, (owner_id, "demo")) if bot.mode == "demo" else None
     return {
         "worker_beat": hb.beat_at.isoformat() if hb else None,
+        "uptime_3d": queue.uptime(db),
         "data_candle": meta.last_candle_ts.isoformat() if meta and meta.last_candle_ts else None,
         "data_error": meta.last_error if meta else None,
         "data_synced": meta.last_sync_at.isoformat() if meta else None,

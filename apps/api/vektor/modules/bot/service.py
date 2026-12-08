@@ -10,6 +10,7 @@ Live trading is not available in this release.
 """
 
 import hashlib
+import logging
 import uuid
 from collections.abc import Callable
 from dataclasses import replace
@@ -78,6 +79,8 @@ TEST_HOLD = timedelta(minutes=15)
 TEST_STOP, TEST_TAKE, TEST_RISK = D("0.01"), D("0.02"), D("0.001")
 
 Quote = Callable[[str], dict]  # symbol -> {"bid", "ask", "last", "quote_volume"}
+
+log = logging.getLogger("vektor.bot")
 
 
 def live_quote(symbol: str) -> dict:
@@ -1019,12 +1022,16 @@ def tick(db: Session, bot: Bot, quote: Quote = live_quote, now: datetime | None 
 
     prices: dict[str, Decimal] = {}
     quotes: dict[str, dict] = {}
-    for symbol in set(bot.symbols) | {p.symbol for p in open_positions(db, bot.owner_id)}:
+    wanted = sorted(set(bot.symbols) | {p.symbol for p in open_positions(db, bot.owner_id)})
+    for symbol in wanted:
         try:
             quotes[symbol] = quote(symbol)
             prices[symbol] = D(str(quotes[symbol]["last"]))
-        except Exception:  # noqa: BLE001 - no fresh price: no new entries for this symbol
-            event(db, bot.owner_id, "error", f"no live price for {symbol}", symbol=symbol)
+        except Exception as exc:  # noqa: BLE001 - no fresh price: no new entries for this symbol
+            log.info("no price for %s: %s", symbol, type(exc).__name__)
+    missing = [s for s in wanted if s not in prices]
+    if missing:
+        _missing_prices(db, bot, missing, all_gone=len(missing) == len(wanted), now=now)
     held = open_positions(db, bot.owner_id)
     if any(p.symbol not in prices for p in held):
         # without a price the equity would be guessed: no lock decisions and no new entries until prices are back
@@ -1155,6 +1162,28 @@ def stats(db: Session, owner_id: uuid.UUID, quote: Quote | None = None) -> dict:
         "last_tick_at": bot.last_tick_at.isoformat() if bot.last_tick_at else None,
         "risk": bot.risk,
     }
+
+
+PRICE_NOTE_REPEAT = timedelta(minutes=30)
+
+
+def _missing_prices(db: Session, bot: Bot, missing: list[str], all_gone: bool, now: datetime) -> None:
+    """One note per outage instead of one error per coin and tick.
+
+    No price at all is the network (typically a computer just waking up): a warning. Only some coins missing
+    points at the exchange or the coin: an error, which also reaches Telegram.
+    """
+    kind = "warning" if all_gone else "error"
+    message = "no live prices, network not reachable" if all_gone else f"no live price for {', '.join(missing)}"
+    recent = db.scalar(
+        select(BotEvent.id).where(
+            BotEvent.owner_id == bot.owner_id,
+            BotEvent.message == message,
+            BotEvent.created_at > now - PRICE_NOTE_REPEAT,
+        )
+    )
+    if recent is None:
+        event(db, bot.owner_id, kind, message, symbols=missing)
 
 
 NETWORK_GRACE = timedelta(minutes=20)
