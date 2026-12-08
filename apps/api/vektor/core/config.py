@@ -45,6 +45,8 @@ class Settings(BaseSettings):
     # 64 hex characters; encrypts stored exchange API keys. Losing it means keys must be entered again.
     credentials_key: str = ""
     daily_report_hour_utc: int = 20
+    # dead man's switch (e.g. healthchecks.io): pinged every few minutes; the outside service alerts when it stops
+    healthcheck_url: str = ""
     exchange: str = "bybit"
     market_symbols: str = "BTC/USDT,ETH/USDT,SOL/USDT,BNB/USDT,XRP/USDT"
     market_sync_minutes: int = 15

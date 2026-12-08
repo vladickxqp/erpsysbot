@@ -324,6 +324,47 @@ def close_all(db: Session, bot: Bot, now: datetime, quote: Quote | None = None) 
             event(db, bot.owner_id, "error", f"emergency exit of {pos.symbol} failed: no price", position=str(pos.id))
 
 
+BUDGET_MIN, BUDGET_MAX = D("50"), D("100000")
+
+
+def set_budget(db: Session, bot: Bot, account: PaperAccount, amount: Decimal) -> Decimal:
+    """Paper and demo only: the bot's own ledger gets a deposit or withdrawal of the difference.
+
+    Every reference level moves by the same amount, so the past trades keep their meaning and no limit
+    (day, week, drawdown, capital floor) fires or relaxes just because money was added. Not while a trade is open:
+    its risk was sized on the old budget.
+    """
+    if bot.mode not in ("paper", "demo"):
+        raise AppError("live_not_available", 403)
+    if not BUDGET_MIN <= amount <= BUDGET_MAX:
+        raise AppError(
+            "risk_out_of_range", 422, extra={"field": "budget", "min": str(BUDGET_MIN), "max": str(BUDGET_MAX)}
+        )
+    if open_positions(db, bot.owner_id):
+        raise AppError("close_positions_first", 409)
+    delta = amount - account.initial_balance
+    if delta == 0:
+        return delta
+    account.initial_balance += delta
+    account.cash += delta
+    account.peak_equity += delta
+    account.day_start_equity += delta
+    if account.week_start_equity is not None:
+        account.week_start_equity += delta
+    if account.risk_base is not None:
+        account.risk_base += delta
+    if bot.risk.get("capital_floor_base"):
+        bot.risk = {**bot.risk, "capital_floor_base": str(D(str(bot.risk["capital_floor_base"])) + delta)}
+    event(
+        db,
+        bot.owner_id,
+        "settings",
+        f"budget {amount - delta:.2f} -> {amount:.2f} {account.currency}",
+        budget=str(amount),
+    )
+    return delta
+
+
 def reset_risk_lock(db: Session, bot: Bot, account: PaperAccount, equity: Decimal) -> None:
     """Drawdown locks need a human decision: the user accepts the loss and starts measuring from here."""
     account.peak_equity = equity

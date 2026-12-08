@@ -92,6 +92,10 @@ def long_market(db: Session) -> str:
     return bot.market if bot is not None else "spot"
 
 
+# how futures orders are filled in the evaluation; a research script may switch it to compare
+EXECUTION: dict[str, bool] = {"maker_entry": False, "maker_take": False}
+
+
 def evaluate(
     df: pd.DataFrame,
     instrument: Instrument,
@@ -112,7 +116,7 @@ def evaluate(
     split = start + (end - start) * TRAIN_SHARE
     kw = {"instrument": instrument, "initial": INITIAL, "strategy": base, "side": side}
     if side == "short" or market_kind == "perp":
-        kw |= {"market": "perp", "max_leverage": RESEARCH_LEVERAGE, "funding": funding}
+        kw |= {"market": "perp", "max_leverage": RESEARCH_LEVERAGE, "funding": funding} | EXECUTION
     if side == "short":
         kw |= {"signal_prep": engine.prepare(engine.mirror(df)), "mirror_scale": engine.mirror_k(df)}
     runs = {

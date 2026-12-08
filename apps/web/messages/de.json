@@ -420,6 +420,18 @@
         "perTrade": "Pro Trade",
         "own": "Bot: Plus/gesamt"
       }
+    },
+    "budget": {
+      "title": "Budget",
+      "label": "Budget des Bots",
+      "apply": "Übernehmen",
+      "confirm": "Budget auf {amount} {currency} setzen? Spielgeld; das Börsenkonto selbst ändert sich nicht.",
+      "hint": "Spielgeld im Paper- und Demo-Betrieb. Gewinne und Verluste bisheriger Trades bleiben erhalten; das Risiko je Trade bleibt ein Prozentsatz dieses Budgets.",
+      "errors": {
+        "close_positions_first": "Erst alle offenen Trades schließen.",
+        "risk_out_of_range": "Erlaubt sind 50 bis 100 000.",
+        "live_not_available": "Nur im Paper- und Demo-Betrieb."
+      }
     }
   },
   "history": {

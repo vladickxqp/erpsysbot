@@ -56,6 +56,9 @@ export type Dashboard = {
 };
 
 export type BotState = {
+  budget?: string;
+  currency?: string;
+  budget_limits?: [string, string];
   mode: string;
   status: BotStatus;
   status_reason: string | null;

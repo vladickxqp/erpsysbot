@@ -26,6 +26,8 @@ export function BotControls({ initial, strategies, symbols }: { initial: BotStat
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [testMessage, setTestMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, startTransition] = useTransition();
+  const [budget, setBudget] = useState(initial.budget ? String(Number(initial.budget)) : "");
+  const [budgetMessage, setBudgetMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const fields = t.raw("riskFields") as Record<string, [string, string]>;
 
   const act = (action: string) =>
@@ -81,6 +83,23 @@ export function BotControls({ initial, strategies, symbols }: { initial: BotStat
         setMessage({ ok: false, text: e instanceof ApiError ? e.code : te("unknown") });
       }
     });
+
+  const saveBudget = () => {
+    const amount = Number(budget.replace(",", "."));
+    if (!Number.isFinite(amount) || amount <= 0) return;
+    if (!window.confirm(t("budget.confirm", { amount, currency: bot.currency ?? "USDT" }))) return;
+    startTransition(async () => {
+      setBudgetMessage(null);
+      try {
+        const next = await api<BotState>("/bot/budget", { method: "PUT", body: { amount } });
+        setBot(next);
+        setBudgetMessage({ ok: true, text: t("saved") });
+      } catch (e) {
+        const code = e instanceof ApiError ? e.code : "unknown";
+        setBudgetMessage({ ok: false, text: t.has(`budget.errors.${code}`) ? t(`budget.errors.${code}`) : code });
+      }
+    });
+  };
 
   const testTrade = (market: "spot" | "perp", side: "long" | "short") => {
     const kind = t(`testTrade.kinds.${market}_${side}`);
@@ -191,6 +210,25 @@ export function BotControls({ initial, strategies, symbols }: { initial: BotStat
         </div>
       </Panel>
 
+      <Panel title={t("budget.title")}>
+        <form
+          className="flex flex-wrap items-end gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            saveBudget();
+          }}
+        >
+          <Field htmlFor="bot-budget" label={`${t("budget.label")} (${bot.currency ?? "USDT"})`}>
+            <Input id="bot-budget" inputMode="decimal" value={budget} onChange={(e) => setBudget(e.target.value)} className="w-40 font-mono" />
+          </Field>
+          <Button type="submit" variant="secondary" disabled={pending || budget === String(Number(bot.budget ?? 0))}>
+            {t("budget.apply")}
+          </Button>
+          {budgetMessage && <p className={`text-sm ${budgetMessage.ok ? "text-teal" : "text-danger"}`}>{budgetMessage.text}</p>}
+        </form>
+        <p className="mt-3 max-w-3xl text-[13px] text-text-2">{t("budget.hint")}</p>
+      </Panel>
+
       <Panel title={t("auto.title")}>
         <Checkbox id="auto-manage" checked={bot.auto_manage} disabled={pending} onChange={(e) => switchAuto(e.target.checked)}>
           <span className="font-medium text-text">{t("auto.label")}</span>
@@ -218,7 +256,7 @@ export function BotControls({ initial, strategies, symbols }: { initial: BotStat
                   disabled={pending || bot.market === m}
                   onClick={() => setMarket(m)}
                   aria-pressed={bot.market === m}
-                  className={`h-8 rounded-[3px] px-3 text-[12px] font-semibold uppercase tracking-[0.06em] transition-colors ${
+                  className={`h-8 rounded-[9px] px-3.5 text-[13px] font-medium transition-colors ${
                     bot.market === m ? "bg-primary/15 text-primary" : "text-text-2 hover:text-text disabled:opacity-50"
                   }`}
                 >

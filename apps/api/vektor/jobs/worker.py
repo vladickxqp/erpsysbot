@@ -53,6 +53,24 @@ def report_due(db, now: datetime) -> bool:
     return sent is None
 
 
+PING_SECONDS = 300
+
+
+def ping_outside() -> bool:
+    """Tell the outside watcher that the worker loop is alive. Only https, short timeout, never raises."""
+    url = get_settings().healthcheck_url.strip()
+    if not url.startswith("https://"):
+        return False
+    import httpx
+
+    try:
+        httpx.get(url, timeout=5.0)
+    except httpx.HTTPError:
+        log.info("outside ping failed")
+        return False
+    return True
+
+
 GAP_NOTICE_MINUTES = 20
 
 
@@ -122,6 +140,7 @@ def main() -> None:
     last_host = 0.0
     last_alerts = 0.0
     last_speed = 0.0
+    last_ping = 0.0
     done_jobs = 0
     report_day = None
     while not _stop:
@@ -206,6 +225,9 @@ def main() -> None:
                 forget_old_ips(db)
                 db.commit()
             last_housekeeping = time.monotonic()
+        if time.monotonic() - last_ping > PING_SECONDS:
+            last_ping = time.monotonic()
+            ping_outside()
         if time.monotonic() - last_beat > 30:
             last_beat = time.monotonic()
             try:

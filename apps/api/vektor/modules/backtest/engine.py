@@ -166,6 +166,8 @@ def run(
     mirror_scale: float | None = None,
     market: str = "spot",
     max_leverage: int = 1,
+    maker_entry: bool = False,
+    maker_take: bool = False,
 ) -> Result:
     """m15: UTC DatetimeIndex (candle open time), columns open/high/low/close/volume (base volume)."""
     module = registry.get(strategy)
@@ -188,6 +190,8 @@ def run(
             funding,
             mirror_scale,
             max_leverage,
+            maker_entry,
+            maker_take,
         )
     m15, f15, h1, h4, quote_vol_24h = prep.m15, prep.f15, prep.h1, prep.h4, prep.quote_vol_24h
     instrument = instrument or Instrument("X", D("0.00001"), D("0.00001"), D("5"), D("0.01"))
@@ -378,16 +382,36 @@ FUNDING_HOURS = (0, 8, 16)  # Bybit settles perpetual funding at these UTC hours
 
 
 PERP_FEE = 0.00055  # Bybit USDT perpetual, taker
+MAKER_FEE = 0.0002  # Bybit USDT perpetual, maker (a resting limit order)
+MAKER_OFFSET = 0.0005  # the entry limit sits this far inside the last close, so it rests instead of crossing
+MAKER_WAIT_BARS = 4  # 15m candles the entry limit waits; not filled by then = no trade
 
 
 def _run_futures(
-    prep, module, params, risk, instrument, initial, spread, start, end, side, signal_prep, funding, k, max_leverage
+    prep,
+    module,
+    params,
+    risk,
+    instrument,
+    initial,
+    spread,
+    start,
+    end,
+    side,
+    signal_prep,
+    funding,
+    k,
+    max_leverage,
+    maker_entry=False,
+    maker_take=False,
 ) -> Result:
     """USDT perpetual, isolated margin, either side.
 
     Long: the strategy on the real price. Short: the strategy on the mirrored price (signal_prep), its levels mapped
     back with k / level. Execution, stops, targets, fees, funding and liquidation always use the real price.
     Funding: at a positive rate longs pay and shorts receive.
+    maker_entry: a limit just inside the last close waits MAKER_WAIT_BARS candles (maker fee, no slippage); a signal
+    whose limit is never touched is no trade. maker_take: the target rests on the exchange as a limit (maker fee).
     """
     m15, f15, h1, quote_vol_24h = prep.m15, prep.f15, prep.h1, prep.quote_vol_24h
     short = side == "short"
@@ -422,7 +446,7 @@ def _run_futures(
 
     def close(t, exit_price, reason):
         nonlocal cash, qty, pos, losses_in_row, last_loss
-        exit_fee = qty * exit_price * fee
+        exit_fee = qty * exit_price * (MAKER_FEE if maker_take and reason == "take_profit" else fee)
         pnl = sign * qty * (exit_price - pos["entry"]) - pos["fee"] - exit_fee - pos["funding"]
         if reason == "liquidation":  # the exchange keeps the whole margin; nothing beyond it is lost
             pnl = -pos["margin"] - pos["fee"]
@@ -533,10 +557,21 @@ def _run_futures(
         fill = float(verdict.entry)
         margin = float(verdict.margin)
         entry_fee = qty * fill * fee
+        opened = nxt.index[0]
+        if maker_entry:
+            limit = price * (1 - sign * MAKER_OFFSET)
+            window = nxt.iloc[:MAKER_WAIT_BARS]
+            touched = window[window["low"] <= limit] if not short else window[window["high"] >= limit]
+            if touched.empty:
+                res.refused["maker_not_filled"] = res.refused.get("maker_not_filled", 0) + 1
+                qty = 0.0
+                continue
+            opened, fill = touched.index[0], limit
+            entry_fee = qty * fill * MAKER_FEE
         cash -= margin + entry_fee
         pos = {
-            "time": nxt.index[0],
-            "since": nxt.index[0],
+            "time": opened,
+            "since": opened,
             "entry": fill,
             "stop": float(verdict.stop),
             "take": float(verdict.take),

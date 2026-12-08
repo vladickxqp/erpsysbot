@@ -420,6 +420,18 @@
         "perTrade": "Per trade",
         "own": "Bot: wins/total"
       }
+    },
+    "budget": {
+      "title": "Budget",
+      "label": "Bot budget",
+      "apply": "Apply",
+      "confirm": "Set the budget to {amount} {currency}? Play money; the exchange account itself does not change.",
+      "hint": "Play money in paper and demo mode. Results of past trades are kept; risk per trade stays a percentage of this budget.",
+      "errors": {
+        "close_positions_first": "Close all open trades first.",
+        "risk_out_of_range": "Allowed: 50 to 100,000.",
+        "live_not_available": "Paper and demo mode only."
+      }
     }
   },
   "history": {

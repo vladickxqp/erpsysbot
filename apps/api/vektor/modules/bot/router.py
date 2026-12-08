@@ -1,6 +1,7 @@
 import csv
 import io
 from datetime import datetime
+from decimal import Decimal
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Response
@@ -21,9 +22,12 @@ router = APIRouter()
 
 
 def _bot(auth: Authenticated, db: Session) -> dict:
-    bot, _ = service.get_or_create(db, auth.user.id)
+    bot, account = service.get_or_create(db, auth.user.id)
     return {
         "mode": bot.mode,
+        "budget": str(account.initial_balance),
+        "currency": account.currency,
+        "budget_limits": [str(service.BUDGET_MIN), str(service.BUDGET_MAX)],
         "status": bot.status,
         "status_reason": bot.status_reason,
         "strategies": bot.strategies,
@@ -75,6 +79,19 @@ def put_bot(data: SettingsIn, auth: Authenticated = Depends(current), db: Sessio
 
             queue.enqueue(db, "research.manage", {}, max_attempts=1)
         service.event(db, auth.user.id, "settings", f"automatic management {'on' if data.auto_manage else 'off'}")
+    return _bot(auth, db)
+
+
+class BudgetIn(BaseModel):
+    amount: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
+
+
+@router.put("/bot/budget")
+def put_budget(data: BudgetIn, auth: Authenticated = Depends(current), db: Session = Depends(get_db)):
+    """Set the bot's play-money budget (paper or demo); the exchange account itself is not touched."""
+    bot, account = service.get_or_create(db, auth.user.id)
+    service.set_budget(db, bot, account, data.amount)
+    audit(db, auth.user.id, "bot_budget", None, f"{bot.mode}:{data.amount}")
     return _bot(auth, db)
 
 
