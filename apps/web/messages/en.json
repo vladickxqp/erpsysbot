@@ -52,7 +52,14 @@
     "acceptTerms": "I accept the <link>terms of use</link>",
     "acceptPrivacy": "I have read the <link>privacy policy</link>",
     "confirmAge": "I am at least 16 years old",
-    "tagline": "Market intelligence. Risk first."
+    "tagline": "Market intelligence. Risk first.",
+    "code": "Code from the email",
+    "codeHint": "We sent you a six-digit code.",
+    "confirm": "Confirm",
+    "resend": "Send the code again",
+    "resendIn": "Send again in {s} s",
+    "codeSent": "New code sent.",
+    "confirmEmail": "Confirm your email"
   },
   "errors": {
     "invalid_credentials": "E-mail or password is wrong.",
@@ -70,7 +77,13 @@
     "unavailable": "Server unavailable right now",
     "reload": "Reload",
     "invite_required": "Registration is by invitation only.",
-    "invite_invalid": "The invitation link is not valid: already used, revoked or expired."
+    "invite_invalid": "The invitation link is not valid: already used, revoked or expired.",
+    "code_invalid": "The code is not right.",
+    "code_expired": "The code has expired. Ask for a new one.",
+    "code_locked": "Too many tries. Please sign in again.",
+    "code_wait": "Please wait a moment before asking for a new code.",
+    "code_too_many": "Too many codes. Please sign in again.",
+    "mail_failed": "The email could not be sent. Please try again later."
   },
   "home": {
     "welcome": "Welcome, {name}",
@@ -301,6 +314,10 @@
         "Max open positions",
         "How many trades may run at the same time."
       ],
+      "max_per_side": [
+        "Max. positions per direction",
+        "1 = at most one long and one short at a time."
+      ],
       "daily_loss_limit": [
         "Daily loss limit",
         "Bot locks itself for the rest of the UTC day."
@@ -379,7 +396,8 @@
         "locked_daily_loss": "daily loss limit",
         "locked_weekly_loss": "weekly loss limit",
         "locked_drawdown": "maximum drawdown",
-        "locked_cooldown": "pause after a losing streak"
+        "locked_cooldown": "pause after a losing streak",
+        "side_taken": "Direction already taken"
       },
       "kinds": {
         "spot_long": "Spot · long",
@@ -431,6 +449,20 @@
         "close_positions_first": "Close all open trades first.",
         "risk_out_of_range": "Allowed: 50 to 100,000.",
         "live_not_available": "Paper and demo mode only."
+      }
+    },
+    "why": {
+      "title": "Why no trade right now?",
+      "notRunning": "The bot is not running (status {status}).",
+      "full": "All allowed positions are in use ({n}).",
+      "none": "No combinations selected.",
+      "noSignal": "no signal yet",
+      "lastSignal": "last signal {time} · {result}",
+      "statuses": {
+        "open": "running",
+        "hit_take": "target hit",
+        "hit_stop": "stopped out",
+        "expired": "expired"
       }
     }
   },

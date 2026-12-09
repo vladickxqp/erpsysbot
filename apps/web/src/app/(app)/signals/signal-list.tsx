@@ -6,23 +6,11 @@ import { useState } from "react";
 import { Badge } from "@/components/ui/panel";
 import { CoinIcon } from "@/components/ui/coin-icon";
 import { matches, SearchBox } from "@/components/ui/search";
+import { forShort } from "@/lib/checks";
 import type { Signal } from "@/lib/trade-types";
 
 const STATUS_TONE = { open: "primary", hit_take: "teal", hit_stop: "danger", expired: "neutral" } as const;
 const STATUSES = ["open", "hit_take", "hit_stop", "expired"] as const;
-
-const OPPOSITE: Record<string, string> = {
-  ">=": "<=", "<=": ">=", ">": "<", "<": ">",
-  above: "below", below: "above", up: "down", down: "up", rising: "falling", falling: "rising",
-  high: "low", low: "high", oversold: "overbought", overbought: "oversold", upper: "lower", lower: "upper",
-};
-const OPPOSITE_RE = /[<>]=?|\b(?:above|below|up|down|rising|falling|high|low|oversold|overbought|upper|lower)\b/g;
-
-/** Short signals are the long rules on the mirrored price: the check names are turned around in one pass
- *  so they read for the real chart ("close < EMA200"). */
-function forShort(name: string) {
-  return name.replace(OPPOSITE_RE, (m) => OPPOSITE[m] ?? m);
-}
 
 /** The latest signals with a search (coin or strategy) and filters for direction and outcome. */
 export function SignalList({ signals }: { signals: Signal[] }) {

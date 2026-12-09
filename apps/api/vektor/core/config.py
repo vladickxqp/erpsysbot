@@ -47,6 +47,12 @@ class Settings(BaseSettings):
     daily_report_hour_utc: int = 20
     # dead man's switch (e.g. healthchecks.io): pinged every few minutes; the outside service alerts when it stops
     healthcheck_url: str = ""
+    # outgoing mail for sign-in and sign-up codes (e.g. Gmail with an app password); empty user = codes are off
+    smtp_host: str = "smtp.gmail.com"
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""
     exchange: str = "bybit"
     market_symbols: str = "BTC/USDT,ETH/USDT,SOL/USDT,BNB/USDT,XRP/USDT"
     market_sync_minutes: int = 15

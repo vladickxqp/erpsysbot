@@ -37,6 +37,15 @@ class RegisterIn(BaseModel):
         return value
 
 
+class CodeIn(BaseModel):
+    challenge: uuid.UUID
+    code: str = Field(min_length=6, max_length=6, pattern=r"^[0-9]{6}$")
+
+
+class ResendIn(BaseModel):
+    challenge: uuid.UUID
+
+
 class LoginIn(BaseModel):
     email: EmailStr
     password: str = Field(max_length=200)

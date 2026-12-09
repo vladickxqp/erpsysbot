@@ -12,6 +12,7 @@ from vektor.core.errors import AppError, not_found
 from vektor.modules.identity import service
 from vektor.modules.identity.deps import current
 from vektor.modules.identity.schemas import (
+    CodeIn,
     DeleteAccountIn,
     LoginIn,
     MeOut,
@@ -19,6 +20,7 @@ from vektor.modules.identity.schemas import (
     ProfileIn,
     ProfileOut,
     RegisterIn,
+    ResendIn,
     SessionOut,
 )
 from vektor.modules.identity.service import Authenticated
@@ -50,6 +52,14 @@ def _is_admin(user) -> bool:
     return bool(db is not None and is_admin(db, user.id))
 
 
+def _challenge(db: Session, user, purpose: str) -> JSONResponse:
+    """Second step: a code goes to the account's address; the session opens only after /auth/verify."""
+    from vektor.modules.identity import codes
+
+    row = codes.start(db, user, purpose)
+    return JSONResponse(status_code=202, content={"code_required": True, "challenge": str(row.id)})
+
+
 def _me(auth_user) -> MeOut:
     return MeOut(
         id=auth_user.id,
@@ -73,6 +83,11 @@ def register(data: RegisterIn, request: Request, response: Response, db: Session
         invite.used_at, invite.used_by = utcnow(), user.id
     agent, country = request.headers.get("user-agent"), security.client_country(request)
     user.signup_ip, user.signup_country, user.signup_user_agent = ip[:45], country, (agent or "")[:300] or None
+    from vektor.modules.identity import codes
+
+    if codes.enabled():
+        service.audit(db, user.id, "register", ip)
+        return _challenge(db, user, "register")
     token = service.open_session(db, user, agent, ip, country)
     service.audit(db, user.id, "register", ip)
     _set_cookie(response, token)
@@ -86,10 +101,39 @@ def login(data: LoginIn, request: Request, response: Response, db: Session = Dep
     ratelimit.hit(db, f"login-email:{data.email.lower()}", limit=10, window_seconds=900)
     db.commit()
     user = service.authenticate(db, data.email, data.password)
+    from vektor.modules.identity import codes
+
+    if codes.enabled():
+        return _challenge(db, user, "login")
     token = service.open_session(db, user, request.headers.get("user-agent"), ip, security.client_country(request))
     service.audit(db, user.id, "login", ip)
     _set_cookie(response, token)
     return _me(user)
+
+
+@router.post("/auth/verify", response_model=MeOut)
+def verify_code(data: CodeIn, request: Request, response: Response, db: Session = Depends(get_db)):
+    from vektor.modules.identity import codes
+
+    ip = security.client_ip(request)
+    ratelimit.hit(db, f"verify-ip:{security.hash_ip(ip)}", limit=30, window_seconds=900)
+    db.commit()
+    user, purpose = codes.verify(db, data.challenge, data.code)
+    token = service.open_session(db, user, request.headers.get("user-agent"), ip, security.client_country(request))
+    service.audit(db, user.id, "login" if purpose == "login" else "email_verified", ip)
+    _set_cookie(response, token)
+    return _me(user)
+
+
+@router.post("/auth/resend", status_code=204)
+def resend_code(data: ResendIn, request: Request, db: Session = Depends(get_db)):
+    from vektor.modules.identity import codes
+
+    ip = security.client_ip(request)
+    ratelimit.hit(db, f"resend-ip:{security.hash_ip(ip)}", limit=10, window_seconds=900)
+    db.commit()
+    codes.resend(db, data.challenge)
+    return Response(status_code=204)
 
 
 @router.post("/auth/logout", status_code=204)

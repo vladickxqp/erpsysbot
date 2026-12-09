@@ -4,6 +4,7 @@ import { apiGet } from "@/lib/api-server";
 import type { BotState, StrategyInfo } from "@/lib/trade-types";
 import { BotControls } from "./bot-controls";
 import { type Expectations, ExpectationsPanel } from "./expectations";
+import { WhyPanel } from "./why-panel";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslations("botPage"))("title") };
@@ -23,6 +24,7 @@ export default async function BotPage() {
   return (
     <div className="space-y-5">
       <h1 className="text-[26px] font-semibold tracking-[-0.02em] sm:text-[30px]">{t("title")}</h1>
+      <WhyPanel names={names} />
       <BotControls
         initial={bot.data}
         strategies={strategies.ok ? strategies.data : []}

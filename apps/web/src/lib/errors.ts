@@ -12,6 +12,12 @@ export const KNOWN_ERRORS = [
   "unauthenticated",
   "account_disabled",
   "network",
+  "code_invalid",
+  "code_expired",
+  "code_locked",
+  "code_wait",
+  "code_too_many",
+  "mail_failed",
 ] as const;
 
 export type ErrorKey = (typeof KNOWN_ERRORS)[number] | "unknown";

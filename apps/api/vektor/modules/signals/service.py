@@ -170,6 +170,33 @@ def readiness(db: Session, exchange: str, symbol: str, strategy_ids: list[str]) 
     return out
 
 
+def combo_checks(db: Session, exchange: str, symbol: str, strategy_id: str) -> list[dict]:
+    """Entry conditions of one strategy side on one coin right now; a short side is judged on the mirrored price,
+    exactly as the scanner does. Cached per closed hour like readiness()."""
+    from vektor.modules.marketdata.models import MarketDataMeta
+
+    base, side = registry.split(strategy_id)
+    module = registry.STRATEGIES.get(base)
+    if module is None:
+        return []
+    meta = db.get(MarketDataMeta, (exchange, symbol, "1h"))
+    key = (exchange, symbol, strategy_id, meta.last_candle_ts if meta else None)
+    if key not in _readiness_cache:
+        h1 = market.candles_frame(db, exchange, symbol, "1h", limit=H1_BARS)
+        h4 = market.candles_frame(db, exchange, symbol, "4h", limit=H4_BARS)
+        m15 = market.candles_frame(db, exchange, symbol, "15m", limit=M15_BARS)
+        if len(h1) < 210 or len(h4) < 210:
+            return []
+        if side == "short":
+            k = float(h1["close"].iloc[-1]) ** 2
+            h1, h4, m15 = _mirror(h1, k), _mirror(h4, k), _mirror(m15, k) if len(m15) else m15
+        d = module.evaluate(add_all(h4), add_all(h1), add_all(m15) if len(m15) else None, module.Params())
+        _readiness_cache[key] = [{"name": c.name, "ok": c.ok} for c in d.checks]
+        for old in [k2 for k2 in _readiness_cache if k2[:3] == key[:3] and k2 != key]:
+            del _readiness_cache[old]
+    return _readiness_cache[key]
+
+
 def resolve_open(db: Session, exchange: str, now: datetime | None = None) -> int:
     """Mark open signals as hit_take / hit_stop / expired using the 15m candles after the signal (stop first)."""
     now = now or datetime.now(UTC)

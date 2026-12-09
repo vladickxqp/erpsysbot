@@ -14,6 +14,7 @@ D = Decimal
 class RiskSettings:
     risk_per_trade: Decimal = D("0.005")  # 0.5 % of equity
     max_open_positions: int = 1
+    max_per_side: int = 3  # open positions in one direction (long or short); 1 = at most one long and one short
     daily_loss_limit: Decimal = D("0.015")  # 1.5 % of the day's starting equity
     weekly_loss_limit: Decimal = D("0.04")  # 4 % of the equity at the start of the ISO week
     max_drawdown: Decimal = D("0.10")  # from peak equity
@@ -56,6 +57,8 @@ class AccountState:
     open_risk_long: Decimal = D(0)  # sum of the planned risk of open long positions
     risk_equity: Decimal = D(0)  # capital the trade size is computed from (stepped); 0 = the current equity
     open_risk_short: Decimal = D(0)
+    open_long: int = 0  # open or opening positions per direction
+    open_short: int = 0
 
 
 @dataclass(frozen=True)
@@ -143,6 +146,8 @@ def approve(p: Proposal, s: RiskSettings, a: AccountState, inst: Instrument, m: 
         reasons.append("exchange_unavailable")
     if a.open_positions >= s.max_open_positions:
         reasons.append("max_open_positions")
+    elif (a.open_short if p.side == "short" else a.open_long) >= s.max_per_side:
+        reasons.append("side_taken")
     if p.symbol in a.open_symbols:
         reasons.append("duplicate_position")
     elif a.correlation is not None and a.correlation > s.max_correlation:

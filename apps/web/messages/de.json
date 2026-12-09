@@ -52,7 +52,14 @@
     "acceptTerms": "Ich akzeptiere die <link>Nutzungsbedingungen</link>",
     "acceptPrivacy": "Ich habe die <link>Datenschutzerklärung</link> gelesen",
     "confirmAge": "Ich bin mindestens 16 Jahre alt",
-    "tagline": "Marktanalyse. Risiko zuerst."
+    "tagline": "Marktanalyse. Risiko zuerst.",
+    "code": "Code aus der E-Mail",
+    "codeHint": "Wir haben dir einen sechsstelligen Code geschickt.",
+    "confirm": "Bestätigen",
+    "resend": "Code erneut senden",
+    "resendIn": "Erneut senden in {s} s",
+    "codeSent": "Neuer Code gesendet.",
+    "confirmEmail": "E-Mail bestätigen"
   },
   "errors": {
     "invalid_credentials": "E-Mail oder Passwort ist falsch.",
@@ -70,7 +77,13 @@
     "unavailable": "Server gerade nicht erreichbar",
     "reload": "Neu laden",
     "invite_required": "Registrierung nur mit Einladung.",
-    "invite_invalid": "Der Einladungslink ist ungültig: schon benutzt, widerrufen oder abgelaufen."
+    "invite_invalid": "Der Einladungslink ist ungültig: schon benutzt, widerrufen oder abgelaufen.",
+    "code_invalid": "Der Code stimmt nicht.",
+    "code_expired": "Der Code ist abgelaufen. Lass dir einen neuen schicken.",
+    "code_locked": "Zu viele Versuche. Melde dich neu an.",
+    "code_wait": "Bitte kurz warten, bevor ein neuer Code kommt.",
+    "code_too_many": "Zu viele Codes. Melde dich neu an.",
+    "mail_failed": "Die E-Mail konnte nicht gesendet werden. Bitte später erneut versuchen."
   },
   "home": {
     "welcome": "Willkommen, {name}",
@@ -301,6 +314,10 @@
         "Max. offene Positionen",
         "Wie viele Trades gleichzeitig laufen dürfen."
       ],
+      "max_per_side": [
+        "Max. Positionen je Richtung",
+        "1 = höchstens ein Long und ein Short gleichzeitig."
+      ],
       "daily_loss_limit": [
         "Tagesverlust-Limit",
         "Der Bot sperrt sich bis zum Ende des UTC-Tages."
@@ -379,7 +396,8 @@
         "locked_daily_loss": "Tagesverlustlimit",
         "locked_weekly_loss": "Wochenverlustlimit",
         "locked_drawdown": "maximaler Drawdown",
-        "locked_cooldown": "Pause nach Verlustserie"
+        "locked_cooldown": "Pause nach Verlustserie",
+        "side_taken": "Richtung schon belegt"
       },
       "kinds": {
         "spot_long": "Spot · Long",
@@ -431,6 +449,20 @@
         "close_positions_first": "Erst alle offenen Trades schließen.",
         "risk_out_of_range": "Erlaubt sind 50 bis 100 000.",
         "live_not_available": "Nur im Paper- und Demo-Betrieb."
+      }
+    },
+    "why": {
+      "title": "Warum gerade kein Trade?",
+      "notRunning": "Der Bot läuft nicht (Status {status}).",
+      "full": "Alle erlaubten Positionen sind belegt ({n}).",
+      "none": "Keine Kombinationen ausgewählt.",
+      "noSignal": "noch kein Signal",
+      "lastSignal": "letztes Signal {time} · {result}",
+      "statuses": {
+        "open": "läuft",
+        "hit_take": "Ziel erreicht",
+        "hit_stop": "Stopp",
+        "expired": "abgelaufen"
       }
     }
   },

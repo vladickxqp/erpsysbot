@@ -82,6 +82,55 @@ def put_bot(data: SettingsIn, auth: Authenticated = Depends(current), db: Sessio
     return _bot(auth, db)
 
 
+@router.get("/bot/why")
+def why(auth: Authenticated = Depends(current), db: Session = Depends(get_db)):
+    """Why the bot is not trading: what blocks it as a whole, and per combination the last signal and which entry
+    conditions are met right now."""
+    from vektor.modules.signals.models import TradingSignal
+    from vektor.modules.signals.service import combo_checks
+    from vektor.modules.strategy import registry
+
+    bot, _ = service.get_or_create(db, auth.user.id)
+    combos = bot.combos if bot.combos else [f"{s}|{p}" for s in bot.strategies for p in bot.symbols]
+    exchange = get_settings().exchange
+    rows = []
+    for combo in combos[:24]:
+        sid, symbol = combo.split("|", 1)
+        last = db.scalar(
+            select(TradingSignal)
+            .where(TradingSignal.strategy_id == sid, TradingSignal.symbol == symbol)
+            .order_by(TradingSignal.candle_time.desc())
+            .limit(1)
+        )
+        checks = combo_checks(db, exchange, symbol, sid)
+        rows.append(
+            {
+                "strategy": sid,
+                "symbol": symbol,
+                "side": registry.split(sid)[1],
+                "last_signal": None
+                if last is None
+                else {
+                    "time": last.candle_time.isoformat(),
+                    "status": last.status,
+                    "result_r": last.result_r,
+                },
+                "checks": checks,
+                "met": sum(1 for c in checks if c["ok"]),
+            }
+        )
+    rows.sort(key=lambda r: (-(r["met"] / len(r["checks"])) if r["checks"] else 0, r["symbol"]))
+    held = service.open_positions(db, auth.user.id)
+    return {
+        "status": bot.status,
+        "status_reason": bot.status_reason,
+        "open_positions": len(held),
+        "max_open_positions": int(bot.risk.get("max_open_positions", 1)),
+        "auto_manage": bot.auto_manage,
+        "rows": rows,
+    }
+
+
 class BudgetIn(BaseModel):
     amount: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
 

@@ -50,6 +50,7 @@ SLIP = D("0.0005")
 RISK_LIMITS = {  # name: (min, max) — what the interface lets a user choose
     "risk_per_trade": (D("0.001"), D("0.02")),
     "max_open_positions": (1, 3),
+    "max_per_side": (1, 3),
     "daily_loss_limit": (D("0.005"), D("0.05")),
     "weekly_loss_limit": (D("0.01"), D("0.15")),
     "max_drawdown": (D("0.02"), D("0.30")),
@@ -61,6 +62,7 @@ RISK_LIMITS = {  # name: (min, max) — what the interface lets a user choose
 DEFAULT_RISK = {
     "risk_per_trade": "0.005",
     "max_open_positions": 1,
+    "max_per_side": 3,
     "daily_loss_limit": "0.015",
     "weekly_loss_limit": "0.04",
     "max_drawdown": "0.10",
@@ -230,6 +232,7 @@ def risk_settings(bot: Bot) -> RiskSettings:
     return RiskSettings(
         risk_per_trade=D(str(r["risk_per_trade"])),
         max_open_positions=int(r["max_open_positions"]),
+        max_per_side=int(r.get("max_per_side", DEFAULT_RISK["max_per_side"])),
         daily_loss_limit=D(str(r["daily_loss_limit"])),
         weekly_loss_limit=D(str(r.get("weekly_loss_limit", DEFAULT_RISK["weekly_loss_limit"]))),
         max_drawdown=D(str(r["max_drawdown"])),
@@ -779,7 +782,14 @@ def step_risk_base(account: PaperAccount, eq: Decimal, now: datetime) -> bool:
 
 
 def account_state(db: Session, bot: Bot, account: PaperAccount, eq: Decimal) -> AccountState:
+    sides = list(
+        db.scalars(
+            select(Position.side).where(Position.owner_id == bot.owner_id, Position.status.in_(("open", "opening")))
+        )
+    )
     return AccountState(
+        open_long=sum(1 for s in sides if s != "short"),
+        open_short=sum(1 for s in sides if s == "short"),
         equity=eq,
         available=account.cash,
         peak_equity=account.peak_equity,

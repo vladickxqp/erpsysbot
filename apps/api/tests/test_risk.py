@@ -199,3 +199,27 @@ def test_open_risk_in_one_direction_is_capped():
     # open longs do not block a short: the cap is per direction
     short = proposal(entry=D("60000"), stop=D("61200"), take=D("57600"), side="short")
     assert approve(short, three, account(open_risk_long=D("1.5")), small, market(), NOW).approved
+
+
+def test_one_position_per_direction_when_limited():
+    from datetime import UTC, datetime
+    from decimal import Decimal as Dd
+
+    from vektor.modules.risk.manager import AccountState, Instrument, Market, Proposal, RiskSettings, approve
+
+    s = RiskSettings(max_open_positions=2, max_per_side=1, max_leverage=5)
+    now = datetime(2026, 1, 1, tzinfo=UTC)
+    inst = Instrument("X", Dd("0.001"), Dd("0.001"), Dd("5"), Dd("0.01"))
+    m = Market(bid=Dd("100"), ask=Dd("100.02"), data_time=now, quote_volume_24h=Dd("10000000"))
+    a = AccountState(
+        equity=Dd("3000"),
+        available=Dd("3000"),
+        peak_equity=Dd("3000"),
+        day_start_equity=Dd("3000"),
+        open_positions=1,
+        open_long=1,
+    )
+    long = Proposal("X", Dd("100"), Dd("97"), Dd("106"), "t", side="long", market="perp")
+    short = Proposal("X", Dd("100"), Dd("103"), Dd("94"), "t", side="short", market="perp")
+    assert "side_taken" in approve(long, s, a, inst, m, now).reasons
+    assert "side_taken" not in approve(short, s, a, inst, m, now).reasons
