@@ -1007,3 +1007,68 @@ def decision_msg(loc: str, d) -> str:
         rows.append((demo_l, f"{ev['demo_trades']} · {ev['demo_total_r']:+.2f} R"))
     out = head(DECISION_ICON.get(d.stage_to, "•"), DECISION_TITLE[loc]) + f"\n<b>{esc(title)}</b>\n<i>{esc(sub)}</i>"
     return out + (f"\n{card(rows)}" if rows else "")
+
+
+WEEK_TEXT = {
+    "ru": {
+        "title": "Итоги недели",
+        "result": "Результат",
+        "trades": "Сделки",
+        "wl": "Плюс / минус",
+        "r": "Сумма в R",
+        "uptime": "Бот онлайн",
+        "combos": "Связок в торговле",
+        "changes": "Изменения отбора",
+        "none": "без изменений",
+        "low": "Ноутбук часто был выключен — часть сигналов бот не видел.",
+    },
+    "de": {
+        "title": "Wochenbilanz",
+        "result": "Ergebnis",
+        "trades": "Trades",
+        "wl": "Gewinne / Verluste",
+        "r": "Summe in R",
+        "uptime": "Bot online",
+        "combos": "Kombinationen im Handel",
+        "changes": "Änderungen der Auswahl",
+        "none": "keine",
+        "low": "Der Rechner war oft aus — einen Teil der Signale hat der Bot nicht gesehen.",
+    },
+    "en": {
+        "title": "Week in review",
+        "result": "Result",
+        "trades": "Trades",
+        "wl": "Wins / losses",
+        "r": "Total in R",
+        "uptime": "Bot online",
+        "combos": "Combinations trading",
+        "changes": "Selection changes",
+        "none": "none",
+        "low": "The computer was often off — the bot missed part of the signals.",
+    },
+}
+
+
+def weekly_msg(loc: str, w: dict) -> str:
+    """Monday summary: the week's result, how long the bot was really watching, what the selection changed."""
+    t = WEEK_TEXT[loc]
+    names = STAGE_NAMES[loc]
+    up = w.get("uptime")
+    rows = [
+        (t["result"], f"{signed(w['pnl'])} {w['currency']}"),
+        (t["trades"], str(w["trades"])),
+        (t["wl"], f"{w['wins']} / {w['trades'] - w['wins']}"),
+        (t["r"], f"{w['sum_r']:+.2f} R"),
+        (t["uptime"], "-" if up is None else f"{up:.0f} %"),
+        (t["combos"], str(w["combos"])),
+    ]
+    lines = [head("🗓", t["title"]), card(rows), f"<b>{esc(t['changes'])}</b>"]
+    changes = w.get("changes") or []
+    if not changes:
+        lines.append(esc(t["none"]))
+    for c in changes[:10]:
+        frm, to = names.get(c["from"], c["from"]), names.get(c["to"], c["to"])
+        lines.append(f"• {esc(strategy(c['strategy'], loc))} · {esc(c['symbol'])}: {esc(frm)} → {esc(to)}")
+    if up is not None and up < 90:
+        lines += ["", f"<i>{esc(t['low'])}</i>"]
+    return "\n".join(lines)

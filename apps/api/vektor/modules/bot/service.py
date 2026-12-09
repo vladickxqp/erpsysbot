@@ -1316,6 +1316,41 @@ def tick_job(db: Session, job: Job) -> None:
             db.commit()
 
 
+def week_summary(db: Session, bot: Bot, now: datetime | None = None) -> dict:
+    """The last seven days for the weekly report; check trades are left out."""
+    from vektor.jobs import queue as jobs
+    from vektor.modules.research.models import StrategyDecision
+
+    now = now or datetime.now(UTC)
+    since = now - timedelta(days=7)
+    closed = [
+        p
+        for p in db.scalars(
+            select(Position).where(
+                Position.owner_id == bot.owner_id, Position.status == "closed", Position.closed_at >= since
+            )
+        )
+        if p.strategy_id != "test"
+    ]
+    _, account = get_or_create(db, bot.owner_id)
+    changes = [
+        {"strategy": d.strategy_id, "symbol": d.symbol, "from": d.stage_from, "to": d.stage_to}
+        for d in db.scalars(
+            select(StrategyDecision).where(StrategyDecision.created_at >= since).order_by(StrategyDecision.created_at)
+        )
+    ]
+    return {
+        "pnl": sum((p.pnl or D(0) for p in closed), D(0)),
+        "currency": account.currency,
+        "trades": len(closed),
+        "wins": sum(1 for p in closed if (p.pnl or 0) > 0),
+        "sum_r": float(sum((p.pnl / p.initial_risk for p in closed if p.pnl is not None and p.initial_risk), D(0))),
+        "uptime": jobs.uptime(db, days=7),
+        "combos": len(bot.combos or []),
+        "changes": changes,
+    }
+
+
 @queue.handler("notify.daily_report")
 def daily_report_job(db: Session, job: Job) -> None:
     from vektor.modules.notify import texts
@@ -1330,6 +1365,8 @@ def daily_report_job(db: Session, job: Job) -> None:
         notify(db, bot.owner_id, "report", texts.report(loc, s, bot, len(closed), wins, datetime.now(UTC)))
         if datetime.now(UTC).weekday() == 0:  # Monday: how healthy was the trading over the last 30 days
             from vektor.modules.bot import performance
+
+            notify(db, bot.owner_id, "report", texts.weekly_msg(loc, week_summary(db, bot)))
 
             notify(
                 db, bot.owner_id, "report", texts.performance_msg(loc, performance.report(db, bot.owner_id, days=30))
