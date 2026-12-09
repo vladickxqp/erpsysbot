@@ -45,7 +45,9 @@ export function CandleChart({
   rows,
   levels,
   trades = [],
+  height = "h-[420px]",
 }: {
+  height?: string;
   rows: CandleRow[];
   levels?: { support: number[]; resistance: number[] };
   trades?: ChartTrade[];
@@ -129,5 +131,5 @@ export function CandleChart({
     };
   }, [rows, levels, trades]);
 
-  return <div ref={box} className="h-[420px] w-full" />;
+  return <div ref={box} className={`${height} w-full`} />;
 }

@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CoinIcon } from "@/components/ui/coin-icon";
 import { api } from "@/lib/api-client";
+import { coinHref } from "@/lib/coins";
 
 type Page = { href: string; key: string };
 type Coin = { symbol: string; base: string | null; change_pct: number | null };
@@ -64,7 +65,7 @@ export function QuickSearch({ pages }: { pages: Page[] }) {
       .slice(0, MAX_COINS)
       .map((c) => ({
         kind: "coin" as const,
-        href: `/market?symbol=${encodeURIComponent(c.symbol)}`,
+        href: coinHref(c.symbol),
         label: c.symbol,
         sub: c.change_pct === null ? "" : `${c.change_pct >= 0 ? "+" : ""}${c.change_pct.toFixed(2)} %`,
       }));

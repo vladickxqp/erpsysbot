@@ -8,6 +8,7 @@ import type { BotEvent, Dashboard, MarketRow } from "@/lib/trade-types";
 import { num } from "@/lib/trade-types";
 import { LiveRefresh } from "@/components/live-refresh";
 import { CoinIcon } from "@/components/ui/coin-icon";
+import { coinHref } from "@/lib/coins";
 import { EmergencyButton } from "./emergency-button";
 import { type LivePosition, PositionCard } from "./position-card";
 
@@ -284,7 +285,7 @@ export default async function DashboardPage() {
           )}
           <div className="h-px bg-line" />
           {row ? (
-            <Link href="/market" className="group flex flex-col gap-2.5">
+            <Link href={coinHref(row.symbol)} className="group flex flex-col gap-2.5">
               <div className="flex items-baseline justify-between">
                 <span className="flex items-center gap-2.5 text-[15px] font-medium">
                   <CoinIcon symbol={row.symbol} size={24} />
@@ -454,7 +455,8 @@ export default async function DashboardPage() {
           </div>
           <ul className="flex flex-col">
             {(market.ok ? market.data : []).map((m) => (
-              <li key={m.symbol} className="flex items-center justify-between gap-3 border-b border-line/70 py-3 last:border-0">
+              <li key={m.symbol} className="border-b border-line/70 last:border-0">
+                <Link href={coinHref(m.symbol)} className="-mx-2 flex items-center justify-between gap-3 rounded-[10px] px-2 py-3 hover:bg-white/[0.03]">
                 <CoinIcon symbol={m.symbol} />
                 <div className="flex min-w-0 flex-1 flex-col">
                   <span className="text-[14px] font-medium">{m.symbol.split("/")[0]}</span>
@@ -469,6 +471,7 @@ export default async function DashboardPage() {
                     </span>
                   )}
                 </div>
+                </Link>
               </li>
             ))}
           </ul>

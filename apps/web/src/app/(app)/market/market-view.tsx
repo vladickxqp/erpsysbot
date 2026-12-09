@@ -3,17 +3,15 @@
 import { Star } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useMemo, useState } from "react";
-import { AnalystReport } from "./analyst-report";
-import { Badge, Panel } from "@/components/ui/panel";
+import { useRouter } from "next/navigation";
+import { Badge } from "@/components/ui/panel";
 import { CoinIcon } from "@/components/ui/coin-icon";
 import { matches, SearchBox } from "@/components/ui/search";
 import { api } from "@/lib/api-client";
-import type { FrameAnalysis, MarketRow } from "@/lib/trade-types";
-import { CandleChart, type CandleRow, type ChartTrade } from "./candle-chart";
-import { PriceAlerts } from "./price-alerts";
+import { coinHref } from "@/lib/coins";
+import type { MarketRow } from "@/lib/trade-types";
 
-const TIMEFRAMES = ["15m", "1h", "4h", "1d"] as const;
-const REGIME_TONE: Record<string, "teal" | "danger" | "warn" | "neutral" | "primary"> = {
+export const REGIME_TONE: Record<string, "teal" | "danger" | "warn" | "neutral" | "primary"> = {
   strong_uptrend: "teal",
   weak_uptrend: "teal",
   strong_downtrend: "danger",
@@ -24,20 +22,21 @@ const REGIME_TONE: Record<string, "teal" | "danger" | "warn" | "neutral" | "prim
   uncertain: "neutral",
 };
 
-type Candles = { candles: CandleRow[]; source: string | null; last_sync_at: string | null };
 type Coin = { symbol: string; base: string | null; last: number | null; change_pct: number | null; quote_volume: number | null };
 type Sort = "volume" | "up" | "down" | "name";
 const SHOWN = 100;
 
-export function MarketView({ initial, initialSymbol }: { initial: MarketRow[]; initialSymbol?: string }) {
+/** The coin list: the coins the bot watches, favourites, or every USDT coin of the exchange. A click opens the
+ *  coin's own page with the chart. */
+export function MarketView({ initial }: { initial: MarketRow[] }) {
   const t = useTranslations("market");
   const tr = useTranslations("regimes");
   const f = useFormatter();
   const [rows, setRows] = useState(initial);
-  const [symbol, setSymbol] = useState(initialSymbol || (initial[0]?.symbol ?? "BTC/USDT"));
+  const router = useRouter();
+  const open = (s: string) => router.push(coinHref(s));
   const [q, setQ] = useState("");
-  const tracked = initial.some((r) => r.symbol === symbol);
-  const [tab, setTab] = useState<"tracked" | "favorites" | "all">(tracked ? "tracked" : "all");
+  const [tab, setTab] = useState<"tracked" | "favorites" | "all">("tracked");
   const [coins, setCoins] = useState<Coin[] | null>(null);
   const [sort, setSort] = useState<Sort>("volume");
   const [favs, setFavs] = useState<string[]>([]);
@@ -96,20 +95,6 @@ export function MarketView({ initial, initialSymbol }: { initial: MarketRow[]; i
     // an exact coin name ("btc") comes first, then the chosen order
     return list.sort((a, b) => Number(b.base?.toLowerCase() === query) - Number(a.base?.toLowerCase() === query) || by[sort](a, b));
   }, [coins, q, sort, tab, favs]);
-  const [tf, setTf] = useState<(typeof TIMEFRAMES)[number]>("1h");
-  const [candles, setCandles] = useState<Candles | null>(null);
-  const [trades, setTrades] = useState<ChartTrade[]>([]);
-
-  useEffect(() => {
-    let alive = true;
-    api<ChartTrade[]>(`/trades?symbol=${encodeURIComponent(symbol)}&with_open=true`)
-      .then((r) => alive && setTrades(r.slice(0, 50)))
-      .catch(() => alive && setTrades([]));
-    return () => {
-      alive = false;
-    };
-  }, [symbol]);
-
   useEffect(() => {
     const id = setInterval(() => {
       api<MarketRow[]>("/market/overview").then(setRows).catch(() => undefined);
@@ -117,19 +102,7 @@ export function MarketView({ initial, initialSymbol }: { initial: MarketRow[]; i
     return () => clearInterval(id);
   }, []);
 
-  useEffect(() => {
-    let alive = true;
-    api<Candles>(`/market/candles?symbol=${encodeURIComponent(symbol)}&tf=${tf}&limit=300`)
-      .then((c) => alive && setCandles(c))
-      .catch(() => alive && setCandles(null));
-    return () => {
-      alive = false;
-    };
-  }, [symbol, tf]);
-
   const price = (v: number | null | undefined) => (v === null || v === undefined ? "—" : f.number(v, { maximumSignificantDigits: 7 }));
-  const selected = rows.find((r) => r.symbol === symbol);
-  const a: FrameAnalysis | undefined = selected ? (tf === "4h" || tf === "1d" ? selected.h4 : selected.h1) : undefined;
 
   const change = (v: number | null | undefined) =>
     v === null || v === undefined ? (
@@ -195,8 +168,8 @@ export function MarketView({ initial, initialSymbol }: { initial: MarketRow[]; i
                   {found.slice(0, SHOWN).map((c) => (
                     <tr
                       key={c.symbol}
-                      onClick={() => setSymbol(c.symbol)}
-                      className={`cursor-pointer border-b border-line/60 last:border-0 ${c.symbol === symbol ? "bg-primary/10" : "hover:bg-panel/60"}`}
+                      onClick={() => open(c.symbol)}
+                      className="cursor-pointer border-b border-line/60 last:border-0 hover:bg-panel/60"
                     >
                       <td className="px-3 py-2 font-sans font-semibold">
                         {star(c.symbol)}
@@ -242,12 +215,11 @@ export function MarketView({ initial, initialSymbol }: { initial: MarketRow[]; i
           <tbody className="font-mono tabular">
             {shownRows.map((r) => {
               const change = r.ticker?.change_pct ?? null;
-              const active = r.symbol === symbol;
               return (
                 <tr
                   key={r.symbol}
-                  onClick={() => setSymbol(r.symbol)}
-                  className={`cursor-pointer border-b border-line last:border-0 ${active ? "bg-primary/10" : "hover:bg-panel/60"}`}
+                  onClick={() => open(r.symbol)}
+                  className="cursor-pointer border-b border-line last:border-0 hover:bg-panel/60"
                 >
                   <td className="px-3 py-2.5 font-sans font-semibold">
                     {star(r.symbol)}
@@ -276,85 +248,6 @@ export function MarketView({ initial, initialSymbol }: { initial: MarketRow[]; i
       </div>
       )}
 
-      <div className="grid gap-4 xl:grid-cols-[1fr_320px]">
-        <Panel
-          title={symbol}
-          action={
-            <div className="flex gap-1" role="group" aria-label={t("timeframe")}>
-              {TIMEFRAMES.map((x) => (
-                <button
-                  key={x}
-                  type="button"
-                  aria-pressed={tf === x}
-                  onClick={() => setTf(x)}
-                  className={`h-7 rounded-sm px-2 font-mono text-[12px] ${tf === x ? "bg-primary/15 text-primary" : "text-text-2 hover:text-text"}`}
-                >
-                  {x}
-                </button>
-              ))}
-            </div>
-          }
-        >
-          {candles && candles.candles.length ? (
-            <CandleChart rows={candles.candles} levels={a?.enough_data ? a.levels : undefined} trades={trades} />
-          ) : (
-            <p className="py-20 text-center text-sm text-text-2">{t("noData")}</p>
-          )}
-          <p className="mt-2 text-[11px] text-text-2">
-            {t("source")}: {candles?.source ?? "—"}
-            {candles?.last_sync_at ? ` · ${f.dateTime(new Date(candles.last_sync_at), { dateStyle: "short", timeStyle: "short" })}` : ""}
-          </p>
-        </Panel>
-
-        <Panel title={t("computed")}>
-          {a?.enough_data ? (
-            <dl className="space-y-2 text-sm">
-              <Row label={t("regime")}>
-                <span className="text-right">
-                  <Badge tone={REGIME_TONE[a.regime!.label] ?? "neutral"}>{tr(a.regime!.label)}</Badge>
-                  <span className="mt-1 block text-[11px] text-text-2">{t("confidence", { pct: Math.round(a.regime!.confidence * 100) })}</span>
-                </span>
-              </Row>
-              <Row label={t("ema")}>
-                {price(a.ema20)} / {price(a.ema50)} / {price(a.ema200)}
-              </Row>
-              <Row label={t("rsi")}>{a.rsi14 == null ? "—" : f.number(a.rsi14, { maximumFractionDigits: 1 })}</Row>
-              <Row label={t("macd")}>{a.macd_hist == null ? "—" : f.number(a.macd_hist, { maximumSignificantDigits: 4 })}</Row>
-              <Row label={t("atr")}>{a.atr_pct == null ? "—" : `${f.number(a.atr_pct, { maximumFractionDigits: 2 })} %`}</Row>
-              <Row label={t("adx")}>{a.adx == null ? "—" : f.number(a.adx, { maximumFractionDigits: 1 })}</Row>
-              <Row label={t("structure")}>{a.structure}</Row>
-              <Row label={t("support")}>{a.levels?.support.map((x) => price(x)).join(" · ") || "—"}</Row>
-              <Row label={t("resistance")}>{a.levels?.resistance.map((x) => price(x)).join(" · ") || "—"}</Row>
-              {a.regime!.conflicts.length > 0 && (
-                <Row label={t("conflicts")}>
-                  {a.regime!.conflicts.map((c) => (t.has(`conflictNames.${c}`) ? t(`conflictNames.${c}`) : c)).join(", ")}
-                </Row>
-              )}
-              {a.candle_time && (
-                <p className="pt-2 text-[11px] text-text-2">
-                  {t("updated", { time: f.dateTime(new Date(a.candle_time), { dateStyle: "short", timeStyle: "short" }) })}
-                </p>
-              )}
-            </dl>
-          ) : (
-            <p className="text-sm text-text-2">{tracked ? t("noData") : t("notTracked")}</p>
-          )}
-        </Panel>
-      </div>
-      <PriceAlerts
-        symbol={symbol}
-        last={selected?.ticker?.last ?? coins?.find((c) => c.symbol === symbol)?.last ?? null}
-      />
-      {tracked && <AnalystReport symbol={symbol} />}
-    </div>
-  );
-}
-
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex justify-between gap-3 border-b border-line/60 pb-2 last:border-0">
-      <dt className="text-text-2">{label}</dt>
-      <dd className="text-right font-mono text-[13px] tabular">{children}</dd>
     </div>
   );
 }

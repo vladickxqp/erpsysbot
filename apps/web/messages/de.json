@@ -239,7 +239,9 @@
     "searchAll": "In allen Coins suchen",
     "notTracked": "Coin wird nicht beobachtet: nur Chart.",
     "favorite": "Favorit",
-    "noFavorites": "Markiere Coins mit dem Stern, dann erscheinen sie hier."
+    "noFavorites": "Markiere Coins mit dem Stern, dann erscheinen sie hier.",
+    "notTrackedShort": "nicht beobachtet",
+    "change24h": "24 h"
   },
   "regimes": {
     "strong_uptrend": "Starker Aufwärtstrend",

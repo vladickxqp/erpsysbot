@@ -239,7 +239,9 @@
     "searchAll": "Search all coins",
     "notTracked": "Not tracked: chart only.",
     "favorite": "Favourite",
-    "noFavorites": "Mark coins with the star and they show up here."
+    "noFavorites": "Mark coins with the star and they show up here.",
+    "notTrackedShort": "not watched",
+    "change24h": "24h"
   },
   "regimes": {
     "strong_uptrend": "Strong uptrend",
