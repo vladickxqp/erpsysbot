@@ -1110,11 +1110,15 @@ def tick(db: Session, bot: Bot, quote: Quote = live_quote, now: datetime | None 
     quotes: dict[str, dict] = {}
     wanted = sorted(set(bot.symbols) | {p.symbol for p in open_positions(db, bot.owner_id)})
     for symbol in wanted:
-        try:
-            quotes[symbol] = quote(symbol)
-            prices[symbol] = D(str(quotes[symbol]["last"]))
-        except Exception as exc:  # noqa: BLE001 - no fresh price: no new entries for this symbol
-            log.info("no price for %s: %s", symbol, type(exc).__name__)
+        for attempt in (1, 2):  # one timeout is usually gone on the second try
+            try:
+                quotes[symbol] = quote(symbol)
+                prices[symbol] = D(str(quotes[symbol]["last"]))
+                _price_misses.pop((bot.id, symbol), None)
+                break
+            except Exception as exc:  # noqa: BLE001 - no fresh price: no new entries for this symbol
+                if attempt == 2:
+                    log.info("no price for %s: %s", symbol, type(exc).__name__)
     missing = [s for s in wanted if s not in prices]
     if missing:
         _missing_prices(db, bot, missing, all_gone=len(missing) == len(wanted), now=now)
@@ -1253,12 +1257,26 @@ def stats(db: Session, owner_id: uuid.UUID, quote: Quote | None = None) -> dict:
 PRICE_NOTE_REPEAT = timedelta(minutes=30)
 
 
+PRICE_MISS_TICKS = 3  # ticks in a row (about six minutes) before a single coin's missing price is reported
+_price_misses: dict[tuple[uuid.UUID, str], int] = {}
+
+
 def _missing_prices(db: Session, bot: Bot, missing: list[str], all_gone: bool, now: datetime) -> None:
     """One note per outage instead of one error per coin and tick.
 
     No price at all is the network (typically a computer just waking up): a warning. Only some coins missing
     points at the exchange or the coin: an error, which also reaches Telegram.
     """
+    if not all_gone:
+        # a coin missing once is a lost request; it is a fault of the coin or the exchange only when it lasts
+        lasting = []
+        for symbol in missing:
+            n = _price_misses[(bot.id, symbol)] = _price_misses.get((bot.id, symbol), 0) + 1
+            if n >= PRICE_MISS_TICKS:
+                lasting.append(symbol)
+        if not lasting:
+            return
+        missing = lasting
     kind = "warning" if all_gone else "error"
     message = "no live prices, network not reachable" if all_gone else f"no live price for {', '.join(missing)}"
     recent = db.scalar(
