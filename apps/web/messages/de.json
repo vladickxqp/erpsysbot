@@ -1001,7 +1001,9 @@
         "evaluation_reject": "neue Bewertung: REJECT",
         "demo_losing_streak": "Verlustserie im Demo",
         "demo_loss_limit": "Demo-Verlust über dem Limit",
-        "re_evaluated_pass": "neue Bewertung wieder PASS"
+        "re_evaluated_pass": "neue Bewertung wieder PASS",
+        "forward_test": "Prüfung mit Echtzeit-Signalen in Paper",
+        "fragile_to_costs": "Ergebnis verschwindet bei doppeltem Schlupf"
       }
     },
     "discovery": {

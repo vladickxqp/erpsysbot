@@ -44,7 +44,10 @@ def test_dashboard_data_is_for_the_admin_only(client):
     register(client)
     client.get("/api/bot")  # creates the bot
     r = client.get("/api/admin/live")
-    assert r.status_code == 200 and r.json()["need"] == {"signals": 5, "days": 14}
+    from vektor.modules.research import selector
+
+    need = {"signals": selector.FORWARD_MIN, "days": selector.FORWARD_MIN_DAYS}
+    assert r.status_code == 200 and r.json()["need"] == need
     assert r.json()["research"] is None and r.json()["bot"]["mode"] == "paper"
     assert r.json()["bots"][0]["own"] is True and r.json()["bots"][0]["positions"] == []
     client.post("/api/auth/logout")

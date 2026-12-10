@@ -2,12 +2,15 @@
 
 Stages: none -> paper -> demo, and paused. Live is never reached from here.
 
-- none   -> paper   newest evaluation is PASS.
-- paper  -> demo    still PASS, and the forward signals since entering paper (the scanner's real-time signals,
-                    nothing traded) confirm it: at least FORWARD_MIN resolved, spread over at least FORWARD_MIN_DAYS
-                    (one market move can produce a run of winners), an average of at least FORWARD_MIN_R and a
-                    profit factor of at least FORWARD_MIN_PF (R = multiples of the planned risk, before costs).
-- paper  -> paused  evaluation no longer PASS, or the forward signals came out below zero.
+- none   -> demo    newest evaluation is PASS and robust (still profitable with slippage doubled).
+- none   -> paper   a forward test without trading in Demo: the evaluation is PASS but fragile to costs, or it is
+                    WATCH with a score of at least WATCH_PAPER_SCORE (good numbers, thin evidence).
+- paper  -> demo    a robust PASS; or the forward signals since entering paper (the scanner's real-time signals)
+                    confirm it: at least FORWARD_MIN resolved, spread over at least FORWARD_MIN_DAYS (one market
+                    move can produce a run of winners), an average of at least FORWARD_MIN_R and a profit factor of
+                    at least FORWARD_MIN_PF (R = multiples of the planned risk, before costs, hence the high bar).
+- paper  -> paused  evaluation REJECT, a WATCH score far below the entry bar, or clearly negative forward signals.
+- demo   -> paper   fragile to costs and never confirmed by forward signals: back to the forward test.
 - demo   -> paused  evaluation REJECT; or in its own demo trades a losing streak of DEMO_MAX_STREAK or a total of
                     DEMO_MAX_LOSS_R or worse; or the forward signals turned clearly negative.
                     A demo combination whose evaluation drops to WATCH stays: the evidence got thinner, not wrong.
@@ -21,10 +24,12 @@ from datetime import datetime
 
 # Paper -> Demo is a light check: Demo trades play money and is itself the real forward test. The strict bar
 # (LIVE_*) belongs where real money starts; it is shown to the owner, who alone decides about Live.
-FORWARD_MIN = 5
-FORWARD_MIN_DAYS = 14
-FORWARD_MIN_R = 0.0
-FORWARD_MIN_PF = 1.0
+FORWARD_MIN = 10
+FORWARD_MIN_DAYS = 21
+FORWARD_MIN_R = 0.25  # before costs; costs are roughly 0.1 R per trade
+FORWARD_MIN_PF = 1.3
+WATCH_PAPER_SCORE = 70.0  # a WATCH this good is forward-tested in Paper
+WATCH_DROP_SCORE = 60.0  # a forward-tested WATCH below this leaves Paper
 FORWARD_PAUSE_MIN = 8  # clear losses pause a combination
 LIVE_MIN_TRADES = 30
 LIVE_MIN_PF = 1.35
@@ -44,6 +49,17 @@ class Facts:
     forward_r: list[float] = field(default_factory=list)  # resolved signals since `since`, oldest first
     demo_r: list[float] = field(default_factory=list)  # closed bot trades since `since`, in R, oldest first
     forward_days: float = 0.0  # days between the first and the last resolved forward signal
+    score: float | None = None  # of the newest evaluation
+    fragile: bool = False  # the unseen trades lose money once slippage is doubled
+    confirmed: bool = False  # the combination entered Demo through confirmed forward signals
+
+
+def forward_confirmed(f: Facts) -> bool:
+    fwd = f.forward_r
+    if len(fwd) < FORWARD_MIN or f.forward_days < FORWARD_MIN_DAYS:
+        return False
+    pf = profit_factor_r(fwd)
+    return sum(fwd) / len(fwd) >= FORWARD_MIN_R and pf is not None and pf >= FORWARD_MIN_PF
 
 
 def losing_streak(rs: list[float]) -> int:
@@ -107,12 +123,26 @@ def decide(f: Facts) -> tuple[str, list[str]]:
     fwd_avg = sum(f.forward_r) / len(f.forward_r) if f.forward_r else None
     # Demo trades play money and is itself the forward test, so a PASS goes there directly; the strict bar
     # (live_ready) is the one before real money, and only the owner crosses it.
+    robust_pass = f.evaluation == "PASS" and not f.fragile
+    worth_testing = (f.evaluation == "PASS" and f.fragile) or (
+        f.evaluation == "WATCH" and f.score is not None and f.score >= WATCH_PAPER_SCORE
+    )
     if f.stage == "none":
-        return ("demo", ["evaluation_pass"]) if f.evaluation == "PASS" else ("none", [])
-    if f.stage == "paper":  # combinations that were in Paper before Demo became direct
-        if f.evaluation != "PASS":
+        if robust_pass:
+            return "demo", ["evaluation_pass"]
+        return ("paper", ["forward_test"]) if worth_testing else ("none", [])
+    if f.stage == "paper":  # the forward test: real-time signals are counted, nothing is traded in Demo
+        if robust_pass:
+            return "demo", ["evaluation_pass"]
+        if f.evaluation == "REJECT":
+            return "paused", ["evaluation_reject"]
+        if len(f.forward_r) >= FORWARD_PAUSE_MIN and fwd_avg <= FORWARD_STOP_R:
+            return "paused", ["forward_negative"]
+        if forward_confirmed(f):
+            return "demo", ["forward_confirmed"]
+        if f.evaluation == "WATCH" and (f.score is None or f.score < WATCH_DROP_SCORE):
             return "paused", ["evaluation_lost_pass"]
-        return "demo", ["evaluation_pass"]
+        return "paper", []
     if f.stage == "demo":
         reasons = []
         if f.evaluation == "REJECT":
@@ -123,8 +153,14 @@ def decide(f: Facts) -> tuple[str, list[str]]:
             reasons.append("demo_loss_limit")
         if len(f.forward_r) >= FORWARD_PAUSE_MIN and fwd_avg <= FORWARD_STOP_R:
             reasons.append("forward_negative")
-        return ("paused", reasons) if reasons else ("demo", [])
+        if reasons:
+            return "paused", reasons
+        if f.fragile and not f.confirmed:
+            return "paper", ["fragile_to_costs"]
+        return "demo", []
     if f.stage == "paused":
         fresh = f.evaluated_at is not None and f.evaluated_at > f.since
-        return ("demo", ["re_evaluated_pass"]) if fresh and f.evaluation == "PASS" else ("paused", [])
+        if fresh and robust_pass:
+            return "demo", ["re_evaluated_pass"]
+        return ("paper", ["forward_test"]) if fresh and f.evaluation == "PASS" else ("paused", [])
     return f.stage, []

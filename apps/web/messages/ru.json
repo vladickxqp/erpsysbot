@@ -1001,7 +1001,9 @@
         "evaluation_reject": "новая оценка: REJECT",
         "demo_losing_streak": "серия убытков в Demo",
         "demo_loss_limit": "убыток в Demo превысил лимит",
-        "re_evaluated_pass": "повторная оценка снова PASS"
+        "re_evaluated_pass": "повторная оценка снова PASS",
+        "forward_test": "проверка живыми сигналами в Paper",
+        "fragile_to_costs": "результат исчезает при удвоенном проскальзывании"
       }
     },
     "discovery": {

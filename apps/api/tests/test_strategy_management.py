@@ -16,8 +16,10 @@ from vektor.modules.research.models import StrategyDecision, StrategyEvaluation,
 T0 = datetime(2026, 12, 1, tzinfo=UTC)
 
 
-def facts(stage, evaluation="PASS", forward=(), demo=(), since=T0, evaluated_at=T0 + timedelta(days=1), days=30.0):
-    return selector.Facts(stage, since, evaluation, evaluated_at, list(forward), list(demo), days)
+def facts(
+    stage, evaluation="PASS", forward=(), demo=(), since=T0, evaluated_at=T0 + timedelta(days=1), days=30.0, **more
+):
+    return selector.Facts(stage, since, evaluation, evaluated_at, list(forward), list(demo), days, **more)
 
 
 # --- the rules --------------------------------------------------------------------------------------------
@@ -26,8 +28,32 @@ def facts(stage, evaluation="PASS", forward=(), demo=(), since=T0, evaluated_at=
 def test_only_a_pass_enters_and_goes_straight_to_demo():
     assert selector.decide(facts("none")) == ("demo", ["evaluation_pass"])
     assert selector.decide(facts("none", "WATCH")) == ("none", [])
-    assert selector.decide(facts("paper")) == ("demo", ["evaluation_pass"])  # left over from before
-    assert selector.decide(facts("paper", "WATCH")) == ("paused", ["evaluation_lost_pass"])
+    assert selector.decide(facts("none", "WATCH", score=65.0)) == ("none", [])
+    assert selector.decide(facts("paper")) == ("demo", ["evaluation_pass"])
+    assert selector.decide(facts("paper", "WATCH")) == ("paused", ["evaluation_lost_pass"])  # no score: not worth it
+
+
+def test_thin_or_fragile_evidence_is_forward_tested_in_paper_first():
+    # a WATCH with good numbers and a PASS that dies with doubled slippage watch real-time signals before Demo
+    assert selector.decide(facts("none", "WATCH", score=78.0)) == ("paper", ["forward_test"])
+    assert selector.decide(facts("none", fragile=True)) == ("paper", ["forward_test"])
+    waiting = facts("paper", "WATCH", score=78.0, forward=[1.0, -1.0] * 3)
+    assert selector.decide(waiting) == ("paper", [])
+    # ten signals over a month, +0.5 R on average, profit factor 2: confirmed
+    good = facts("paper", "WATCH", score=78.0, forward=[2.0, -1.0] * 5, days=30.0)
+    assert selector.decide(good) == ("demo", ["forward_confirmed"])
+    # the same numbers within one week are one market move, not a confirmation
+    assert selector.decide(facts("paper", "WATCH", score=78.0, forward=[2.0, -1.0] * 5, days=6.0)) == ("paper", [])
+    bad = facts("paper", "WATCH", score=78.0, forward=[-1.0, 0.2] * 4)
+    assert selector.decide(bad) == ("paused", ["forward_negative"])
+    assert selector.decide(facts("paper", "WATCH", score=55.0)) == ("paused", ["evaluation_lost_pass"])
+    assert selector.decide(facts("paper", "REJECT", score=78.0)) == ("paused", ["evaluation_reject"])
+
+
+def test_a_fragile_demo_combination_goes_back_to_the_forward_test_unless_confirmed():
+    assert selector.decide(facts("demo", fragile=True)) == ("paper", ["fragile_to_costs"])
+    assert selector.decide(facts("demo", fragile=True, confirmed=True)) == ("demo", [])
+    assert selector.decide(facts("paused", fragile=True)) == ("paper", ["forward_test"])
 
 
 def test_demo_with_clearly_negative_real_time_signals_is_paused():
@@ -177,3 +203,44 @@ def test_switching_automatic_management_off_returns_to_manual_choice(client):
         db.commit()
         assert bot_service.get_or_create(db, owner)[0].combos is None  # a manual bot is left alone
     assert client.get("/api/research/decisions").json()[0]["reasons"] == ["configured_by_user"]
+
+
+def test_fragile_pass_is_forward_tested_and_the_better_combination_ranks_first(client):
+    demo_owner(client)
+    with new_session() as db:
+        manage.manage(db, now=T0)
+        when = T0 + timedelta(hours=1)
+        for strategy, symbol, survives, win_rate in (
+            ("trend_pullback", "XRP/USDT", True, 40.0),
+            ("breakout", "XRP/USDT", False, 30.0),
+        ):
+            db.add(
+                StrategyEvaluation(
+                    run_id=uuid.uuid4(),
+                    strategy_id=strategy,
+                    strategy_version="1",
+                    symbol=symbol,
+                    params={},
+                    period_start=when,
+                    split_at=when,
+                    period_end=when,
+                    score=70.0,
+                    status="PASS",
+                    oos_trades=40,
+                    created_at=when,
+                    detail={
+                        "stress": {"slippage_x2": {"survives": survives}},
+                        "out_of_sample": {"win_rate": win_rate, "avg_win": 1.0, "avg_loss": -0.5},
+                    },
+                )
+            )
+        changes = manage.manage(db, now=T0 + timedelta(hours=2))
+        db.commit()
+        assert {(d.strategy_id, d.stage_to, d.reasons[0]) for d in changes} == {
+            ("trend_pullback", "demo", "evaluation_pass"),
+            ("breakout", "paper", "forward_test"),
+        }
+        # 40 % winners at 2:1 = +0.2 R, 30 % winners at 2:1 = -0.1 R
+        assert round(manage.expected_r(db, "trend_pullback", "XRP/USDT"), 2) == 0.2
+        assert round(manage.expected_r(db, "breakout", "XRP/USDT"), 2) == -0.1
+        assert manage.expected_r(db, "mean_reversion", "XRP/USDT") == 0.0

@@ -1001,7 +1001,9 @@
         "evaluation_reject": "new evaluation: REJECT",
         "demo_losing_streak": "losing streak in demo",
         "demo_loss_limit": "demo loss over the limit",
-        "re_evaluated_pass": "re-evaluation PASS again"
+        "re_evaluated_pass": "re-evaluation PASS again",
+        "forward_test": "forward test with real-time signals in Paper",
+        "fragile_to_costs": "the result is gone once slippage is doubled"
       }
     },
     "discovery": {

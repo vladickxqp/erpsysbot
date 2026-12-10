@@ -84,6 +84,38 @@ def demo_r(db: Session, strategy_id: str, symbol: str, since: datetime) -> list[
     return [float(p.pnl / p.initial_risk) for p in rows if p.pnl is not None and p.initial_risk]
 
 
+def fragile(ev: StrategyEvaluation | None) -> bool:
+    """The unseen trades no longer earn once slippage is doubled: too thin an edge to rely on in real fills."""
+    stress = ((ev.detail or {}).get("stress") or {}).get("slippage_x2") if ev else None
+    return bool(stress) and stress.get("survives") is False
+
+
+def _entered_by(db: Session, strategy_id: str, symbol: str) -> str | None:
+    """First reason of the newest decision that moved this combination into Demo."""
+    d = db.scalar(
+        select(StrategyDecision)
+        .where(
+            StrategyDecision.strategy_id == strategy_id,
+            StrategyDecision.symbol == symbol,
+            StrategyDecision.stage_to == "demo",
+        )
+        .order_by(StrategyDecision.created_at.desc())
+        .limit(1)
+    )
+    return d.reasons[0] if d and d.reasons else None
+
+
+def expected_r(db: Session, strategy_id: str, symbol: str) -> float:
+    """Tested result per trade in R (unseen data) of the newest evaluation; 0 when unknown."""
+    ev = _newest(db, strategy_id, symbol)
+    oos = (ev.detail or {}).get("out_of_sample") or {} if ev else {}
+    win_rate, avg_win, avg_loss = oos.get("win_rate"), oos.get("avg_win"), oos.get("avg_loss")
+    if win_rate is None or not avg_win or not avg_loss:
+        return 0.0
+    p = win_rate / 100
+    return p * avg_win / abs(avg_loss) - (1 - p)
+
+
 def seed(db: Session, now: datetime) -> None:
     """First run: what the owner already trades in demo stays in demo (and the bot keeps trading exactly that)."""
     if db.scalar(select(StrategyStage.strategy_id).limit(1)) is not None:
@@ -128,6 +160,9 @@ def apply_rules(db: Session, now: datetime) -> list[StrategyDecision]:
                 forward_r=forward_r(db, sid, symbol, row.since) if row.stage in ("paper", "demo") else [],
                 demo_r=demo_r(db, sid, symbol, row.since) if row.stage == "demo" else [],
                 forward_days=forward_days(db, sid, symbol, row.since) if row.stage == "paper" else 0.0,
+                score=ev.score if ev else None,
+                fragile=fragile(ev),
+                confirmed=row.stage == "demo" and _entered_by(db, sid, symbol) == "forward_confirmed",
             )
             new, reasons = selector.decide(facts)
             evidence = selector.summary(facts)

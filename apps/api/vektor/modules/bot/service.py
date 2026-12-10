@@ -49,7 +49,7 @@ FEE = D("0.001")
 SLIP = D("0.0005")
 RISK_LIMITS = {  # name: (min, max) — what the interface lets a user choose
     "risk_per_trade": (D("0.001"), D("0.02")),
-    "max_open_positions": (1, 3),
+    "max_open_positions": (1, 6),
     "max_per_side": (1, 3),
     "daily_loss_limit": (D("0.005"), D("0.05")),
     "weekly_loss_limit": (D("0.01"), D("0.15")),
@@ -1182,6 +1182,12 @@ def tick(db: Session, bot: Bot, quote: Quote = live_quote, now: datetime | None 
         .order_by(TradingSignal.created_at)
     ).all()
     unknown = unknown_positions(db, bot, ex)
+    if len(signals) > 1:
+        # several signals at once compete for the free slots: the combination with the best tested result first
+        from vektor.modules.research.manage import expected_r
+
+        rank = {(s.strategy_id, s.symbol): expected_r(db, s.strategy_id, s.symbol) for s in signals}
+        signals = sorted(signals, key=lambda s: -rank[(s.strategy_id, s.symbol)])  # stable: ties keep their order
     for sig in signals:
         blocked = "unknown_exchange_position" if sig.symbol in unknown else not_selected(db, bot, sig)
         if blocked:
