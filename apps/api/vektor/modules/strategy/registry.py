@@ -4,6 +4,7 @@ from types import ModuleType
 
 from vektor.modules.strategy import (
     breakout,
+    donchian_slow,
     donchian_trend,
     mean_reversion,
     trend_momentum,
@@ -18,6 +19,7 @@ STRATEGIES: dict[str, ModuleType] = {
     breakout.SPEC.id: breakout,
     volatility_breakout.SPEC.id: volatility_breakout,
     donchian_trend.SPEC.id: donchian_trend,
+    donchian_slow.SPEC.id: donchian_slow,
 }
 
 

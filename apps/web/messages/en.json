@@ -753,7 +753,8 @@
       "trend_momentum": "Trend Momentum",
       "volatility_breakout": "Volatility Breakout",
       "test": "Check trade",
-      "donchian_trend": "Donchian Trend"
+      "donchian_trend": "Donchian Trend",
+      "donchian_slow": "Donchian Slow"
     },
     "protection": "Protection",
     "limits": {
@@ -877,7 +878,8 @@
       "mean_reversion": "Buys a strong stretch below the mean in a sideways market.",
       "trend_momentum": "Enters on momentum when the trend is confirmed on 4h and 1h.",
       "volatility_breakout": "Waits for a volatility squeeze and buys the move up out of it.",
-      "donchian_trend": "Classic trend following on 4-hour candles: buy when a candle closes above the high of the last 20 candles with price above EMA200; exit when a candle closes below the low of the last 10. Few trades, winners are left to run."
+      "donchian_trend": "Classic trend following on 4-hour candles: buy when a candle closes above the high of the last 20 candles with price above EMA200; exit when a candle closes below the low of the last 10. Few trades, winners are left to run.",
+      "donchian_slow": "Donchian Trend on the scale of days: buy when a 4h candle closes above the high of the last 20 days with price above the EMA200; exit below the low of the last 10 days. About one trade per coin every few months."
     },
     "prosList": {
       "trend_pullback": [
@@ -906,6 +908,11 @@
         "Slow timeframe: fees weigh less",
         "No fixed target — big moves are captured whole",
         "Robust to settings: on ETH and SOL almost every neighbouring variant is positive in both periods"
+      ],
+      "donchian_slow": [
+        "Few trades: fees hardly matter",
+        "In profit over all 29 coins together in old and unseen data",
+        "Confirmed on 12 coins that had not been looked at before"
       ]
     },
     "consList": {
@@ -938,6 +945,12 @@
         "Wide stop (2 ATR on 4h) — small position",
         "About zero on BTC on unseen data",
         "Like the others, trades rising prices only"
+      ],
+      "donchian_slow": [
+        "Rare: about 5–6 trades a month over all coins",
+        "Wide stop (about two daily ATR) — small position, long holding time",
+        "Too few trades per coin for a verdict of its own: admitted as a whole",
+        "The short side earned in the falling market only and is watched first"
       ]
     }
   },
@@ -1004,7 +1017,8 @@
         "re_evaluated_pass": "re-evaluation PASS again",
         "forward_test": "forward test with real-time signals in Paper",
         "fragile_to_costs": "the result is gone once slippage is doubled",
-        "family_unproven": "the strategy does not earn over all coins together — possibly luck"
+        "family_unproven": "the strategy does not earn over all coins together — possibly luck",
+        "family_proven": "the strategy is proven over all coins together — it trades on each"
       }
     },
     "discovery": {
@@ -1061,7 +1075,8 @@
       "verdict": "Verdict",
       "robust": "holds",
       "unproven": "not shown",
-      "legend": "Results in USDT per 100 USDT of starting capital and coin, summed. “Holds”: old data in profit and unseen data in profit even with doubled slippage. Only combinations of such strategies go straight to Demo; the others are forward-tested first. Confidence: share of histories redrawn week by week that end in profit."
+      "legend": "Results in USDT per 100 USDT of starting capital and coin, summed. “Holds”: old data in profit and unseen data in profit even with doubled slippage. Only combinations of such strategies go straight to Demo; the others are forward-tested first. Confidence: share of histories redrawn week by week that end in profit.",
+      "proven": "proven"
     }
   },
   "invites": {

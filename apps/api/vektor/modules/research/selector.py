@@ -12,6 +12,8 @@ Stages: none -> paper -> demo, and paused. Live is never reached from here.
                     move can produce a run of winners), an average of at least FORWARD_MIN_R and a profit factor of
                     at least FORWARD_MIN_PF (R = multiples of the planned risk, before costs, hence the high bar).
 - paper  -> paused  evaluation REJECT, a WATCH score far below the entry bar, or clearly negative forward signals.
+- any    -> demo    the family is proven (research.family): it earns on all coins together in both periods, so
+                    every evaluated coin trades it; a coin's own verdict neither admits nor removes it.
 - demo   -> paper   fragile to costs, or alone in a family that does not earn, and never confirmed by forward
                     signals: back to the forward test.
 - demo   -> paused  evaluation REJECT; or in its own demo trades a losing streak of DEMO_MAX_STREAK or a total of
@@ -56,6 +58,7 @@ class Facts:
     fragile: bool = False  # the unseen trades lose money once slippage is doubled
     confirmed: bool = False  # the combination entered Demo through confirmed forward signals
     family_ok: bool = True  # the strategy earns over all coins together (research.family)
+    family_proven: bool = False  # ... in both periods with confidence: it trades on every evaluated coin
 
 
 def forward_confirmed(f: Facts) -> bool:
@@ -131,6 +134,9 @@ def decide(f: Facts) -> tuple[str, list[str]]:
     worth_testing = (f.evaluation == "PASS" and not robust_pass) or (
         f.evaluation == "WATCH" and f.score is not None and f.score >= WATCH_PAPER_SCORE
     )
+    evaluated = f.evaluation in ("PASS", "WATCH", "REJECT")
+    if f.family_proven and evaluated and f.stage in ("none", "paper"):
+        return "demo", ["family_proven"]
     if f.stage == "none":
         if robust_pass:
             return "demo", ["evaluation_pass"]
@@ -149,7 +155,7 @@ def decide(f: Facts) -> tuple[str, list[str]]:
         return "paper", []
     if f.stage == "demo":
         reasons = []
-        if f.evaluation == "REJECT":
+        if f.evaluation == "REJECT" and not f.family_proven:
             reasons.append("evaluation_reject")
         if losing_streak(f.demo_r) >= DEMO_MAX_STREAK:
             reasons.append("demo_losing_streak")
@@ -159,6 +165,8 @@ def decide(f: Facts) -> tuple[str, list[str]]:
             reasons.append("forward_negative")
         if reasons:
             return "paused", reasons
+        if f.family_proven:
+            return "demo", []
         if f.fragile and not f.confirmed:
             return "paper", ["fragile_to_costs"]
         if not f.family_ok and not f.confirmed:
@@ -166,6 +174,8 @@ def decide(f: Facts) -> tuple[str, list[str]]:
         return "demo", []
     if f.stage == "paused":
         fresh = f.evaluated_at is not None and f.evaluated_at > f.since
+        if fresh and f.family_proven and evaluated:
+            return "demo", ["family_proven"]
         if fresh and robust_pass:
             return "demo", ["re_evaluated_pass"]
         return ("paper", ["forward_test"]) if fresh and f.evaluation == "PASS" else ("paused", [])

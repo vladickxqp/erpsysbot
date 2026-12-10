@@ -453,6 +453,7 @@ STRATEGY_NAMES = {
     "trend_momentum": "Trend Momentum",
     "volatility_breakout": "Volatility Breakout",
     "donchian_trend": "Donchian Trend",
+    "donchian_slow": "Donchian Slow",
 }
 STATUS_ICON = {"RUNNING": "▶️", "PAUSED": "⏸", "STOPPED": "⏹", "RISK_LOCKED": "🛡", "ERROR": "⛔", "STARTING": "⏳"}
 SIGNAL_ICON = {"open": "⏳", "hit_take": "🎯", "hit_stop": "🛑", "expired": "⌛"}
@@ -953,6 +954,7 @@ DECISION_REASONS = {
         "forward_test": "проверка живыми сигналами в Paper",
         "fragile_to_costs": "результат исчезает при удвоенном проскальзывании",
         "family_unproven": "стратегия не зарабатывает по всем монетам вместе — возможно, удача",
+        "family_proven": "стратегия доказана по всем монетам вместе — торгуется на каждой",
         "forward_negative": "сигналы в реальном времени в минусе",
         "evaluation_reject": "новая оценка: REJECT",
         "demo_losing_streak": "серия убытков в Demo",
@@ -967,6 +969,7 @@ DECISION_REASONS = {
         "forward_test": "Prüfung mit Echtzeit-Signalen in Paper",
         "fragile_to_costs": "Ergebnis verschwindet bei doppeltem Schlupf",
         "family_unproven": "Strategie verdient über alle Coins zusammen nichts — womöglich Glück",
+        "family_proven": "Strategie über alle Coins zusammen belegt — handelt auf jeder",
         "forward_negative": "Echtzeit-Signale im Minus",
         "evaluation_reject": "neue Bewertung: REJECT",
         "demo_losing_streak": "Verlustserie im Demo",
@@ -981,6 +984,7 @@ DECISION_REASONS = {
         "forward_test": "forward test with real-time signals in Paper",
         "fragile_to_costs": "the result is gone once slippage is doubled",
         "family_unproven": "the strategy does not earn over all coins together — possibly luck",
+        "family_proven": "the strategy is proven over all coins together — it trades on each",
         "forward_negative": "real-time signals are negative",
         "evaluation_reject": "new evaluation: REJECT",
         "demo_losing_streak": "losing streak in demo",

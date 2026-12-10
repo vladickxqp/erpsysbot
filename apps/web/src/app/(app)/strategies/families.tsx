@@ -11,6 +11,7 @@ export type Family = {
   oos_profit_factor: number | null;
   significance: number | null;
   robust: boolean;
+  proven?: boolean;
   passes: number;
 };
 
@@ -58,8 +59,10 @@ export async function Families({ rows, names }: { rows: Family[]; names: Record<
                   {r.significance === null ? "—" : `${f.number(r.significance * 100, { maximumFractionDigits: 0 })} %`}
                 </td>
                 <td className="px-2 py-2.5 font-sans">
-                  <span className={`rounded-full px-2.5 py-1 text-[12px] ${r.robust ? "bg-teal/12 text-teal" : "bg-white/[0.06] text-text-2"}`}>
-                    {t(r.robust ? "robust" : "unproven")}
+                  <span
+                    className={`rounded-full px-2.5 py-1 text-[12px] ${r.proven ? "bg-primary/15 text-primary" : r.robust ? "bg-teal/12 text-teal" : "bg-white/[0.06] text-text-2"}`}
+                  >
+                    {t(r.proven ? "proven" : r.robust ? "robust" : "unproven")}
                   </span>
                 </td>
               </tr>

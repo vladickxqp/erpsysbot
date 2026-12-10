@@ -753,7 +753,8 @@
       "trend_momentum": "Trend Momentum",
       "volatility_breakout": "Volatility Breakout",
       "test": "Testtrade",
-      "donchian_trend": "Donchian Trend"
+      "donchian_trend": "Donchian Trend",
+      "donchian_slow": "Donchian Slow"
     },
     "protection": "Schutz",
     "limits": {
@@ -877,7 +878,8 @@
       "mean_reversion": "Kauft eine starke Abweichung unter den Mittelwert im Seitwärtsmarkt.",
       "trend_momentum": "Steigt mit dem Impuls ein, wenn der Trend auf 4h und 1h bestätigt ist.",
       "volatility_breakout": "Wartet auf eine Volatilitätsenge und kauft den Ausbruch nach oben.",
-      "donchian_trend": "Klassische Trendfolge auf 4-Stunden-Kerzen: Kauf, wenn eine Kerze über dem Hoch der letzten 20 Kerzen schließt und der Kurs über der EMA200 liegt; Ausstieg, wenn eine Kerze unter dem Tief der letzten 10 schließt. Wenige Trades, Gewinner dürfen laufen."
+      "donchian_trend": "Klassische Trendfolge auf 4-Stunden-Kerzen: Kauf, wenn eine Kerze über dem Hoch der letzten 20 Kerzen schließt und der Kurs über der EMA200 liegt; Ausstieg, wenn eine Kerze unter dem Tief der letzten 10 schließt. Wenige Trades, Gewinner dürfen laufen.",
+      "donchian_slow": "Donchian Trend im Tagesmaßstab: Kauf, wenn eine 4-Stunden-Kerze über dem Hoch der letzten 20 Tage schließt und der Kurs über der EMA200 liegt; Ausstieg unter dem Tief der letzten 10 Tage. Etwa ein Trade je Coin alle paar Monate."
     },
     "prosList": {
       "trend_pullback": [
@@ -906,6 +908,11 @@
         "Langsamer Zeitrahmen: Gebühren wiegen weniger",
         "Kein festes Ziel — große Bewegungen werden ganz mitgenommen",
         "Robust gegen Einstellungen: auf ETH und SOL fast alle Nachbarvarianten in beiden Zeiträumen im Plus"
+      ],
+      "donchian_slow": [
+        "Wenige Trades: Gebühren spielen fast keine Rolle",
+        "Über alle 29 Coins zusammen in alten und neuen Daten im Plus",
+        "Auch auf 12 Coins bestätigt, die vorher nicht angesehen wurden"
       ]
     },
     "consList": {
@@ -938,6 +945,12 @@
         "Weiter Stop (2 ATR auf 4h) — kleine Position",
         "Auf BTC auf neuen Daten etwa null",
         "Handelt wie die anderen nur auf steigende Kurse"
+      ],
+      "donchian_slow": [
+        "Selten: etwa 5–6 Trades im Monat über alle Coins",
+        "Weiter Stopp (etwa zwei Tages-ATR) — kleine Position, lange Haltedauer",
+        "Je Coin zu wenige Trades für ein eigenes Urteil: zugelassen als Ganzes",
+        "Die Short-Seite verdiente nur im fallenden Markt und wird erst beobachtet"
       ]
     }
   },
@@ -1004,7 +1017,8 @@
         "re_evaluated_pass": "neue Bewertung wieder PASS",
         "forward_test": "Prüfung mit Echtzeit-Signalen in Paper",
         "fragile_to_costs": "Ergebnis verschwindet bei doppeltem Schlupf",
-        "family_unproven": "Strategie verdient über alle Coins zusammen nichts — womöglich Glück"
+        "family_unproven": "Strategie verdient über alle Coins zusammen nichts — womöglich Glück",
+        "family_proven": "Strategie über alle Coins zusammen belegt — handelt auf jeder"
       }
     },
     "discovery": {
@@ -1061,7 +1075,8 @@
       "verdict": "Urteil",
       "robust": "trägt",
       "unproven": "nicht belegt",
-      "legend": "Ergebnisse in USDT je 100 USDT Startkapital und Coin, summiert. „Trägt“: alte Daten im Plus und neue Daten auch bei doppeltem Schlupf im Plus. Nur Kombinationen solcher Strategien gehen direkt in Demo, alle anderen erst in den Vorwärtstest. Sicherheit: Anteil der wochenweise neu gezogenen Verläufe mit positivem Ergebnis."
+      "legend": "Ergebnisse in USDT je 100 USDT Startkapital und Coin, summiert. „Trägt“: alte Daten im Plus und neue Daten auch bei doppeltem Schlupf im Plus. Nur Kombinationen solcher Strategien gehen direkt in Demo, alle anderen erst in den Vorwärtstest. Sicherheit: Anteil der wochenweise neu gezogenen Verläufe mit positivem Ergebnis.",
+      "proven": "belegt"
     }
   },
   "invites": {

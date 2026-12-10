@@ -237,7 +237,13 @@ def test_fragile_pass_is_forward_tested_and_the_better_combination_ranks_first(c
                     detail={
                         "stress": {"slippage_x2": {"survives": survives, "net_profit": 2.0 if survives else -1.0}},
                         "in_sample": {"net_profit": 5.0},
-                        "out_of_sample": {"net_profit": 4.0, "win_rate": win_rate, "avg_win": 1.0, "avg_loss": -0.5},
+                        "out_of_sample": {
+                            "net_profit": 4.0,
+                            "trades": 40,
+                            "win_rate": win_rate,
+                            "avg_win": 1.0,
+                            "avg_loss": -0.5,
+                        },
                     },
                 )
             )
@@ -323,3 +329,67 @@ def test_weekly_resampling_respects_that_trades_of_one_week_move_together():
     lumpy = [(i * week, -0.2) for i in range(30)] + [(10 * week + 5, 21.0)]
     assert round(sum(p for _, p in lumpy), 6) == round(sum(p for _, p in steady), 6)
     assert 0.3 < family.weekly_significance(lumpy) < 0.8
+
+
+def test_a_proven_family_trades_on_every_evaluated_coin():
+    # no coin has to pass alone: slow strategies never collect enough trades per coin
+    for verdict in ("PASS", "WATCH", "REJECT"):
+        assert selector.decide(facts("none", verdict, family_proven=True)) == ("demo", ["family_proven"])
+        assert selector.decide(facts("paper", verdict, family_proven=True)) == ("demo", ["family_proven"])
+        assert selector.decide(facts("demo", verdict, family_proven=True)) == ("demo", [])
+    assert selector.decide(facts("none", None, family_proven=True)) == ("none", [])  # never evaluated: no data
+    # real damage in its own trades still pauses it, and it returns only after a new evaluation
+    assert selector.decide(facts("demo", "REJECT", demo=[1.5] + [-1.0] * 6, family_proven=True)) == (
+        "paused",
+        ["demo_losing_streak"],
+    )
+    assert selector.decide(facts("paused", "REJECT", family_proven=True)) == ("demo", ["family_proven"])
+    stale = facts("paused", "REJECT", family_proven=True, evaluated_at=T0 - timedelta(days=1))
+    assert selector.decide(stale) == ("paused", [])
+
+
+def test_a_family_is_proven_only_when_both_periods_carry_it():
+    from types import SimpleNamespace
+
+    from vektor.modules.research import family
+
+    week = family.WEEK
+
+    def coin(is_pnl, oos_pnl, weeks=40):
+        # a list gives the in-sample weeks one by one (to make a period that wins and loses in turn)
+        seq = is_pnl if isinstance(is_pnl, list) else [is_pnl] * weeks
+        is_pnl = sum(seq) / weeks
+        trades = {
+            "in_sample": [[i * week, v] for i, v in enumerate(seq)],
+            "out_of_sample": [[(weeks + i) * week, oos_pnl] for i in range(weeks)],
+        }
+        half = {"trades": weeks, "win_rate": 100.0 if oos_pnl > 0 else 0.0, "avg_win": abs(oos_pnl), "avg_loss": None}
+        return SimpleNamespace(
+            status="WATCH",
+            detail={
+                "in_sample": {"net_profit": is_pnl * weeks, "trades": weeks},
+                "out_of_sample": {"net_profit": oos_pnl * weeks, **half},
+                "stress": {"slippage_x2": {"net_profit": (oos_pnl - 0.01) * weeks}},
+                "trades": trades,
+            },
+        )
+
+    both = family.stats([coin(0.3, 0.3), coin(0.2, 0.4)])
+    assert both["robust"] and both["proven"] and both["significance"] == 1.0
+    # all of the profit comes from the unseen period: robust by the sums, but not proven
+    choppy = [1.0, -1.0] * 19 + [1.0, -0.9]  # in-sample: up and down, a hair above zero in the end
+    one_sided = family.stats([coin(choppy, 0.5), coin(choppy, 0.5)])
+    assert 0.3 < one_sided["in_sample_significance"] < 0.8 and one_sided["significance"] == 1.0
+    assert one_sided["robust"] and not one_sided["proven"]
+    few = family.stats([coin(0.3, 0.3, weeks=20)])
+    assert few["robust"] and not few["proven"]  # fewer than 50 unseen trades
+
+
+def test_donchian_slow_is_the_trend_rule_on_the_scale_of_days():
+    from vektor.modules.strategy import donchian_slow, donchian_trend, registry
+
+    p = donchian_slow.Params()
+    assert (p.entry_bars, p.exit_bars, p.stop_atr) == (120, 60, 5.0)
+    assert isinstance(p, donchian_trend.Params) and p.fee_rate == donchian_trend.Params().fee_rate
+    assert registry.get("donchian_slow") is donchian_slow and registry.get("donchian_slow.short") is donchian_slow
+    assert "donchian_slow.short" in registry.research_ids()

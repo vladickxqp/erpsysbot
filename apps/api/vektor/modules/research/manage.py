@@ -107,8 +107,13 @@ def _entered_by(db: Session, strategy_id: str, symbol: str) -> str | None:
 
 def expected_r(db: Session, strategy_id: str, symbol: str) -> float:
     """Tested result per trade in R (unseen data) of the newest evaluation; 0 when unknown."""
+    from vektor.modules.research import family, scoring
+
     ev = _newest(db, strategy_id, symbol)
     oos = (ev.detail or {}).get("out_of_sample") or {} if ev else {}
+    if (oos.get("trades") or 0) < scoring.MIN_OOS_TRADES:
+        # too few trades on this coin to mean anything: the family's pooled figure stands in
+        return family.families(db).get(strategy_id, {}).get("expected_r") or 0.0
     win_rate, avg_win, avg_loss = oos.get("win_rate"), oos.get("avg_win"), oos.get("avg_loss")
     if win_rate is None or not avg_win or not avg_loss:
         return 0.0
@@ -166,6 +171,7 @@ def apply_rules(db: Session, now: datetime) -> list[StrategyDecision]:
                 score=ev.score if ev else None,
                 fragile=fragile(ev),
                 family_ok=families.get(sid, {}).get("robust", True),
+                family_proven=families.get(sid, {}).get("proven", False),
                 confirmed=row.stage == "demo" and _entered_by(db, sid, symbol) == "forward_confirmed",
             )
             new, reasons = selector.decide(facts)
@@ -174,7 +180,8 @@ def apply_rules(db: Session, now: datetime) -> list[StrategyDecision]:
                 evidence["score"] = ev.score
             if sid in families:
                 evidence["family"] = {
-                    k: families[sid][k] for k in ("coins", "in_sample_net", "oos_net", "oos_net_slippage_x2", "robust")
+                    k: families[sid][k]
+                    for k in ("coins", "in_sample_net", "oos_net", "oos_net_slippage_x2", "robust", "proven")
                 }
             row.evidence = evidence
             if new == row.stage:

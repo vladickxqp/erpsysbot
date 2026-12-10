@@ -12,6 +12,7 @@ from vektor.modules.notify.models import Notification
 from vektor.modules.research import scoring, service
 from vektor.modules.research.models import StrategyEvaluation
 from vektor.modules.risk.manager import Instrument
+from vektor.modules.strategy import registry
 
 WIN, LOSS = 1.0, -0.5
 
@@ -115,7 +116,8 @@ def test_run_goes_through_the_queue_one_combination_at_a_time(client, monkeypatc
     while queue.run_one():
         steps += 1
     r = client.get("/api/research/ranking").json()
-    assert len(r["rows"]) == 60 and steps >= 60 and r["running"] is False
+    total = 5 * len(registry.research_ids())  # five coins, every strategy long and short
+    assert len(r["rows"]) == total and steps >= total and r["running"] is False
     top = r["rows"][0]
     assert (top["strategy"], top["symbol"], top["status"], top["deployed"]) == (
         "volatility_breakout",
@@ -126,7 +128,7 @@ def test_run_goes_through_the_queue_one_combination_at_a_time(client, monkeypatc
     assert r["rows"][1]["deployed"] is None
     with new_session() as db:
         notes = [n.text for n in db.scalars(select(Notification).where(Notification.kind == "research"))]
-        summary = next(t for t in notes if "60" in t and "PASS" in t)
+        summary = next(t for t in notes if str(total) in t and "PASS" in t)
         assert "Volatility Breakout SOL" in summary
         assert any("Demo" in t for t in notes)  # the selector acted on the new PASS right after the run
         assert service.schedule_if_due(db) is False  # fresh results: nothing to do for a week
@@ -181,8 +183,6 @@ def test_evaluate_reports_stress_and_walk_forward():
 
 
 def test_short_side_is_measured_with_the_same_evaluation():
-    from vektor.modules.strategy import registry
-
     assert registry.split("donchian_trend.short") == ("donchian_trend", "short")
     assert registry.get("donchian_trend.short") is registry.get("donchian_trend")
     assert len(registry.research_ids()) == 2 * len(registry.STRATEGIES)
