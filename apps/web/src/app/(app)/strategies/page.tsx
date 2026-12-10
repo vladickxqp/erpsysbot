@@ -6,6 +6,7 @@ import { apiGet } from "@/lib/api-server";
 import type { Me } from "@/lib/api-types";
 import type { StrategyInfo } from "@/lib/trade-types";
 import { Discovery, type DiscoveryData } from "./discovery";
+import { Families, type Family } from "./families";
 import { type Decision, Journal } from "./journal";
 import { Matrix } from "./matrix";
 import { type Ranking, RankingTable } from "./ranking";
@@ -26,7 +27,7 @@ const VERDICT = {
 const ORDER = ["candidate", "insufficient", "rejected", "untested"];
 
 export default async function StrategiesPage() {
-  const [strategies, stats, bot, ranking, me, decisions, discovery] = await Promise.all([
+  const [strategies, stats, bot, ranking, me, decisions, discovery, families] = await Promise.all([
     apiGet<StrategyInfo[]>("/api/strategies"),
     apiGet<Stats>("/api/signals/stats"),
     apiGet<{ strategies: string[] }>("/api/bot"),
@@ -34,6 +35,7 @@ export default async function StrategiesPage() {
     apiGet<Me>("/api/me"),
     apiGet<Decision[]>("/api/research/decisions"),
     apiGet<DiscoveryData>("/api/research/discovery"),
+    apiGet<Family[]>("/api/research/families"),
   ]);
   const t = await getTranslations("strategiesPage");
   const tr = await getTranslations("regimes");
@@ -63,6 +65,7 @@ export default async function StrategiesPage() {
           isAdmin={me.ok && me.data.is_admin}
         />
       )}
+      {families.ok && families.data.length > 0 && <Families rows={families.data} names={names} />}
       {decisions.ok && <Journal rows={decisions.data} names={names} />}
       {discovery.ok && <Discovery data={discovery.data} />}
 

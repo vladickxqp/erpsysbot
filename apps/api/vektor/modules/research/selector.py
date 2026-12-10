@@ -2,15 +2,18 @@
 
 Stages: none -> paper -> demo, and paused. Live is never reached from here.
 
-- none   -> demo    newest evaluation is PASS and robust (still profitable with slippage doubled).
-- none   -> paper   a forward test without trading in Demo: the evaluation is PASS but fragile to costs, or it is
-                    WATCH with a score of at least WATCH_PAPER_SCORE (good numbers, thin evidence).
+- none   -> demo    newest evaluation is PASS and robust (still profitable with slippage doubled), and so is its
+                    family: the strategy earns on all coins together (research.family), not only on this one.
+- none   -> paper   a forward test without trading in Demo: the evaluation is PASS but fragile to costs or stands
+                    alone in a family that does not earn, or it is WATCH with a score of at least
+                    WATCH_PAPER_SCORE (good numbers, thin evidence).
 - paper  -> demo    a robust PASS; or the forward signals since entering paper (the scanner's real-time signals)
                     confirm it: at least FORWARD_MIN resolved, spread over at least FORWARD_MIN_DAYS (one market
                     move can produce a run of winners), an average of at least FORWARD_MIN_R and a profit factor of
                     at least FORWARD_MIN_PF (R = multiples of the planned risk, before costs, hence the high bar).
 - paper  -> paused  evaluation REJECT, a WATCH score far below the entry bar, or clearly negative forward signals.
-- demo   -> paper   fragile to costs and never confirmed by forward signals: back to the forward test.
+- demo   -> paper   fragile to costs, or alone in a family that does not earn, and never confirmed by forward
+                    signals: back to the forward test.
 - demo   -> paused  evaluation REJECT; or in its own demo trades a losing streak of DEMO_MAX_STREAK or a total of
                     DEMO_MAX_LOSS_R or worse; or the forward signals turned clearly negative.
                     A demo combination whose evaluation drops to WATCH stays: the evidence got thinner, not wrong.
@@ -52,6 +55,7 @@ class Facts:
     score: float | None = None  # of the newest evaluation
     fragile: bool = False  # the unseen trades lose money once slippage is doubled
     confirmed: bool = False  # the combination entered Demo through confirmed forward signals
+    family_ok: bool = True  # the strategy earns over all coins together (research.family)
 
 
 def forward_confirmed(f: Facts) -> bool:
@@ -123,8 +127,8 @@ def decide(f: Facts) -> tuple[str, list[str]]:
     fwd_avg = sum(f.forward_r) / len(f.forward_r) if f.forward_r else None
     # Demo trades play money and is itself the forward test, so a PASS goes there directly; the strict bar
     # (live_ready) is the one before real money, and only the owner crosses it.
-    robust_pass = f.evaluation == "PASS" and not f.fragile
-    worth_testing = (f.evaluation == "PASS" and f.fragile) or (
+    robust_pass = f.evaluation == "PASS" and not f.fragile and f.family_ok
+    worth_testing = (f.evaluation == "PASS" and not robust_pass) or (
         f.evaluation == "WATCH" and f.score is not None and f.score >= WATCH_PAPER_SCORE
     )
     if f.stage == "none":
@@ -157,6 +161,8 @@ def decide(f: Facts) -> tuple[str, list[str]]:
             return "paused", reasons
         if f.fragile and not f.confirmed:
             return "paper", ["fragile_to_costs"]
+        if not f.family_ok and not f.confirmed:
+            return "paper", ["family_unproven"]
         return "demo", []
     if f.stage == "paused":
         fresh = f.evaluated_at is not None and f.evaluated_at > f.since

@@ -90,7 +90,13 @@ def fake_evaluate(db, run_id, symbol, strategy_id):
         score=72.0 if status == "PASS" else 12.0,
         status=status,
         oos_trades=61,
-        detail={"quality": {"reasons": []}},
+        detail={
+            "quality": {"reasons": []},
+            # the passing combination earns in both periods, also with doubled slippage: its family holds
+            "in_sample": {"net_profit": 5.0 if status == "PASS" else 0.0},
+            "out_of_sample": {"net_profit": 4.0 if status == "PASS" else 0.0},
+            "stress": {"slippage_x2": {"survives": True, "net_profit": 2.0 if status == "PASS" else 0.0}},
+        },
     )
     db.add(ev)
     db.flush()

@@ -144,6 +144,9 @@ def seed(db: Session, now: datetime) -> None:
 
 
 def apply_rules(db: Session, now: datetime) -> list[StrategyDecision]:
+    from vektor.modules.research import family
+
+    families = family.families(db)
     decisions = []
     for sid in registry.research_ids():
         for symbol in get_settings().symbols:
@@ -162,12 +165,17 @@ def apply_rules(db: Session, now: datetime) -> list[StrategyDecision]:
                 forward_days=forward_days(db, sid, symbol, row.since) if row.stage == "paper" else 0.0,
                 score=ev.score if ev else None,
                 fragile=fragile(ev),
+                family_ok=families.get(sid, {}).get("robust", True),
                 confirmed=row.stage == "demo" and _entered_by(db, sid, symbol) == "forward_confirmed",
             )
             new, reasons = selector.decide(facts)
             evidence = selector.summary(facts)
             if ev is not None:
                 evidence["score"] = ev.score
+            if sid in families:
+                evidence["family"] = {
+                    k: families[sid][k] for k in ("coins", "in_sample_net", "oos_net", "oos_net_slippage_x2", "robust")
+                }
             row.evidence = evidence
             if new == row.stage:
                 continue

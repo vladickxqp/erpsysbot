@@ -1003,7 +1003,8 @@
         "demo_loss_limit": "Demo-Verlust über dem Limit",
         "re_evaluated_pass": "neue Bewertung wieder PASS",
         "forward_test": "Prüfung mit Echtzeit-Signalen in Paper",
-        "fragile_to_costs": "Ergebnis verschwindet bei doppeltem Schlupf"
+        "fragile_to_costs": "Ergebnis verschwindet bei doppeltem Schlupf",
+        "family_unproven": "Strategie verdient über alle Coins zusammen nichts — womöglich Glück"
       }
     },
     "discovery": {
@@ -1046,6 +1047,21 @@
       "best": "Beste (PASS)",
       "nothing": "keine",
       "legend": "Grün = bestanden, gelb = Beobachtung, rot = verworfen. ● handelt im Demo, ○ wird im Paper beobachtet."
+    },
+    "families": {
+      "title": "Strategie über alle Coins",
+      "intro": "Aus Hunderten getesteter Kombinationen sehen einige nur durch Zufall gut aus. Deshalb wird jede Strategie zusätzlich über alle Coins zusammen bewertet: Ein echter Vorteil zeigt sich im ganzen Markt, ein Glückstreffer steht allein.",
+      "strategy": "Strategie",
+      "coins": "Coins im Plus",
+      "trades": "Trades",
+      "inSample": "Alte Daten",
+      "unseen": "Neue Daten",
+      "stress": "Doppelter Schlupf",
+      "significance": "Sicherheit",
+      "verdict": "Urteil",
+      "robust": "trägt",
+      "unproven": "nicht belegt",
+      "legend": "Ergebnisse in USDT je 100 USDT Startkapital und Coin, summiert. „Trägt“: alte Daten im Plus und neue Daten auch bei doppeltem Schlupf im Plus. Nur Kombinationen solcher Strategien gehen direkt in Demo, alle anderen erst in den Vorwärtstest. Sicherheit: Anteil der wochenweise neu gezogenen Verläufe mit positivem Ergebnis."
     }
   },
   "invites": {

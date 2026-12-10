@@ -114,7 +114,13 @@ def evaluation(db, strategy, symbol, status, when, helps=False):
             status=status,
             oos_trades=40,
             created_at=when,
-            detail={"regime_filter": {"allowed": ["bullish/normal"], "helps": helps}},
+            detail={
+                "regime_filter": {"allowed": ["bullish/normal"], "helps": helps},
+                # the family (here: this one coin) earns in both periods, also with doubled slippage
+                "in_sample": {"net_profit": 5.0},
+                "out_of_sample": {"net_profit": 4.0},
+                "stress": {"slippage_x2": {"survives": True, "net_profit": 2.0}},
+            },
         )
     )
 
@@ -229,8 +235,9 @@ def test_fragile_pass_is_forward_tested_and_the_better_combination_ranks_first(c
                     oos_trades=40,
                     created_at=when,
                     detail={
-                        "stress": {"slippage_x2": {"survives": survives}},
-                        "out_of_sample": {"win_rate": win_rate, "avg_win": 1.0, "avg_loss": -0.5},
+                        "stress": {"slippage_x2": {"survives": survives, "net_profit": 2.0 if survives else -1.0}},
+                        "in_sample": {"net_profit": 5.0},
+                        "out_of_sample": {"net_profit": 4.0, "win_rate": win_rate, "avg_win": 1.0, "avg_loss": -0.5},
                     },
                 )
             )
@@ -244,3 +251,75 @@ def test_fragile_pass_is_forward_tested_and_the_better_combination_ranks_first(c
         assert round(manage.expected_r(db, "trend_pullback", "XRP/USDT"), 2) == 0.2
         assert round(manage.expected_r(db, "breakout", "XRP/USDT"), 2) == -0.1
         assert manage.expected_r(db, "mean_reversion", "XRP/USDT") == 0.0
+
+
+def test_a_pass_in_a_family_that_does_not_earn_is_forward_tested_not_traded():
+    assert selector.decide(facts("none", family_ok=False)) == ("paper", ["forward_test"])
+    assert selector.decide(facts("paper", family_ok=False)) == ("paper", [])
+    assert selector.decide(facts("demo", family_ok=False)) == ("paper", ["family_unproven"])
+    assert selector.decide(facts("demo", family_ok=False, confirmed=True)) == ("demo", [])
+    assert selector.decide(facts("paused", family_ok=False)) == ("paper", ["forward_test"])
+
+
+def test_one_lucky_coin_does_not_carry_its_family(client):
+    from vektor.modules.research import family
+
+    demo_owner(client)
+    with new_session() as db:
+        manage.manage(db, now=T0)
+        when = T0 + timedelta(hours=1)
+        # the strategy loses on two coins and shines on one: over all coins together it does not earn
+        for symbol, status, oos in (
+            ("BTC/USDT", "REJECT", -6.0),
+            ("ETH/USDT", "REJECT", -5.0),
+            ("XRP/USDT", "PASS", 8.0),
+        ):
+            db.add(
+                StrategyEvaluation(
+                    run_id=uuid.uuid4(),
+                    strategy_id="trend_pullback",
+                    strategy_version="1",
+                    symbol=symbol,
+                    params={},
+                    period_start=when,
+                    split_at=when,
+                    period_end=when,
+                    score=80.0 if status == "PASS" else 10.0,
+                    status=status,
+                    oos_trades=40,
+                    created_at=when,
+                    detail={
+                        "in_sample": {"net_profit": 3.0},
+                        "out_of_sample": {
+                            "net_profit": oos,
+                            "trades": 40,
+                            "win_rate": 40.0,
+                            "avg_win": 1.0,
+                            "avg_loss": -0.5,
+                        },
+                        "stress": {"slippage_x2": {"survives": oos > 0, "net_profit": oos - 1.0}},
+                    },
+                )
+            )
+        db.flush()
+        fam = family.families(db)["trend_pullback"]
+        assert fam["coins"] == 3 and fam["coins_oos_positive"] == 1 and fam["oos_net"] == -3.0
+        assert fam["robust"] is False and fam["significance"] is None  # no stored trades: nothing to resample
+        changes = manage.manage(db, now=T0 + timedelta(hours=2))
+        db.commit()
+        xrp = [d for d in changes if d.symbol == "XRP/USDT"]
+        assert [(d.stage_to, d.reasons) for d in xrp] == [("paper", ["forward_test"])]
+        assert xrp[0].evidence["family"]["robust"] is False
+
+
+def test_weekly_resampling_respects_that_trades_of_one_week_move_together():
+    from vektor.modules.research import family
+
+    week = family.WEEK
+    assert family.weekly_significance([(i * week, 1.0) for i in range(5)]) is None  # too short to judge
+    steady = [(i * week, 0.5) for i in range(30)]
+    assert family.weekly_significance(steady) == 1.0
+    # the same total, but earned in a single week among many slightly losing ones: far from certain
+    lumpy = [(i * week, -0.2) for i in range(30)] + [(10 * week + 5, 21.0)]
+    assert round(sum(p for _, p in lumpy), 6) == round(sum(p for _, p in steady), 6)
+    assert 0.3 < family.weekly_significance(lumpy) < 0.8

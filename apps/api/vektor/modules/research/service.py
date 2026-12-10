@@ -151,6 +151,10 @@ def evaluate(
     placed = [((pd.Timestamp(t.exit_time) - start).total_seconds() / span, t.pnl) for t in everything]
     detail["walk_forward"] = scoring.walk_forward(placed)
     detail["quality"] = scoring.quality(pnls["in_sample"], pnls["out_of_sample"], INITIAL)
+    # every trade with its exit time: the family test pools them over all coins, week by week (research.family)
+    detail["trades"] = {
+        k: [[int(pd.Timestamp(t.exit_time).timestamp()), round(t.pnl, 4)] for t in r.trades] for k, r in runs.items()
+    }
     detail["data"] = data_quality(df)
     return {
         "params": {k: v for k, v in asdict(params).items()},
@@ -358,6 +362,15 @@ def ranking(auth: Authenticated = Depends(current), db: Session = Depends(get_db
         },
         "rows": out_rows,
     }
+
+
+@router.get("/research/families")
+def families_view(auth: Authenticated = Depends(current), db: Session = Depends(get_db)):
+    """Every strategy side judged on all coins together: the guard against lucky single combinations."""
+    from vektor.modules.research import family
+
+    rows = family.families(db)
+    return [{"strategy": sid, **rows[sid]} for sid in sorted(rows, key=lambda s: -rows[s]["oos_net"])]
 
 
 @router.get("/research/decisions")

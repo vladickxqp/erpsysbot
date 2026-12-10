@@ -1003,7 +1003,8 @@
         "demo_loss_limit": "demo loss over the limit",
         "re_evaluated_pass": "re-evaluation PASS again",
         "forward_test": "forward test with real-time signals in Paper",
-        "fragile_to_costs": "the result is gone once slippage is doubled"
+        "fragile_to_costs": "the result is gone once slippage is doubled",
+        "family_unproven": "the strategy does not earn over all coins together — possibly luck"
       }
     },
     "discovery": {
@@ -1046,6 +1047,21 @@
       "best": "Best (PASS)",
       "nothing": "none",
       "legend": "Green = passed, yellow = watch, red = rejected. ● trades in Demo, ○ watched in Paper."
+    },
+    "families": {
+      "title": "Strategy across all coins",
+      "intro": "Among hundreds of tested combinations some look good by chance alone. So every strategy is also judged on all coins together: a real edge shows across the market, a lucky hit stands alone.",
+      "strategy": "Strategy",
+      "coins": "Coins in profit",
+      "trades": "Trades",
+      "inSample": "Old data",
+      "unseen": "Unseen data",
+      "stress": "Double slippage",
+      "significance": "Confidence",
+      "verdict": "Verdict",
+      "robust": "holds",
+      "unproven": "not shown",
+      "legend": "Results in USDT per 100 USDT of starting capital and coin, summed. “Holds”: old data in profit and unseen data in profit even with doubled slippage. Only combinations of such strategies go straight to Demo; the others are forward-tested first. Confidence: share of histories redrawn week by week that end in profit."
     }
   },
   "invites": {
