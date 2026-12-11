@@ -150,6 +150,17 @@ def mirror_k(m15: pd.DataFrame) -> float:
     return float(m15["close"].iloc[0]) ** 2
 
 
+def _last_bar(f15: pd.DataFrame, end: pd.Timestamp | None) -> tuple[pd.Timestamp, float]:
+    """Close time and price of the last 15m candle inside the tested period.
+
+    A position still open there is closed at that price. Taking the end of all data instead would book the price
+    of a much later day on a test that stops earlier (in-sample part, walk-forward windows).
+    """
+    upto = f15 if end is None else f15.loc[: end - M15]
+    upto = upto if len(upto) else f15
+    return upto.index[-1] + M15, float(upto["close"].iloc[-1])
+
+
 def run(
     m15: pd.DataFrame | Prepared,
     params=None,
@@ -318,7 +329,8 @@ def run(
         }
 
     if pos is not None:  # close at the last price so the result is comparable
-        last_t, last_p = f15.index[-1] + M15, float(f15["close"].iloc[-1]) * (1 - slip)
+        last_t, last_p = _last_bar(f15, end)
+        last_p *= 1 - slip
         proceeds = qty * last_p
         cash += proceeds - proceeds * fee
         pnl = proceeds - proceeds * fee - pos["cost"]
@@ -583,7 +595,8 @@ def _run_futures(
         }
 
     if pos is not None:
-        close(f15.index[-1] + M15, float(f15["close"].iloc[-1]) * (1 - sign * slip), "end_of_test")
+        last_t, last_p = _last_bar(f15, end)
+        close(last_t, last_p * (1 - sign * slip), "end_of_test")
     res.final = cash
     res.metrics = metrics(res)
     return res

@@ -114,6 +114,22 @@ def test_metrics_shape(result):
     assert m["gross_profit"] - m["gross_loss"] == pytest.approx(m["net_profit"], abs=1e-6)
 
 
+@pytest.mark.parametrize("market", ["spot", "perp"])
+def test_a_test_that_stops_early_closes_at_its_own_last_price(uptrend, market):
+    # A position open at the end of a shortened test is closed there, not at the last price of all data.
+    seen = 0
+    for day in range(30, 115, 3):
+        end = uptrend.index[0] + timedelta(days=day)
+        r = engine.run(uptrend, LOOSE, end=end, market=market)
+        for trade in r.trades:
+            assert pd.Timestamp(trade.exit_time) <= end
+            if trade.exit_reason == "end_of_test":
+                seen += 1
+                last = float(uptrend["close"].loc[: end - timedelta(minutes=15)].iloc[-1])
+                assert trade.exit == pytest.approx(last, rel=0.002)
+    assert seen, "no test ended with an open position"
+
+
 def test_walk_forward_only_judges_unseen_data(uptrend):
     grid = [LOOSE, replace(LOOSE, reward_risk=3.0)]
     wf = engine.walk_forward(uptrend, grid, train=timedelta(days=20), test=timedelta(days=10), min_trades=1)
