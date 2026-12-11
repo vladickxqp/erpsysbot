@@ -3,7 +3,8 @@
 Stages: none -> paper -> demo, and paused. Live is never reached from here.
 
 - none   -> demo    newest evaluation is PASS and robust (still profitable with slippage doubled), and so is its
-                    family: the strategy earns on all coins together (research.family), not only on this one.
+                    family: the strategy earns on all coins together (research.family), not only on this one,
+                    and with a margin (family_entry) so that a family hovering at zero does not flip in and out.
 - none   -> paper   a forward test without trading in Demo: the evaluation is PASS but fragile to costs or stands
                     alone in a family that does not earn, or it is WATCH with a score of at least
                     WATCH_PAPER_SCORE (good numbers, thin evidence).
@@ -59,6 +60,7 @@ class Facts:
     confirmed: bool = False  # the combination entered Demo through confirmed forward signals
     family_ok: bool = True  # the strategy earns over all coins together (research.family)
     family_proven: bool = False  # ... in both periods with confidence: it trades on every evaluated coin
+    family_entry: bool = True  # ... with a margin: required to enter Demo, not to stay there
 
 
 def forward_confirmed(f: Facts) -> bool:
@@ -130,7 +132,7 @@ def decide(f: Facts) -> tuple[str, list[str]]:
     fwd_avg = sum(f.forward_r) / len(f.forward_r) if f.forward_r else None
     # Demo trades play money and is itself the forward test, so a PASS goes there directly; the strict bar
     # (live_ready) is the one before real money, and only the owner crosses it.
-    robust_pass = f.evaluation == "PASS" and not f.fragile and f.family_ok
+    robust_pass = f.evaluation == "PASS" and not f.fragile and f.family_ok and f.family_entry
     worth_testing = (f.evaluation == "PASS" and not robust_pass) or (
         f.evaluation == "WATCH" and f.score is not None and f.score >= WATCH_PAPER_SCORE
     )

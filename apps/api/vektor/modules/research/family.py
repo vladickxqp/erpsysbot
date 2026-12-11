@@ -10,6 +10,10 @@ A family (strategy and side) is robust when, summed over every coin of the unive
 - the out-of-sample result stays positive with slippage doubled (the same robustness rule as for one combination).
 Only combinations of robust families go straight to Demo; a PASS in another family is forward-tested in Paper.
 
+Entering needs a margin on top (entry_ok): at least ENTRY_KEEP of the out-of-sample profit must survive the
+doubled slippage. A family whose stressed sum sits a hair above zero would otherwise cross the line with every
+new coin or week of data; combinations already in Demo stay until the stressed sum falls to zero or below.
+
 A family is proven when it is robust and the pooled result is positive with a weekly confidence of at least
 PROVEN_CONFIDENCE in each period on its own (an edge that shows in one stretch of history only may be that
 stretch's market, not the rules), on at least PROVEN_MIN_TRADES unseen trades. A proven family trades on every
@@ -27,6 +31,8 @@ from sqlalchemy.orm import Session
 
 from vektor.core.config import get_settings
 from vektor.modules.research.models import StrategyEvaluation
+
+ENTRY_KEEP = 0.25  # share of the unseen profit that must be left with slippage doubled before a family admits
 
 WEEK = 7 * 86400
 MIN_WEEKS = 20
@@ -82,6 +88,7 @@ def stats(evaluations: list[StrategyEvaluation]) -> dict:
             ]
     trades = int(sum(_num(e.detail, "out_of_sample", "trades") for e in evaluations))
     robust = sum(ins) > 0 and stress > 0
+    entry_ok = robust and sum(oos) > 0 and stress >= ENTRY_KEEP * sum(oos)
     significance = weekly_significance(pooled) if complete else None
     significance_is = weekly_significance(pooled_is) if complete else None
     # per trade in R: share of winners times average win over average loss, minus the share of losers
@@ -102,6 +109,7 @@ def stats(evaluations: list[StrategyEvaluation]) -> dict:
         "in_sample_significance": significance_is,
         "expected_r": expected_r,
         "robust": robust,
+        "entry_ok": entry_ok,
         "proven": bool(
             robust
             and trades >= PROVEN_MIN_TRADES

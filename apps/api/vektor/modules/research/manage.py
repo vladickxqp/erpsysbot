@@ -3,6 +3,10 @@
 Runs hourly and after every research run. Only combinations change hands; risk, mode, limits and leverage are
 never touched, and live trading cannot be reached from here. Every change is stored with its reasons and sent to
 the admin's Telegram.
+
+While a research run is under way the evaluations are half old and half new (or a new coin is only partly
+measured), so the pooled family numbers move with every finished combination. Until the run is through only
+pauses are applied; admissions and moves between Paper and Demo wait for the complete picture.
 """
 
 import logging
@@ -148,7 +152,7 @@ def seed(db: Session, now: datetime) -> None:
     db.flush()
 
 
-def apply_rules(db: Session, now: datetime) -> list[StrategyDecision]:
+def apply_rules(db: Session, now: datetime, frozen: bool = False) -> list[StrategyDecision]:
     from vektor.modules.research import family
 
     families = family.families(db)
@@ -172,6 +176,7 @@ def apply_rules(db: Session, now: datetime) -> list[StrategyDecision]:
                 fragile=fragile(ev),
                 family_ok=families.get(sid, {}).get("robust", True),
                 family_proven=families.get(sid, {}).get("proven", False),
+                family_entry=families.get(sid, {}).get("entry_ok", True),
                 confirmed=row.stage == "demo" and _entered_by(db, sid, symbol) == "forward_confirmed",
             )
             new, reasons = selector.decide(facts)
@@ -181,10 +186,19 @@ def apply_rules(db: Session, now: datetime) -> list[StrategyDecision]:
             if sid in families:
                 evidence["family"] = {
                     k: families[sid][k]
-                    for k in ("coins", "in_sample_net", "oos_net", "oos_net_slippage_x2", "robust", "proven")
+                    for k in (
+                        "coins",
+                        "in_sample_net",
+                        "oos_net",
+                        "oos_net_slippage_x2",
+                        "robust",
+                        "entry_ok",
+                        "proven",
+                    )
+                    if k in families[sid]
                 }
             row.evidence = evidence
-            if new == row.stage:
+            if new == row.stage or (frozen and new != "paused"):
                 continue
             if new in ("paper", "demo") and ev is not None:
                 f = (ev.detail or {}).get("regime_filter") or {}
@@ -213,10 +227,11 @@ def sync_bots(db: Session) -> None:
             bot.symbols = sorted({c.split("|")[1] for c in chosen})
 
 
-def manage(db: Session, now: datetime | None = None) -> list[StrategyDecision]:
+def manage(db: Session, now: datetime | None = None, frozen: bool = False) -> list[StrategyDecision]:
+    """frozen: a research run is rewriting the evaluations, so only pauses are applied."""
     now = now or datetime.now(UTC)
     seed(db, now)
-    decisions = apply_rules(db, now)
+    decisions = apply_rules(db, now, frozen)
     sync_bots(db)
     owner = admin_id(db)
     if decisions and owner is not None:
@@ -231,6 +246,8 @@ def manage(db: Session, now: datetime | None = None) -> list[StrategyDecision]:
 
 @queue.handler(KIND)
 def manage_job(db: Session, job: Job) -> None:
-    decisions = manage(db)
+    from vektor.modules.research import service
+
+    decisions = manage(db, frozen=service.running(db))
     if decisions:
         log.info("strategy management: %s", ", ".join(f"{d.strategy_id}/{d.symbol} -> {d.stage_to}" for d in decisions))

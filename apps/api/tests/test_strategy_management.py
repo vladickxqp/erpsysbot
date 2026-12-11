@@ -267,6 +267,80 @@ def test_a_pass_in_a_family_that_does_not_earn_is_forward_tested_not_traded():
     assert selector.decide(facts("paused", family_ok=False)) == ("paper", ["forward_test"])
 
 
+def test_a_family_a_hair_above_zero_admits_nothing_new_but_keeps_what_it_has():
+    from types import SimpleNamespace
+
+    from vektor.modules.research import family
+
+    def coin(oos, stressed):
+        detail = {
+            "in_sample": {"net_profit": 5.0},
+            "out_of_sample": {"net_profit": oos, "trades": 40, "win_rate": 40.0, "avg_win": 1.0, "avg_loss": -0.5},
+            "stress": {"slippage_x2": {"net_profit": stressed}},
+        }
+        return SimpleNamespace(status="PASS", detail=detail)
+
+    thin = family.stats([coin(8.0, 0.4), coin(6.0, 0.3)])  # 14 unseen, 0.7 left with slippage doubled: 5 %
+    assert thin["robust"] and not thin["entry_ok"]
+    solid = family.stats([coin(8.0, 5.0), coin(6.0, 2.0)])  # half of the profit survives
+    assert solid["robust"] and solid["entry_ok"]
+    assert not family.stats([coin(8.0, -0.1), coin(6.0, -0.2)])["entry_ok"]
+    # without the margin a PASS is forward-tested; what already trades in Demo is not sent back and forth
+    assert selector.decide(facts("none", family_entry=False)) == ("paper", ["forward_test"])
+    assert selector.decide(facts("paper", family_entry=False)) == ("paper", [])
+    assert selector.decide(facts("paused", family_entry=False)) == ("paper", ["forward_test"])
+    assert selector.decide(facts("demo", family_entry=False)) == ("demo", [])
+
+
+def test_during_a_research_run_only_pauses_are_applied(client):
+    demo_owner(client)
+
+    def evaluation(symbol, status, when, oos):
+        return StrategyEvaluation(
+            run_id=uuid.uuid4(),
+            strategy_id="trend_pullback",
+            strategy_version="1",
+            symbol=symbol,
+            params={},
+            period_start=when,
+            split_at=when,
+            period_end=when,
+            score=80.0 if status == "PASS" else 10.0,
+            status=status,
+            oos_trades=40,
+            created_at=when,
+            detail={
+                "in_sample": {"net_profit": 3.0},
+                "out_of_sample": {"net_profit": oos, "trades": 40, "win_rate": 40.0, "avg_win": 1.0, "avg_loss": -0.5},
+                "stress": {"slippage_x2": {"survives": oos > 0, "net_profit": oos - 1.0}},
+            },
+        )
+
+    def stage(db, symbol):
+        return db.get(StrategyStage, ("trend_pullback", symbol)).stage
+
+    coins = ("BTC/USDT", "ETH/USDT", "XRP/USDT")
+    with new_session() as db:
+        manage.manage(db, now=T0)
+        for symbol in coins:
+            db.add(evaluation(symbol, "PASS", T0 + timedelta(hours=1), 8.0))
+        db.flush()
+        # the run is still going: the numbers may change with the next combination, nothing is admitted yet
+        held = manage.manage(db, now=T0 + timedelta(hours=2), frozen=True)
+        assert [d for d in held if d.strategy_id == "trend_pullback"] == []
+        assert [stage(db, s) for s in coins] == ["none"] * 3
+        manage.manage(db, now=T0 + timedelta(hours=3))
+        assert [stage(db, s) for s in coins] == ["demo"] * 3
+        # a later run rejects one coin: that pause protects money and does not wait for the end of the run
+        db.add(evaluation("XRP/USDT", "REJECT", T0 + timedelta(hours=4), -4.0))
+        db.flush()
+        paused = manage.manage(db, now=T0 + timedelta(hours=5), frozen=True)
+        db.commit()
+        assert [(d.symbol, d.stage_to, d.reasons) for d in paused if d.strategy_id == "trend_pullback"] == [
+            ("XRP/USDT", "paused", ["evaluation_reject"])
+        ]
+
+
 def test_one_lucky_coin_does_not_carry_its_family(client):
     from vektor.modules.research import family
 
