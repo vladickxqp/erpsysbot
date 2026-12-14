@@ -405,6 +405,64 @@ def test_weekly_resampling_respects_that_trades_of_one_week_move_together():
     assert 0.3 < family.weekly_significance(lumpy) < 0.8
 
 
+def test_the_owner_can_trade_an_unproven_family_in_demo_as_a_forward_test(client, monkeypatch):
+    # admitted like a proven family, whatever the verdict of a single coin
+    for verdict in ("PASS", "WATCH", "REJECT"):
+        assert selector.decide(facts("none", verdict, owner_test=True)) == ("demo", ["owner_forward_test"])
+        assert selector.decide(facts("paper", verdict, owner_test=True)) == ("demo", ["owner_forward_test"])
+        assert selector.decide(facts("demo", verdict, owner_test=True, owner_entry=True)) == ("demo", [])
+    assert selector.decide(facts("none", None, owner_test=True)) == ("none", [])  # never evaluated: no data
+    # real damage pauses it like anything else
+    hurt = facts("demo", "WATCH", demo=[1.5] + [-1.0] * 6, owner_test=True, owner_entry=True)
+    assert selector.decide(hurt) == ("paused", ["demo_losing_streak"])
+    # the owner ends the test: what it brought into Demo goes back to Paper, the rest is untouched
+    assert selector.decide(facts("demo", "WATCH", owner_entry=True)) == ("paper", ["owner_test_ended"])
+    assert selector.decide(facts("demo", "WATCH")) == ("demo", [])
+
+    demo_owner(client)
+    with new_session() as db:
+        manage.manage(db, now=T0)
+        when = T0 + timedelta(hours=1)
+        db.add(
+            StrategyEvaluation(
+                run_id=uuid.uuid4(),
+                strategy_id="donchian_slow.short",
+                strategy_version="1",
+                symbol="XRP/USDT",
+                params={},
+                period_start=when,
+                split_at=when,
+                period_end=when,
+                score=20.0,
+                status="REJECT",
+                oos_trades=3,
+                created_at=when,
+                detail={"in_sample": {"net_profit": -1.0}, "out_of_sample": {"net_profit": 2.0, "trades": 3}},
+            )
+        )
+        db.flush()
+
+        def moves(changes):
+            return [(d.symbol, d.stage_to, d.reasons) for d in changes if d.strategy_id == "donchian_slow.short"]
+
+        assert moves(manage.manage(db, now=T0 + timedelta(hours=2))) == []
+        monkeypatch.setattr(manage, "owner_families", lambda: frozenset({"donchian_slow.short"}))
+        assert moves(manage.manage(db, now=T0 + timedelta(hours=3))) == [("XRP/USDT", "demo", ["owner_forward_test"])]
+        assert moves(manage.manage(db, now=T0 + timedelta(hours=4))) == []
+        monkeypatch.setattr(manage, "owner_families", lambda: frozenset())
+        # this coin's own verdict is REJECT: without the owner's test it does not just leave Demo, it is paused
+        assert moves(manage.manage(db, now=T0 + timedelta(hours=5))) == [("XRP/USDT", "paused", ["evaluation_reject"])]
+        db.commit()
+
+
+def test_forward_families_are_read_from_the_setting():
+    from vektor.core.config import Settings
+
+    assert Settings(demo_forward_families="").forward_families == frozenset()
+    got = Settings(demo_forward_families=" donchian_slow.short, breakout ").forward_families
+    assert got == {"donchian_slow.short", "breakout"}
+
+
 def test_a_proven_family_trades_on_every_evaluated_coin():
     # no coin has to pass alone: slow strategies never collect enough trades per coin
     for verdict in ("PASS", "WATCH", "REJECT"):

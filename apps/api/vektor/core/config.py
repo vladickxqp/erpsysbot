@@ -56,6 +56,9 @@ class Settings(BaseSettings):
     exchange: str = "bybit"
     market_symbols: str = "BTC/USDT,ETH/USDT,SOL/USDT,BNB/USDT,XRP/USDT"
     market_sync_minutes: int = 15
+    # strategy sides the owner trades in Demo as a forward test although the history has not proven them,
+    # e.g. "donchian_slow.short" (comma-separated). Demo only; Paper and Live are not affected.
+    demo_forward_families: str = ""
 
     upload_dir: str = "/data/uploads"
     upload_max_mb: int = 25
@@ -63,6 +66,10 @@ class Settings(BaseSettings):
     @property
     def symbols(self) -> list[str]:
         return [s.strip() for s in self.market_symbols.split(",") if s.strip()]
+
+    @property
+    def forward_families(self) -> frozenset[str]:
+        return frozenset(s.strip() for s in self.demo_forward_families.split(",") if s.strip())
 
     @property
     def secure_cookies(self) -> bool:

@@ -152,10 +152,16 @@ def seed(db: Session, now: datetime) -> None:
     db.flush()
 
 
+def owner_families() -> frozenset[str]:
+    """Strategy sides the owner trades in Demo as a forward test (setting DEMO_FORWARD_FAMILIES)."""
+    return get_settings().forward_families
+
+
 def apply_rules(db: Session, now: datetime, frozen: bool = False) -> list[StrategyDecision]:
     from vektor.modules.research import family
 
     families = family.families(db)
+    owner_tests = owner_families()
     decisions = []
     for sid in registry.research_ids():
         for symbol in get_settings().symbols:
@@ -164,6 +170,7 @@ def apply_rules(db: Session, now: datetime, frozen: bool = False) -> list[Strate
                 row = StrategyStage(strategy_id=sid, symbol=symbol, stage="none", since=now, evidence={})
                 db.add(row)
             ev = _newest(db, sid, symbol)
+            entered = _entered_by(db, sid, symbol) if row.stage == "demo" else None
             facts = selector.Facts(
                 stage=row.stage,
                 since=row.since,
@@ -177,7 +184,9 @@ def apply_rules(db: Session, now: datetime, frozen: bool = False) -> list[Strate
                 family_ok=families.get(sid, {}).get("robust", True),
                 family_proven=families.get(sid, {}).get("proven", False),
                 family_entry=families.get(sid, {}).get("entry_ok", True),
-                confirmed=row.stage == "demo" and _entered_by(db, sid, symbol) == "forward_confirmed",
+                confirmed=entered == "forward_confirmed",
+                owner_test=sid in owner_tests,
+                owner_entry=entered == "owner_forward_test",
             )
             new, reasons = selector.decide(facts)
             evidence = selector.summary(facts)

@@ -960,6 +960,8 @@ DECISION_REASONS = {
         "demo_losing_streak": "серия убытков в Demo",
         "demo_loss_limit": "убыток в Demo превысил лимит",
         "re_evaluated_pass": "повторная оценка снова PASS",
+        "owner_forward_test": "включена тобой как проверка в Demo — история её не доказала",
+        "owner_test_ended": "твоя проверка в Demo выключена",
     },
     "de": {
         "configured_by_user": "von dir eingeschaltet — bleibt",
@@ -975,6 +977,8 @@ DECISION_REASONS = {
         "demo_losing_streak": "Verlustserie im Demo",
         "demo_loss_limit": "Demo-Verlust über dem Limit",
         "re_evaluated_pass": "neue Bewertung wieder PASS",
+        "owner_forward_test": "von dir als Prüfung im Demo eingeschaltet — die Historie belegt sie nicht",
+        "owner_test_ended": "deine Prüfung im Demo ist beendet",
     },
     "en": {
         "configured_by_user": "switched on by you — kept",
@@ -990,6 +994,8 @@ DECISION_REASONS = {
         "demo_losing_streak": "losing streak in demo",
         "demo_loss_limit": "demo loss over the limit",
         "re_evaluated_pass": "re-evaluation PASS again",
+        "owner_forward_test": "switched on by you as a test in Demo — the history has not proven it",
+        "owner_test_ended": "your test in Demo has ended",
     },
 }
 DECISION_ICON = {"paper": "🧪", "demo": "🟢", "paused": "⏸", "none": "•"}

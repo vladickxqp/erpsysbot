@@ -15,6 +15,9 @@ Stages: none -> paper -> demo, and paused. Live is never reached from here.
 - paper  -> paused  evaluation REJECT, a WATCH score far below the entry bar, or clearly negative forward signals.
 - any    -> demo    the family is proven (research.family): it earns on all coins together in both periods, so
                     every evaluated coin trades it; a coin's own verdict neither admits nor removes it.
+- any    -> demo    the owner named the family as a forward test (DEMO_FORWARD_FAMILIES): the history has not
+                    proven it, the owner wants to see it trade with play money. Admitted like a proven
+                    family, paused by the same real damage, and sent back to Paper when the owner ends it.
 - demo   -> paper   fragile to costs, or alone in a family that does not earn, and never confirmed by forward
                     signals: back to the forward test.
 - demo   -> paused  evaluation REJECT; or in its own demo trades a losing streak of DEMO_MAX_STREAK or a total of
@@ -61,6 +64,8 @@ class Facts:
     family_ok: bool = True  # the strategy earns over all coins together (research.family)
     family_proven: bool = False  # ... in both periods with confidence: it trades on every evaluated coin
     family_entry: bool = True  # ... with a margin: required to enter Demo, not to stay there
+    owner_test: bool = False  # the owner trades this family in Demo as a forward test
+    owner_entry: bool = False  # the combination is in Demo because of such a test
 
 
 def forward_confirmed(f: Facts) -> bool:
@@ -137,8 +142,10 @@ def decide(f: Facts) -> tuple[str, list[str]]:
         f.evaluation == "WATCH" and f.score is not None and f.score >= WATCH_PAPER_SCORE
     )
     evaluated = f.evaluation in ("PASS", "WATCH", "REJECT")
-    if f.family_proven and evaluated and f.stage in ("none", "paper"):
-        return "demo", ["family_proven"]
+    admitted = f.family_proven or f.owner_test  # the whole family trades; no coin has to pass alone
+    why = "family_proven" if f.family_proven else "owner_forward_test"
+    if admitted and evaluated and f.stage in ("none", "paper"):
+        return "demo", [why]
     if f.stage == "none":
         if robust_pass:
             return "demo", ["evaluation_pass"]
@@ -157,7 +164,7 @@ def decide(f: Facts) -> tuple[str, list[str]]:
         return "paper", []
     if f.stage == "demo":
         reasons = []
-        if f.evaluation == "REJECT" and not f.family_proven:
+        if f.evaluation == "REJECT" and not admitted:
             reasons.append("evaluation_reject")
         if losing_streak(f.demo_r) >= DEMO_MAX_STREAK:
             reasons.append("demo_losing_streak")
@@ -167,8 +174,10 @@ def decide(f: Facts) -> tuple[str, list[str]]:
             reasons.append("forward_negative")
         if reasons:
             return "paused", reasons
-        if f.family_proven:
+        if admitted:
             return "demo", []
+        if f.owner_entry:
+            return "paper", ["owner_test_ended"]
         if f.fragile and not f.confirmed:
             return "paper", ["fragile_to_costs"]
         if not f.family_ok and not f.confirmed:
@@ -176,8 +185,8 @@ def decide(f: Facts) -> tuple[str, list[str]]:
         return "demo", []
     if f.stage == "paused":
         fresh = f.evaluated_at is not None and f.evaluated_at > f.since
-        if fresh and f.family_proven and evaluated:
-            return "demo", ["family_proven"]
+        if fresh and admitted and evaluated:
+            return "demo", [why]
         if fresh and robust_pass:
             return "demo", ["re_evaluated_pass"]
         return ("paper", ["forward_test"]) if fresh and f.evaluation == "PASS" else ("paused", [])
