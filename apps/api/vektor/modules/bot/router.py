@@ -1,6 +1,7 @@
 import csv
 import io
-from datetime import datetime
+import uuid
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Literal
 
@@ -156,6 +157,18 @@ def test_trade(data: TestTradeIn | None = None, auth: Authenticated = Depends(cu
     data = data or TestTradeIn()
     pos = service.test_trade(db, bot, market_kind=data.market, side=data.side)
     audit(db, auth.user.id, "bot_test_trade", None)
+    return _position(pos)
+
+
+@router.post("/bot/positions/{position_id}/close")
+def close_position(position_id: uuid.UUID, auth: Authenticated = Depends(current), db: Session = Depends(get_db)):
+    """The owner closes one open position now; the bot keeps running."""
+    bot, _ = service.get_or_create(db, auth.user.id)
+    pos = db.get(Position, position_id)
+    if pos is None or pos.owner_id != auth.user.id:
+        raise AppError("not_found", 404)
+    service.close_by_owner(db, bot, pos, datetime.now(UTC))
+    audit(db, auth.user.id, "bot_close_position", None, pos.symbol)
     return _position(pos)
 
 

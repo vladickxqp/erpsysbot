@@ -1,14 +1,57 @@
 "use client";
 
-import { ShieldCheck } from "lucide-react";
+import { ShieldCheck, X } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { api } from "@/lib/api-client";
 import type { PositionRow } from "@/lib/trade-types";
 
 export type LivePosition = PositionRow & { price: string | null; stop_on_exchange: boolean; take_on_exchange: boolean };
 
 const EVERY_MS = 3000;
+
+/** Two-step close of one position: the first click arms it, the second sells at market. The bot keeps running. */
+function CloseButton({ id }: { id: string }) {
+  const t = useTranslations("overview");
+  const router = useRouter();
+  const [armed, setArmed] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [pending, startTransition] = useTransition();
+  const fire = () =>
+    startTransition(async () => {
+      try {
+        await api(`/bot/positions/${id}/close`, { method: "POST" });
+        setFailed(false);
+      } catch {
+        setFailed(true);
+      } finally {
+        setArmed(false);
+        router.refresh();
+      }
+    });
+  return (
+    <div className="flex flex-wrap items-center gap-3 border-t border-line pt-5">
+      <button
+        type="button"
+        disabled={pending}
+        onClick={armed ? fire : () => setArmed(true)}
+        className={`inline-flex h-11 items-center justify-center gap-2 rounded-[12px] border px-5 text-[14px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+          armed ? "border-danger bg-danger text-bg hover:bg-[#fa8a8a]" : "border-line text-text hover:bg-white/[0.05]"
+        }`}
+      >
+        <X className="size-4" aria-hidden />
+        {armed ? t("closePositionConfirm") : t("closePosition")}
+      </button>
+      {armed && !pending && (
+        <button type="button" onClick={() => setArmed(false)} className="text-[13px] text-text-2 hover:text-text">
+          {t("cancel")}
+        </button>
+      )}
+      {failed && <span className="text-[13px] text-danger">{t("closePositionFailed")}</span>}
+    </div>
+  );
+}
 
 /** One open position, its price refreshed every few seconds while the page is visible. */
 export function PositionCard({
@@ -173,6 +216,7 @@ export function PositionCard({
           {paper ? t("protectedPaper") : t("protectedExchange")}
         </p>
       )}
+      {p.status === "open" && <CloseButton id={p.id} />}
     </article>
   );
 }

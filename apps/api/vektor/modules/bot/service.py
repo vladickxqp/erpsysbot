@@ -327,6 +327,22 @@ def close_all(db: Session, bot: Bot, now: datetime, quote: Quote | None = None) 
             event(db, bot.owner_id, "error", f"emergency exit of {pos.symbol} failed: no price", position=str(pos.id))
 
 
+def close_by_owner(db: Session, bot: Bot, pos: Position, now: datetime, quote: Quote | None = None) -> None:
+    """The owner closes one position by hand: the emergency exit's path, for this position only.
+
+    The bot keeps running and the other positions are untouched. The result counts like any other trade.
+    """
+    if pos.status != "open" or pos.mode != bot.mode:
+        raise AppError("position_not_open", 409)
+    ex = executor_for(db, bot) if bot.mode == "demo" else None
+    if ex is not None:
+        exit_on_exchange(db, pos, ex_for(pos, ex), "manual_exit", now)
+        return
+    q = (quote or live_quote)(pos.symbol)
+    price = D(str(q["ask"])) * (1 + SLIP) if pos.side == "short" else D(str(q["bid"])) * (1 - SLIP)
+    close_position(db, pos, price, "manual_exit", now)
+
+
 BUDGET_MIN, BUDGET_MAX = D("50"), D("100000")
 
 

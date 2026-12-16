@@ -230,6 +230,35 @@ def test_failed_buy_opens_nothing(demo):
         assert db.scalars(select(PaperAccount)).one().cash == D("100")
 
 
+def test_the_owner_closes_one_position_by_hand_and_the_bot_keeps_running(demo, client):
+    fake, owner = demo
+    open_one(owner)
+    with new_session() as db:
+        pid = db.scalars(select(Position)).one().id
+    r = client.post(f"/api/bot/positions/{pid}/close")
+    assert r.status_code == 200 and r.json()["status"] == "closed" and r.json()["exit_reason"] == "manual_exit"
+    assert [c[0] for c in fake.calls][-2:] == ["stop_fill", "sell"]
+    with new_session() as db:
+        bot, _ = service.get_or_create(db, owner)
+        assert bot.status == "RUNNING"
+    # closed is closed: a second click does nothing on the exchange
+    again = client.post(f"/api/bot/positions/{pid}/close")
+    assert again.status_code == 409 and again.json()["error"]["code"] == "position_not_open"
+    assert [c[0] for c in fake.calls].count("sell") == 1
+
+
+def test_nobody_closes_a_position_that_is_not_theirs(demo, client):
+    _, owner = demo
+    open_one(owner)
+    with new_session() as db:
+        pid = db.scalars(select(Position)).one().id
+    client.post("/api/auth/logout")
+    register(client, email="other@example.org")
+    assert client.post(f"/api/bot/positions/{pid}/close").status_code == 404
+    with new_session() as db:
+        assert db.get(Position, pid).status == "open"
+
+
 def test_emergency_stop_exits_on_exchange(demo):
     fake, owner = demo
     open_one(owner)
