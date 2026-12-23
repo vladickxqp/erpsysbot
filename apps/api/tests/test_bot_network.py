@@ -41,3 +41,39 @@ def test_a_real_fault_stops_the_bot_at_once(client, monkeypatch):
     client.post("/api/bot/start")
     service._network_since.clear()
     assert _run(monkeypatch, ValueError("bug")).status == "ERROR"
+
+
+def test_a_failure_on_the_exchanges_side_is_waited_out_and_the_bot_resumes_by_itself(client, monkeypatch):
+    register(client)
+    client.post("/api/bot/start")
+    service._network_since.clear()
+    down = ccxt.ExchangeError('bybit {"retCode":10016,"retMsg":"Internal System Error.","result":{}}')
+    bot = _run(monkeypatch, down)
+    assert bot.status == "RUNNING"  # within the grace time nothing happens
+    service._network_since[bot.id] = datetime.now(UTC) - service.NETWORK_GRACE - timedelta(seconds=1)
+    bot = _run(monkeypatch, down)
+    assert bot.status == "ERROR" and bot.status_reason.startswith(service.OUTAGE)
+    _run(monkeypatch, down)
+    _run(monkeypatch, down)
+    with new_session() as db:  # told once, not on every tick
+        assert len(db.scalars(select(BotEvent).where(BotEvent.kind == "error")).all()) == 1
+    # the exchange answers again: the bot trades on without anybody pressing Start
+    monkeypatch.setattr(service, "tick", lambda db, bot, *a, **k: None)
+    with new_session() as db:
+        service.tick_job(db, Job(kind="bot.tick", payload={}))
+        db.commit()
+        bot = db.scalars(select(Bot)).one()
+        assert bot.status == "RUNNING" and bot.status_reason is None
+        assert db.scalars(select(BotEvent).where(BotEvent.message == "exchange is back -> RUNNING")).one()
+
+
+def test_a_bot_stopped_for_another_reason_does_not_start_by_itself(client, monkeypatch):
+    register(client)
+    client.post("/api/bot/start")
+    service._network_since.clear()
+    assert _run(monkeypatch, ValueError("bug")).status == "ERROR"
+    monkeypatch.setattr(service, "tick", lambda db, bot, *a, **k: None)
+    with new_session() as db:
+        service.tick_job(db, Job(kind="bot.tick", payload={}))
+        db.commit()
+        assert db.scalars(select(Bot)).one().status == "ERROR"

@@ -1316,11 +1316,25 @@ NETWORK_GRACE = timedelta(minutes=20)
 _network_since: dict[uuid.UUID, datetime] = {}
 
 
+OUTAGE = "exchange outage"
+# Bybit's own failures ("Internal System Error", server timeout): the request was fine, their side is down
+_SERVER_FAULTS = ('"retCode":10016', '"retCode":10000', "Internal System Error")
+
+
 def _passing(exc: Exception) -> bool:
-    """Connection trouble, timeouts, rate limits and clock offsets pass by themselves; everything else is a fault."""
+    """Connection trouble, timeouts, rate limits, clock offsets and failures on the exchange's own side pass by
+    themselves; everything else is a fault."""
     import ccxt
 
-    return isinstance(exc, ccxt.NetworkError)
+    if isinstance(exc, ccxt.NetworkError):
+        return True
+    return isinstance(exc, ccxt.ExchangeError) and any(mark in str(exc) for mark in _SERVER_FAULTS)
+
+
+def _stopped_by_outage(bot: Bot) -> bool:
+    """The bot stands in ERROR only because the exchange did not answer: it resumes when the exchange is back."""
+    reason = bot.status_reason or ""
+    return bot.status == "ERROR" and (reason.startswith(OUTAGE) or any(mark in reason for mark in _SERVER_FAULTS))
 
 
 @queue.handler("bot.tick")
@@ -1331,10 +1345,14 @@ def tick_job(db: Session, job: Job) -> None:
             .where(Position.owner_id == bot.owner_id, Position.status.in_(("open", "opening")))
             .limit(1)
         )
-        if bot.status not in ("RUNNING", "RISK_LOCKED") and holding is None:
+        waiting = _stopped_by_outage(bot)
+        if bot.status not in ("RUNNING", "RISK_LOCKED") and holding is None and not waiting:
             continue
         try:
             tick(db, bot)
+            if waiting:
+                bot.status, bot.status_reason = "RUNNING", None
+                event(db, bot.owner_id, "status", "exchange is back -> RUNNING", status="RUNNING")
             db.commit()
             _network_since.pop(bot.id, None)
         except Exception as exc:  # noqa: BLE001 - one broken bot must not stop the others
@@ -1348,8 +1366,13 @@ def tick_job(db: Session, job: Job) -> None:
                 if since == now:
                     event(db, bot.owner_id, "warning", f"exchange not reachable, retrying: {type(exc).__name__}")
                     db.commit()
-                if now - since < NETWORK_GRACE:
-                    continue
+                if now - since < NETWORK_GRACE or waiting:
+                    continue  # within the grace time, or already reported: no new message every tick
+                _network_since.pop(bot.id, None)
+                bot.status, bot.status_reason = "ERROR", f"{OUTAGE}: {type(exc).__name__}: {exc}"[:200]
+                event(db, bot.owner_id, "error", f"bot error: {bot.status_reason}")
+                db.commit()
+                continue
             _network_since.pop(bot.id, None)
             bot.status, bot.status_reason = "ERROR", f"{type(exc).__name__}: {exc}"[:200]
             event(db, bot.owner_id, "error", f"bot error: {bot.status_reason}")
