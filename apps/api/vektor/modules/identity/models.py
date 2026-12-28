@@ -8,7 +8,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from vektor.core.db import Base, CreatedMixin, IdMixin, UpdatedMixin
 
 LOCALES = ("en", "de", "ru")
-CONSENTS = ("terms", "privacy", "age")
+CONSENTS = ("terms", "privacy", "age", "cookies")
 
 
 class User(IdMixin, UpdatedMixin, Base):
@@ -91,7 +91,7 @@ class UserConsent(IdMixin, Base):
 
     __table_args__ = (
         Index("ix_user_consents_user_kind", "user_id", "kind"),
-        CheckConstraint("kind in ('terms','privacy','age')", name="kind"),
+        CheckConstraint("kind in ('terms','privacy','age','cookies')", name="kind"),
     )
 
 
@@ -106,7 +106,7 @@ class AuditEntry(IdMixin, CreatedMixin, Base):
 
 
 class Invite(IdMixin, CreatedMixin, Base):
-    """A one-time registration link. Only the token's hash is stored."""
+    """A registration link for one or more people. Only the token's hash is stored."""
 
     __tablename__ = "invites"
     token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
@@ -114,6 +114,8 @@ class Invite(IdMixin, CreatedMixin, Base):
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
     )
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    max_uses: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+    uses: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # when the last place was taken
     used_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"))
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

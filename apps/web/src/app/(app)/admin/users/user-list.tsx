@@ -93,10 +93,12 @@ export function UserList({ initial }: { initial: AdminUser[] }) {
   const [pwFor, setPwFor] = useState<string | null>(null);
   const [pw, setPw] = useState("");
   const [q, setQ] = useState("");
+  const [country, setCountry] = useState<string | null>(null);
   const [only, setOnly] = useState<"all" | "active" | "disabled">("all");
   const shown = rows.filter(
     (u) =>
       (only === "all" || u.status === only) &&
+      (country === null || u.signup?.country === country) &&
       matches(
         q,
         u.name,
@@ -108,6 +110,12 @@ export function UserList({ initial }: { initial: AdminUser[] }) {
         ...(u.active_sessions ?? []).flatMap((s) => [s.ip, s.country]),
       ),
   );
+  const countries = Object.entries(
+    rows.reduce<Record<string, number>>((n, u) => {
+      const c = u.signup?.country;
+      return c ? { ...n, [c]: (n[c] ?? 0) + 1 } : n;
+    }, {}),
+  ).sort((a, b) => b[1] - a[1]);
   const when = (iso: string | null) => (iso ? f.dateTime(new Date(iso), { dateStyle: "short", timeStyle: "short" }) : "—");
 
   const reload = async () => setRows(await api<AdminUser[]>("/admin/users"));
@@ -145,6 +153,22 @@ export function UserList({ initial }: { initial: AdminUser[] }) {
           ))}
         </div>
       </div>
+      {countries.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 text-[13px]">
+          <span className="text-text-2">{t("countries")}</span>
+          {countries.map(([code, n]) => (
+            <button
+              key={code}
+              type="button"
+              aria-pressed={country === code}
+              onClick={() => setCountry(country === code ? null : code)}
+              className={`h-9 rounded-[9px] border px-3 ${country === code ? "border-primary/40 bg-primary/15 text-primary" : "border-line text-text-2 hover:text-text"}`}
+            >
+              {flag(code)} {code} <span className="font-mono text-[11px] opacity-70">{n}</span>
+            </button>
+          ))}
+        </div>
+      )}
       {message && <p className={`text-[14px] ${message.ok ? "text-teal" : "text-danger"}`}>{message.text}</p>}
       {shown.length === 0 && <p className="py-8 text-center text-sm text-text-2">{t("nothing")}</p>}
       <ul className="flex flex-col divide-y divide-line/60 rounded-2xl border border-line bg-surface empty:hidden">

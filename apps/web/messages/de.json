@@ -59,12 +59,13 @@
     "resend": "Code erneut senden",
     "resendIn": "Erneut senden in {s} s",
     "codeSent": "Neuer Code gesendet.",
-    "confirmEmail": "E-Mail bestätigen"
+    "confirmEmail": "E-Mail bestätigen",
+    "acceptCookies": "Ich akzeptiere Cookies (nötig für Anmeldung und Sprache)"
   },
   "errors": {
     "invalid_credentials": "E-Mail oder Passwort ist falsch.",
     "email_taken": "Mit dieser E-Mail gibt es bereits ein Konto.",
-    "consent_required": "Bitte alle drei Punkte bestätigen.",
+    "consent_required": "Bitte alle Punkte bestätigen.",
     "rate_limited": "Zu viele Versuche. Bitte in ein paar Minuten erneut.",
     "registration_closed": "Die Registrierung ist geschlossen.",
     "invalid_input": "Bitte die Eingaben prüfen.",
@@ -1088,7 +1089,7 @@
     "create": "Link erstellen",
     "copy": "Kopieren",
     "copied": "Kopiert",
-    "once": "Der Link wird nur einmal angezeigt. Gültig 7 Tage, für eine Registrierung.",
+    "once": "Der Link wird nur einmal angezeigt. Gültig {days} Tage, für {n, plural, one {eine Registrierung} other {# Registrierungen}}.",
     "revoke": "Widerrufen",
     "none": "Noch keine Einladungen.",
     "mode": {
@@ -1101,7 +1102,9 @@
       "used": "benutzt am {date}",
       "revoked": "widerrufen",
       "expired": "abgelaufen"
-    }
+    },
+    "places": "Anzahl Personen",
+    "used": "{uses} von {max}"
   },
   "tgApp": {
     "signingIn": "Anmeldung über Telegram…",
@@ -1259,7 +1262,8 @@
         "research_run": "Forschungslauf",
         "export": "Datenexport"
       }
-    }
+    },
+    "countries": "Länder"
   },
   "alerts": {
     "title": "Preisalarm",

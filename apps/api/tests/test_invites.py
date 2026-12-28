@@ -65,3 +65,32 @@ def test_closed_mode_refuses_everyone_after_the_first(client, monkeypatch):
     client.post("/api/auth/logout")
     r = register(client, email="max@example.org", name="Max")
     assert r.json()["error"]["code"] == "registration_closed"
+
+
+def test_a_link_for_several_people_works_exactly_that_often(client, invite_mode):
+    register(client)
+    made = client.post("/api/admin/invites", json={"max_uses": 2}).json()
+    assert (made["uses"], made["max_uses"]) == (0, 2)
+    for bad in (0, 1001):
+        assert client.post("/api/admin/invites", json={"max_uses": bad}).status_code == 422
+    client.post("/api/auth/logout")
+    token = token_of(made["url"])
+    for n in (1, 2):
+        assert register(client, email=f"p{n}@example.org", name=f"P{n}", invite=token).status_code == 201
+        client.post("/api/auth/logout")
+    r = register(client, email="p3@example.org", name="P3", invite=token)
+    assert r.json()["error"]["code"] == "invite_invalid"
+    with new_session() as db:
+        inv = db.query(Invite).one()
+        assert inv.uses == 2 and inv.used_at is not None
+
+
+def test_a_failed_registration_takes_no_place(client, invite_mode):
+    register(client)
+    token = token_of(client.post("/api/admin/invites", json={"max_uses": 5}).json()["url"])
+    client.post("/api/auth/logout")
+    r = register(client, email="p1@example.org", name="P1", invite=token, accept_cookies=False)
+    assert r.status_code == 422 and r.json()["error"]["code"] == "consent_required"
+    assert register(client, invite=token).json()["error"]["code"] == "email_taken"
+    with new_session() as db:
+        assert db.query(Invite).one().uses == 0

@@ -1,4 +1,4 @@
-"""Registration by invitation: the admin creates a one-time link, valid for 7 days, that can be revoked.
+"""Registration by invitation: the admin creates a link for a chosen number of people; it can be revoked.
 
 Only the hash of the token is stored; the link itself is shown once, to the admin who created it.
 """
@@ -7,7 +7,8 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends
-from sqlalchemy import select
+from pydantic import BaseModel, Field
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from vektor.core import security
@@ -19,6 +20,8 @@ from vektor.modules.identity.models import Invite, User
 from vektor.modules.identity.service import Authenticated, audit
 
 VALID_FOR = timedelta(days=7)
+VALID_FOR_GROUP = timedelta(days=30)  # a link for several people is passed around for longer
+MAX_USES = 1000
 router = APIRouter()
 
 
@@ -29,7 +32,7 @@ def mode() -> str:
 
 
 def find(db: Session, token: str | None, now: datetime | None = None) -> Invite | None:
-    """The unused, unexpired, unrevoked invitation behind a token, or None."""
+    """The unexpired, unrevoked invitation with a free place behind a token, or None."""
     if not token:
         return None
     now = now or datetime.now(UTC)
@@ -54,6 +57,24 @@ def check(db: Session, token: str | None) -> Invite | None:
     return inv
 
 
+def take(db: Session, inv: Invite, user_id: uuid.UUID) -> None:
+    """Use up one place. The database counts, so people who register at the same moment cannot exceed the limit."""
+    now = datetime.now(UTC)
+    row = db.execute(
+        update(Invite)
+        .where(Invite.id == inv.id, Invite.uses < Invite.max_uses, Invite.revoked_at.is_(None))
+        .values(uses=Invite.uses + 1)
+        .returning(Invite.uses, Invite.max_uses)
+        .execution_options(synchronize_session=False)
+    ).first()
+    if row is None:
+        raise AppError("invite_invalid", 403)
+    db.refresh(inv)
+    if row.uses >= row.max_uses:
+        inv.used_at = now
+    inv.used_by = user_id
+
+
 def _out(inv: Invite, now: datetime) -> dict:
     state = "used" if inv.used_at else "revoked" if inv.revoked_at else "expired" if inv.expires_at <= now else "open"
     return {
@@ -61,6 +82,8 @@ def _out(inv: Invite, now: datetime) -> dict:
         "created_at": inv.created_at.isoformat(),
         "expires_at": inv.expires_at.isoformat(),
         "state": state,
+        "uses": inv.uses,
+        "max_uses": inv.max_uses,
         "used_at": inv.used_at.isoformat() if inv.used_at else None,
     }
 
@@ -73,11 +96,22 @@ def registration(invite: str | None = None, db: Session = Depends(get_db)):
     return {"mode": m, "allowed": m == "open" or first or (m == "invite" and find(db, invite) is not None)}
 
 
+class InviteIn(BaseModel):
+    max_uses: int = Field(default=1, ge=1, le=MAX_USES)
+
+
 @router.post("/admin/invites", status_code=201)
-def create(auth: Authenticated = Depends(require_admin), db: Session = Depends(get_db)):
+def create(data: InviteIn | None = None, auth: Authenticated = Depends(require_admin), db: Session = Depends(get_db)):
+    places = data.max_uses if data else 1
     token = security.new_token()
     now = datetime.now(UTC)
-    inv = Invite(token_hash=security.hash_token(token), created_by=auth.user.id, expires_at=now + VALID_FOR)
+    inv = Invite(
+        token_hash=security.hash_token(token),
+        created_by=auth.user.id,
+        expires_at=now + (VALID_FOR if places == 1 else VALID_FOR_GROUP),
+        max_uses=places,
+        uses=0,
+    )
     db.add(inv)
     db.flush()
     audit(db, auth.user.id, "invite_created", target=str(inv.id))

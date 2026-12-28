@@ -12,7 +12,7 @@ from vektor.core import security
 from vektor.core.config import get_settings
 from vektor.core.db import utcnow
 from vektor.core.errors import AppError, not_found
-from vektor.modules.identity.models import AuditEntry, AuthSession, User, UserConsent, UserProfile
+from vektor.modules.identity.models import CONSENTS, AuditEntry, AuthSession, User, UserConsent, UserProfile
 from vektor.modules.identity.schemas import ProfileIn, RegisterIn
 
 CONSENT_VERSION = "2026-11"
@@ -32,7 +32,7 @@ def audit(db: Session, user_id: uuid.UUID | None, action: str, ip: str | None = 
 
 def register(db: Session, data: RegisterIn) -> User:
     # who may register at all is decided by identity.invites.check before this is called
-    if not (data.accept_terms and data.accept_privacy and data.confirm_age):
+    if not (data.accept_terms and data.accept_privacy and data.confirm_age and data.accept_cookies):
         raise AppError("consent_required", 422)
     email = data.email.strip().lower()
     if db.scalar(select(User.id).where(func.lower(User.email) == email)):
@@ -46,7 +46,7 @@ def register(db: Session, data: RegisterIn) -> User:
         db.rollback()
         raise AppError("email_taken", 409) from exc
     now = utcnow()
-    for kind in ("terms", "privacy", "age"):
+    for kind in CONSENTS:
         db.add(UserConsent(user_id=user.id, kind=kind, version=CONSENT_VERSION, granted_at=now))
     return user
 
@@ -61,6 +61,10 @@ def authenticate(db: Session, email: str, password: str) -> User:
         user.password_hash = security.hash_password(password)
     user.last_login_at = utcnow()
     return user
+
+
+def has_signed_in(db: Session, user_id: uuid.UUID) -> bool:
+    return db.scalar(select(AuthSession.id).where(AuthSession.user_id == user_id).limit(1)) is not None
 
 
 def open_session(

@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session, object_session
 
 from vektor.core import ratelimit, security
 from vektor.core.config import get_settings
-from vektor.core.db import get_db, utcnow
+from vektor.core.db import get_db
 from vektor.core.errors import AppError, not_found
 from vektor.modules.identity import service
 from vektor.modules.identity.deps import current
@@ -60,6 +60,13 @@ def _challenge(db: Session, user, purpose: str) -> JSONResponse:
     return JSONResponse(status_code=202, content={"code_required": True, "challenge": str(row.id)})
 
 
+def _start_bot(db: Session, user) -> None:
+    """A new account trades right away with play money; nothing has to be set up first."""
+    from vektor.modules.bot.service import start_for_new_account
+
+    start_for_new_account(db, user.id)
+
+
 def _me(auth_user) -> MeOut:
     return MeOut(
         id=auth_user.id,
@@ -73,14 +80,14 @@ def _me(auth_user) -> MeOut:
 @router.post("/auth/register", status_code=201, response_model=MeOut)
 def register(data: RegisterIn, request: Request, response: Response, db: Session = Depends(get_db)):
     ip = security.client_ip(request)
-    ratelimit.hit(db, f"register:{security.hash_ip(ip)}", limit=5, window_seconds=3600)
+    ratelimit.hit(db, f"register:{security.hash_ip(ip)}", limit=20, window_seconds=3600)
     db.commit()
     from vektor.modules.identity import invites
 
     invite = invites.check(db, data.invite)
     user = service.register(db, data)
     if invite is not None:
-        invite.used_at, invite.used_by = utcnow(), user.id
+        invites.take(db, invite, user.id)
     agent, country = request.headers.get("user-agent"), security.client_country(request)
     user.signup_ip, user.signup_country, user.signup_user_agent = ip[:45], country, (agent or "")[:300] or None
     from vektor.modules.identity import codes
@@ -88,6 +95,7 @@ def register(data: RegisterIn, request: Request, response: Response, db: Session
     if codes.enabled():
         service.audit(db, user.id, "register", ip)
         return _challenge(db, user, "register")
+    _start_bot(db, user)
     token = service.open_session(db, user, agent, ip, country)
     service.audit(db, user.id, "register", ip)
     _set_cookie(response, token)
@@ -119,6 +127,8 @@ def verify_code(data: CodeIn, request: Request, response: Response, db: Session 
     ratelimit.hit(db, f"verify-ip:{security.hash_ip(ip)}", limit=30, window_seconds=900)
     db.commit()
     user, purpose = codes.verify(db, data.challenge, data.code)
+    if purpose == "register" or not service.has_signed_in(db, user.id):
+        _start_bot(db, user)
     token = service.open_session(db, user, request.headers.get("user-agent"), ip, security.client_country(request))
     service.audit(db, user.id, "login" if purpose == "login" else "email_verified", ip)
     _set_cookie(response, token)

@@ -11,6 +11,7 @@ Live trading is not available in this release.
 
 import hashlib
 import logging
+import time
 import uuid
 from collections.abc import Callable
 from dataclasses import replace
@@ -72,6 +73,7 @@ DEFAULT_RISK = {
     "max_leverage": 1,
 }
 SIGNAL_MAX_AGE = timedelta(minutes=90)
+QUOTES_MAX_AGE = 30.0  # seconds; a long round with many bots fetches fresh prices in between
 ERROR_REPEAT = timedelta(hours=1)
 HALTED = ("emergency stop", "capital floor reached")  # stop reasons after which nothing may stay open
 SLIPPAGE_WARN = D("1.5")  # actual risk after the fill above 1.5x the planned risk is reported
@@ -225,6 +227,54 @@ def get_or_create(db: Session, owner_id: uuid.UUID) -> tuple[Bot, PaperAccount]:
         db.add(account)
     db.flush()
     return bot, account
+
+
+START_BALANCE = D("3000")  # play money of an account that registers itself
+
+
+def start_for_new_account(db: Session, owner_id: uuid.UUID) -> None:
+    """Every new account gets a running paper bot. The admin's own bot is set up by hand and never touched.
+
+    It trades by the same limits as the admin's bot, so the results can be compared.
+    """
+    from vektor.modules.admin.service import admin_id
+    from vektor.modules.research import manage
+
+    admin = admin_id(db)
+    if owner_id == admin or db.scalar(select(Bot.id).where(Bot.owner_id == owner_id)) is not None:
+        return
+    bot, account = get_or_create(db, owner_id)
+    model = db.scalar(select(Bot).where(Bot.owner_id == admin))
+    if model is not None:
+        bot.risk = {**DEFAULT_RISK, **{k: v for k, v in model.risk.items() if k in DEFAULT_RISK}}
+        bot.market = model.market
+    account.initial_balance = account.cash = account.peak_equity = account.day_start_equity = START_BALANCE
+    bot.auto_manage = True
+    manage.sync_bots(db, only=bot)
+    bot.status = "RUNNING"
+    event(db, owner_id, "status", "new account -> RUNNING", status="RUNNING")
+
+
+def shared_quotes(quote: Quote) -> Quote:
+    """One price request per coin for all bots of a round, however many accounts there are."""
+    seen: dict[str, dict | Exception] = {}
+    tries: dict[str, int] = {}
+
+    def get(symbol: str) -> dict:
+        known = seen.get(symbol)
+        if isinstance(known, dict):
+            return known
+        if known is not None and tries[symbol] >= 2:  # failed twice in this round: do not wait again for every bot
+            raise known
+        tries[symbol] = tries.get(symbol, 0) + 1
+        try:
+            seen[symbol] = quote(symbol)
+        except Exception as exc:  # noqa: BLE001 - remembered for the other bots and passed on
+            seen[symbol] = exc
+            raise
+        return seen[symbol]
+
+    return get
 
 
 def risk_settings(bot: Bot) -> RiskSettings:
@@ -1339,6 +1389,7 @@ def _stopped_by_outage(bot: Bot) -> bool:
 
 @queue.handler("bot.tick")
 def tick_job(db: Session, job: Job) -> None:
+    prices, prices_at = shared_quotes(live_quote), time.monotonic()
     for bot in db.scalars(select(Bot).where(Bot.mode.in_(MODES))):
         holding = db.scalar(
             select(Position.id)
@@ -1348,8 +1399,10 @@ def tick_job(db: Session, job: Job) -> None:
         waiting = _stopped_by_outage(bot)
         if bot.status not in ("RUNNING", "RISK_LOCKED") and holding is None and not waiting:
             continue
+        if time.monotonic() - prices_at > QUOTES_MAX_AGE:
+            prices, prices_at = shared_quotes(live_quote), time.monotonic()
         try:
-            tick(db, bot)
+            tick(db, bot, prices)
             if waiting:
                 bot.status, bot.status_reason = "RUNNING", None
                 event(db, bot.owner_id, "status", "exchange is back -> RUNNING", status="RUNNING")

@@ -196,7 +196,8 @@ def test_api_controls_settings_and_isolation(client, monkeypatch):
     other.headers.update(ORIGIN)
     register(other, email="mallory@example.org")
     assert other.get("/api/bot").json()["strategies"] != ["breakout"]  # separate bot
-    assert other.get("/api/bot/events").json() == []
+    events = other.get("/api/bot/events").json()  # only the start of their own bot
+    assert [e["message"] for e in events] == ["new account -> RUNNING"]
     with new_session() as db:
         assert len(db.scalars(select(Bot)).all()) == 2 and len(db.scalars(select(PaperAccount)).all()) == 2
 

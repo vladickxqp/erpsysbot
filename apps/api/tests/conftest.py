@@ -69,6 +69,7 @@ def register(client, email="eva@example.org", password=PASSWORD, name="Eva", **e
         "accept_terms": True,
         "accept_privacy": True,
         "confirm_age": True,
+        "accept_cookies": True,
         **extra,
     }
     return client.post("/api/auth/register", json=body)

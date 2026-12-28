@@ -222,10 +222,10 @@ def apply_rules(db: Session, now: datetime, frozen: bool = False) -> list[Strate
     return decisions
 
 
-def sync_bots(db: Session) -> None:
+def sync_bots(db: Session, only: Bot | None = None) -> None:
     """Bots with automatic management trade only the combinations the pipeline allows for their mode."""
     stages = list(db.scalars(select(StrategyStage).where(StrategyStage.stage.in_(("paper", "demo")))))
-    for bot in db.scalars(select(Bot).where(Bot.auto_manage.is_(True))):
+    for bot in [only] if only is not None else db.scalars(select(Bot).where(Bot.auto_manage.is_(True))):
         allowed = {"demo": ("demo",), "paper": ("paper", "demo")}.get(bot.mode, ())
         chosen = sorted(combo(s.strategy_id, s.symbol) for s in stages if s.stage in allowed)
         if bot.combos == chosen:

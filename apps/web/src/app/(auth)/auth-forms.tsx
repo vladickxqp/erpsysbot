@@ -177,6 +177,7 @@ export function RegisterForm({ invite }: { invite?: string }) {
               accept_terms: form.get("accept_terms") === "on",
               accept_privacy: form.get("accept_privacy") === "on",
               confirm_age: form.get("confirm_age") === "on",
+              accept_cookies: form.get("accept_cookies") === "on",
               invite: invite || null,
             },
           }),
@@ -208,6 +209,9 @@ export function RegisterForm({ invite }: { invite?: string }) {
         </Checkbox>
         <Checkbox id="accept_privacy" name="accept_privacy" required>
           {t.rich("acceptPrivacy", { link: legal("privacy") })}
+        </Checkbox>
+        <Checkbox id="accept_cookies" name="accept_cookies" required>
+          {t("acceptCookies")}
         </Checkbox>
         <Checkbox id="confirm_age" name="confirm_age" required>
           {t("confirmAge")}

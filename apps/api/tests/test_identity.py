@@ -33,6 +33,7 @@ def test_register_login_me_logout(client):
 
 
 def test_register_rules(client, db):
+    assert register(client, accept_cookies=False).json()["error"]["code"] == "consent_required"
     assert register(client, confirm_age=False).json()["error"]["code"] == "consent_required"
     r = register(client, password="short")
     assert r.status_code == 422 and r.json()["error"]["code"] == "invalid_input"
@@ -40,7 +41,7 @@ def test_register_rules(client, db):
     client.cookies.clear()
     assert register(client, email="Eva@Example.org").json()["error"]["code"] == "email_taken"
     kinds = sorted(c.kind for c in db.scalars(select(UserConsent)))
-    assert kinds == ["age", "privacy", "terms"]
+    assert kinds == ["age", "cookies", "privacy", "terms"]
     stored = db.scalar(select(User)).password_hash
     assert stored.startswith("$argon2id$") and "correct horse" not in stored
 
@@ -137,7 +138,7 @@ def test_export_and_delete_account(client, db):
     data = export.json()
     assert data["format"] == "vektor-export-1"
     assert data["account"]["email"] == "eva@example.org"
-    assert {c["kind"] for c in data["consents"]} == {"terms", "privacy", "age"}
+    assert {c["kind"] for c in data["consents"]} == {"terms", "privacy", "age", "cookies"}
     assert "password_hash" not in str(data)
 
     assert client.post("/api/me/delete", json={"password": "wrong"}).status_code == 401

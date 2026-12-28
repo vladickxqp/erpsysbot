@@ -59,12 +59,13 @@
     "resend": "Send the code again",
     "resendIn": "Send again in {s} s",
     "codeSent": "New code sent.",
-    "confirmEmail": "Confirm your email"
+    "confirmEmail": "Confirm your email",
+    "acceptCookies": "I accept cookies (needed for sign-in and language)"
   },
   "errors": {
     "invalid_credentials": "E-mail or password is wrong.",
     "email_taken": "An account with this e-mail already exists.",
-    "consent_required": "Please confirm all three points.",
+    "consent_required": "Please confirm all points.",
     "rate_limited": "Too many attempts. Try again in a few minutes.",
     "registration_closed": "Registration is closed.",
     "invalid_input": "Please check your entries.",
@@ -1088,7 +1089,7 @@
     "create": "Create link",
     "copy": "Copy",
     "copied": "Copied",
-    "once": "The link is shown only once. Valid for 7 days, for one registration.",
+    "once": "The link is shown only once. Valid for {days} days, for {n, plural, one {one registration} other {# registrations}}.",
     "revoke": "Revoke",
     "none": "No invitations yet.",
     "mode": {
@@ -1101,7 +1102,9 @@
       "used": "used {date}",
       "revoked": "revoked",
       "expired": "expired"
-    }
+    },
+    "places": "Number of people",
+    "used": "{uses} of {max}"
   },
   "tgApp": {
     "signingIn": "Signing in with Telegram…",
@@ -1259,7 +1262,8 @@
         "research_run": "Research run",
         "export": "Data export"
       }
-    }
+    },
+    "countries": "Countries"
   },
   "alerts": {
     "title": "Price alert",
